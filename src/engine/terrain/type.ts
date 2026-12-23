@@ -81,7 +81,7 @@ export type ElevationSample =
       readonly terrainElevationMeters: number | null;
     }
   | {
-      readonly status: 'outside-coverage' | 'no-data' | 'invalid-input' | 'unsupported-crs';
+      readonly status: 'outside-coverage' | 'no-data' | 'invalid-input';
       readonly elevationMeters: null;
       readonly terrainElevationMeters: null;
       readonly reason: string;

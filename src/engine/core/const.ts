@@ -41,7 +41,6 @@ export const GAME_CONFIG = {
   weatherRefreshIntervalMs: 15 * 60 * 1000,
   weatherStaleThresholdMs: 25 * 60 * 1000,
   weatherRequestTimeoutMs: 10000,
-  worldBoundaryRadius: 68,
   maxRainParticles: 3200,
   miniMap: {
     defaultZoom: 1.0,

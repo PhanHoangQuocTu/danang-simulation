@@ -38,8 +38,12 @@ export function useWorldExplorer() {
     // panels side by side regardless of input type, so it starts with
     // the same compact defaults as a phone. See
     // PHASE_14_COMPLETION_REPORT.md.
-    const narrow = typeof window !== 'undefined' && window.innerWidth < 600;
-    const mobile = evaluateAdaptiveDeviceProfile(null).formFactor === 'mobile' || narrow;
+    // A window narrower than 600px or shorter than 500px (e.g. 390x844
+    // portrait or 844x390 landscape mobile) cannot fit the expanded panels
+    // side-by-side or stacked without overlapping regardless of input type,
+    // so it starts with compact defaults.
+    const compactViewport = typeof window !== 'undefined' && (window.innerWidth < 600 || window.innerHeight < 500);
+    const mobile = evaluateAdaptiveDeviceProfile(null).formFactor === 'mobile' || compactViewport;
     return {
       miniMap: mobile ? 'compact' : 'expanded',
       statusWidget: mobile ? 'compact' : 'expanded',

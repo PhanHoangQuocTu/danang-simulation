@@ -67,6 +67,24 @@ describe('HUD state and weather ownership', () => {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
     }
   });
+  it('starts with compact panels on a short landscape window (844x390)', async () => {
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 844 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 390 });
+    try {
+      const { result } = renderHook(() => useWorldExplorer(), { wrapper });
+      await waitFor(() => expect(result.current.weatherStatus).toBe('ready'));
+      expect(result.current.panels.miniMap).toBe('compact');
+      expect(result.current.panels.statusWidget).toBe('compact');
+      expect(result.current.panels.movementGuide).toBe('collapsed');
+      expect(result.current.panels.secondaryInfo).toBe('hidden');
+      expect(result.current.panels.playerStatus).toBe('compact');
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
+    }
+  });
   it('preserves last valid observation as stale when refresh fails', async () => {
     const { result } = renderHook(() => useWorldExplorer(), { wrapper });
     await waitFor(() => expect(result.current.weather).not.toBeNull());
