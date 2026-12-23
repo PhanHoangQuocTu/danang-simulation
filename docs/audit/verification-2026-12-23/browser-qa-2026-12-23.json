@@ -1,0 +1,1313 @@
+{
+  "tool": "qa-phase17-verify.mjs",
+  "timestampUtc": "2026-12-23T09:27:25.016Z",
+  "browser": "Chrome/159.0.8154.112",
+  "baseUrl": "http://localhost:3100",
+  "combosPassed": 12,
+  "combosTotal": 12,
+  "gisNoopPassed": true,
+  "contextLossPassed": true,
+  "allPassed": true,
+  "results": [
+    {
+      "mode": "synthetic",
+      "viewport": "1920x1080",
+      "url": "http://localhost:3100/",
+      "worldInitialised": true,
+      "timeToInitSec": 1.35,
+      "spawn": {
+        "runtimeStatus": "ready",
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "anim": "IDLE",
+        "speed": 0,
+        "cameraDist": 5.4,
+        "fps": 60,
+        "canvases": [
+          {
+            "w": 1920,
+            "h": 1080,
+            "cssW": 1920,
+            "cssH": 1080
+          },
+          {
+            "w": 256,
+            "h": 256,
+            "cssW": 142,
+            "cssH": 142
+          }
+        ],
+        "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3050 Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)",
+        "checksChip": "43/43",
+        "span": "144 m",
+        "tempC": 25,
+        "weatherLive": true,
+        "weatherUnavailable": false,
+        "overflowX": false,
+        "scrollW": 1920,
+        "innerW": 1920
+      },
+      "f3": {
+        "expanded": true,
+        "geoSummary": "16/16",
+        "terrainSummary": "10/10",
+        "gisSummary": "8/8",
+        "checksChip": "16/16",
+        "detailsCount": 5,
+        "attempts": 1,
+        "ter09": "SYNTHETIC TERRAIN — synthetic-danang-phase-10 @ n/a m, datum SYNTHETIC_LOCAL, production-ready: no",
+        "ter10": "Spawn Y 0 m equals sampled elevation 0",
+        "gisLines": [
+          "GIS-01: GIS mode PASSED — GIS off (default — use ?gis=real with ?terrain=dem for the pilot layer)",
+          "GIS-02: Asset decoded PASSED — Not applicable — GIS layer off",
+          "GIS-03: Normalization clean PASSED — Not applicable — GIS layer off",
+          "GIS-04: Junctions merged PASSED — Not applicable — GIS layer off",
+          "GIS-05: Roads draped PASSED — Not applicable — GIS layer off",
+          "GIS-06: Buildings placed PASSED — Not applicable — GIS layer off",
+          "GIS-07: Height provenance PASSED — Not applicable — GIS layer off",
+          "GIS-08: Width provenance PASSED — Not applicable — GIS layer off"
+        ]
+      },
+      "movement": {
+        "walk": {
+          "before": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "after": {
+            "x": 0,
+            "y": 0,
+            "z": -2.722618573604906
+          },
+          "movedMeters": 2.723,
+          "passed": true
+        },
+        "jump": {
+          "preJumpY": 0,
+          "peakY": 1.826,
+          "finalY": 0,
+          "peakDeltaM": 1.826,
+          "sawAirborneState": true,
+          "airborne": true,
+          "landed": true,
+          "passed": true,
+          "sampleCount": 36,
+          "peakSample": {
+            "tMs": 386,
+            "y": 1.825832750000001,
+            "anim": "JUMP"
+          }
+        }
+      },
+      "weatherResponses": [
+        {
+          "url": "http://localhost:3100/api/weather",
+          "status": 200
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "passed": true
+    },
+    {
+      "mode": "synthetic",
+      "viewport": "1366x768",
+      "url": "http://localhost:3100/",
+      "worldInitialised": true,
+      "timeToInitSec": 0.96,
+      "spawn": {
+        "runtimeStatus": "ready",
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "anim": "IDLE",
+        "speed": 0,
+        "cameraDist": 5.4,
+        "fps": 60,
+        "canvases": [
+          {
+            "w": 1366,
+            "h": 768,
+            "cssW": 1366,
+            "cssH": 768
+          },
+          {
+            "w": 256,
+            "h": 256,
+            "cssW": 142,
+            "cssH": 142
+          }
+        ],
+        "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3050 Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)",
+        "checksChip": "43/43",
+        "span": "144 m",
+        "tempC": 25,
+        "weatherLive": true,
+        "weatherUnavailable": false,
+        "overflowX": false,
+        "scrollW": 1366,
+        "innerW": 1366
+      },
+      "f3": {
+        "expanded": true,
+        "geoSummary": "16/16",
+        "terrainSummary": "10/10",
+        "gisSummary": "8/8",
+        "checksChip": "16/16",
+        "detailsCount": 5,
+        "attempts": 1,
+        "ter09": "SYNTHETIC TERRAIN — synthetic-danang-phase-10 @ n/a m, datum SYNTHETIC_LOCAL, production-ready: no",
+        "ter10": "Spawn Y 0 m equals sampled elevation 0",
+        "gisLines": [
+          "GIS-01: GIS mode PASSED — GIS off (default — use ?gis=real with ?terrain=dem for the pilot layer)",
+          "GIS-02: Asset decoded PASSED — Not applicable — GIS layer off",
+          "GIS-03: Normalization clean PASSED — Not applicable — GIS layer off",
+          "GIS-04: Junctions merged PASSED — Not applicable — GIS layer off",
+          "GIS-05: Roads draped PASSED — Not applicable — GIS layer off",
+          "GIS-06: Buildings placed PASSED — Not applicable — GIS layer off",
+          "GIS-07: Height provenance PASSED — Not applicable — GIS layer off",
+          "GIS-08: Width provenance PASSED — Not applicable — GIS layer off"
+        ]
+      },
+      "movement": {
+        "walk": {
+          "before": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "after": {
+            "x": 0,
+            "y": 0,
+            "z": -2.722730516666765
+          },
+          "movedMeters": 2.723,
+          "passed": true
+        },
+        "jump": {
+          "preJumpY": 0,
+          "peakY": 1.84,
+          "finalY": 0,
+          "peakDeltaM": 1.84,
+          "sawAirborneState": true,
+          "airborne": true,
+          "landed": true,
+          "passed": true,
+          "sampleCount": 36,
+          "peakSample": {
+            "tMs": 378,
+            "y": 1.840005500000001,
+            "anim": "FALL"
+          }
+        }
+      },
+      "weatherResponses": [
+        {
+          "url": "http://localhost:3100/api/weather",
+          "status": 200
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "passed": true
+    },
+    {
+      "mode": "synthetic",
+      "viewport": "1024x768",
+      "url": "http://localhost:3100/",
+      "worldInitialised": true,
+      "timeToInitSec": 0.69,
+      "spawn": {
+        "runtimeStatus": "ready",
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "anim": "IDLE",
+        "speed": 0,
+        "cameraDist": 5.4,
+        "fps": 43,
+        "canvases": [
+          {
+            "w": 1024,
+            "h": 768,
+            "cssW": 1024,
+            "cssH": 768
+          },
+          {
+            "w": 256,
+            "h": 256,
+            "cssW": 142,
+            "cssH": 142
+          }
+        ],
+        "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3050 Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)",
+        "checksChip": "43/43",
+        "span": "144 m",
+        "tempC": 25,
+        "weatherLive": true,
+        "weatherUnavailable": false,
+        "overflowX": false,
+        "scrollW": 1024,
+        "innerW": 1024
+      },
+      "f3": {
+        "expanded": true,
+        "geoSummary": "16/16",
+        "terrainSummary": "10/10",
+        "gisSummary": "8/8",
+        "checksChip": "16/16",
+        "detailsCount": 5,
+        "attempts": 1,
+        "ter09": "SYNTHETIC TERRAIN — synthetic-danang-phase-10 @ n/a m, datum SYNTHETIC_LOCAL, production-ready: no",
+        "ter10": "Spawn Y 0 m equals sampled elevation 0",
+        "gisLines": [
+          "GIS-01: GIS mode PASSED — GIS off (default — use ?gis=real with ?terrain=dem for the pilot layer)",
+          "GIS-02: Asset decoded PASSED — Not applicable — GIS layer off",
+          "GIS-03: Normalization clean PASSED — Not applicable — GIS layer off",
+          "GIS-04: Junctions merged PASSED — Not applicable — GIS layer off",
+          "GIS-05: Roads draped PASSED — Not applicable — GIS layer off",
+          "GIS-06: Buildings placed PASSED — Not applicable — GIS layer off",
+          "GIS-07: Height provenance PASSED — Not applicable — GIS layer off",
+          "GIS-08: Width provenance PASSED — Not applicable — GIS layer off"
+        ]
+      },
+      "movement": {
+        "walk": {
+          "before": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "after": {
+            "x": 0,
+            "y": 0,
+            "z": -2.6485595713911545
+          },
+          "movedMeters": 2.649,
+          "passed": true
+        },
+        "jump": {
+          "preJumpY": 0,
+          "peakY": 1.84,
+          "finalY": 0,
+          "peakDeltaM": 1.84,
+          "sawAirborneState": true,
+          "airborne": true,
+          "landed": true,
+          "passed": true,
+          "sampleCount": 36,
+          "peakSample": {
+            "tMs": 374,
+            "y": 1.8399857500000012,
+            "anim": "FALL"
+          }
+        }
+      },
+      "weatherResponses": [
+        {
+          "url": "http://localhost:3100/api/weather",
+          "status": 200
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "passed": true
+    },
+    {
+      "mode": "synthetic",
+      "viewport": "768x1024",
+      "url": "http://localhost:3100/",
+      "worldInitialised": true,
+      "timeToInitSec": 0.8,
+      "spawn": {
+        "runtimeStatus": "ready",
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "anim": "IDLE",
+        "speed": 0,
+        "cameraDist": 5.4,
+        "fps": 46,
+        "canvases": [
+          {
+            "w": 768,
+            "h": 1024,
+            "cssW": 768,
+            "cssH": 1024
+          },
+          {
+            "w": 256,
+            "h": 256,
+            "cssW": 142,
+            "cssH": 142
+          }
+        ],
+        "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3050 Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)",
+        "checksChip": "43/43",
+        "span": "144 m",
+        "tempC": 25,
+        "weatherLive": true,
+        "weatherUnavailable": false,
+        "overflowX": false,
+        "scrollW": 768,
+        "innerW": 768
+      },
+      "f3": {
+        "expanded": true,
+        "geoSummary": "16/16",
+        "terrainSummary": "10/10",
+        "gisSummary": "8/8",
+        "checksChip": "16/16",
+        "detailsCount": 5,
+        "attempts": 1,
+        "ter09": "SYNTHETIC TERRAIN — synthetic-danang-phase-10 @ n/a m, datum SYNTHETIC_LOCAL, production-ready: no",
+        "ter10": "Spawn Y 0 m equals sampled elevation 0",
+        "gisLines": [
+          "GIS-01: GIS mode PASSED — GIS off (default — use ?gis=real with ?terrain=dem for the pilot layer)",
+          "GIS-02: Asset decoded PASSED — Not applicable — GIS layer off",
+          "GIS-03: Normalization clean PASSED — Not applicable — GIS layer off",
+          "GIS-04: Junctions merged PASSED — Not applicable — GIS layer off",
+          "GIS-05: Roads draped PASSED — Not applicable — GIS layer off",
+          "GIS-06: Buildings placed PASSED — Not applicable — GIS layer off",
+          "GIS-07: Height provenance PASSED — Not applicable — GIS layer off",
+          "GIS-08: Width provenance PASSED — Not applicable — GIS layer off"
+        ]
+      },
+      "movement": {
+        "walk": {
+          "before": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "after": {
+            "x": 0,
+            "y": 0,
+            "z": -2.7196426761421493
+          },
+          "movedMeters": 2.72,
+          "passed": true
+        },
+        "jump": {
+          "preJumpY": 0,
+          "peakY": 1.837,
+          "finalY": 0,
+          "peakDeltaM": 1.837,
+          "sawAirborneState": true,
+          "airborne": true,
+          "landed": true,
+          "passed": true,
+          "sampleCount": 36,
+          "peakSample": {
+            "tMs": 425,
+            "y": 1.8366660000000008,
+            "anim": "FALL"
+          }
+        }
+      },
+      "weatherResponses": [
+        {
+          "url": "http://localhost:3100/api/weather",
+          "status": 200
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "passed": true
+    },
+    {
+      "mode": "synthetic",
+      "viewport": "390x844",
+      "url": "http://localhost:3100/",
+      "worldInitialised": true,
+      "timeToInitSec": 0.8,
+      "spawn": {
+        "runtimeStatus": "ready",
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "anim": "IDLE",
+        "speed": 0,
+        "cameraDist": 5.4,
+        "fps": 46,
+        "canvases": [
+          {
+            "w": 390,
+            "h": 844,
+            "cssW": 390,
+            "cssH": 844
+          },
+          {
+            "w": 256,
+            "h": 256,
+            "cssW": 78,
+            "cssH": 78
+          }
+        ],
+        "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3050 Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)",
+        "checksChip": null,
+        "span": null,
+        "tempC": 25,
+        "weatherLive": true,
+        "weatherUnavailable": false,
+        "overflowX": false,
+        "scrollW": 390,
+        "innerW": 390
+      },
+      "f3": {
+        "expanded": true,
+        "geoSummary": "16/16",
+        "terrainSummary": "10/10",
+        "gisSummary": "8/8",
+        "checksChip": "16/16",
+        "detailsCount": 5,
+        "attempts": 2,
+        "ter09": "SYNTHETIC TERRAIN — synthetic-danang-phase-10 @ n/a m, datum SYNTHETIC_LOCAL, production-ready: no",
+        "ter10": "Spawn Y 0 m equals sampled elevation 0",
+        "gisLines": [
+          "GIS-01: GIS mode PASSED — GIS off (default — use ?gis=real with ?terrain=dem for the pilot layer)",
+          "GIS-02: Asset decoded PASSED — Not applicable — GIS layer off",
+          "GIS-03: Normalization clean PASSED — Not applicable — GIS layer off",
+          "GIS-04: Junctions merged PASSED — Not applicable — GIS layer off",
+          "GIS-05: Roads draped PASSED — Not applicable — GIS layer off",
+          "GIS-06: Buildings placed PASSED — Not applicable — GIS layer off",
+          "GIS-07: Height provenance PASSED — Not applicable — GIS layer off",
+          "GIS-08: Width provenance PASSED — Not applicable — GIS layer off"
+        ]
+      },
+      "movement": {
+        "walk": {
+          "before": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "after": {
+            "x": 0,
+            "y": 0,
+            "z": -2.644466595681222
+          },
+          "movedMeters": 2.644,
+          "passed": true
+        },
+        "jump": {
+          "preJumpY": 0,
+          "peakY": 1.826,
+          "finalY": 0,
+          "peakDeltaM": 1.826,
+          "sawAirborneState": true,
+          "airborne": true,
+          "landed": true,
+          "passed": true,
+          "sampleCount": 36,
+          "peakSample": {
+            "tMs": 422,
+            "y": 1.8263537500000004,
+            "anim": "FALL"
+          }
+        }
+      },
+      "weatherResponses": [
+        {
+          "url": "http://localhost:3100/api/weather",
+          "status": 200
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "passed": true
+    },
+    {
+      "mode": "synthetic",
+      "viewport": "844x390",
+      "url": "http://localhost:3100/",
+      "worldInitialised": true,
+      "timeToInitSec": 0.58,
+      "spawn": {
+        "runtimeStatus": "ready",
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "anim": "IDLE",
+        "speed": 0,
+        "cameraDist": 5.4,
+        "fps": 47,
+        "canvases": [
+          {
+            "w": 844,
+            "h": 390,
+            "cssW": 844,
+            "cssH": 390
+          },
+          {
+            "w": 256,
+            "h": 256,
+            "cssW": 94,
+            "cssH": 94
+          }
+        ],
+        "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3050 Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)",
+        "checksChip": null,
+        "span": null,
+        "tempC": 25,
+        "weatherLive": true,
+        "weatherUnavailable": false,
+        "overflowX": false,
+        "scrollW": 844,
+        "innerW": 844
+      },
+      "f3": {
+        "expanded": true,
+        "geoSummary": "16/16",
+        "terrainSummary": "10/10",
+        "gisSummary": "8/8",
+        "checksChip": "16/16",
+        "detailsCount": 5,
+        "attempts": 2,
+        "ter09": "SYNTHETIC TERRAIN — synthetic-danang-phase-10 @ n/a m, datum SYNTHETIC_LOCAL, production-ready: no",
+        "ter10": "Spawn Y 0 m equals sampled elevation 0",
+        "gisLines": [
+          "GIS-01: GIS mode PASSED — GIS off (default — use ?gis=real with ?terrain=dem for the pilot layer)",
+          "GIS-02: Asset decoded PASSED — Not applicable — GIS layer off",
+          "GIS-03: Normalization clean PASSED — Not applicable — GIS layer off",
+          "GIS-04: Junctions merged PASSED — Not applicable — GIS layer off",
+          "GIS-05: Roads draped PASSED — Not applicable — GIS layer off",
+          "GIS-06: Buildings placed PASSED — Not applicable — GIS layer off",
+          "GIS-07: Height provenance PASSED — Not applicable — GIS layer off",
+          "GIS-08: Width provenance PASSED — Not applicable — GIS layer off"
+        ]
+      },
+      "movement": {
+        "walk": {
+          "before": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "after": {
+            "x": 0,
+            "y": 0,
+            "z": -2.6485541112322646
+          },
+          "movedMeters": 2.649,
+          "passed": true
+        },
+        "jump": {
+          "preJumpY": 0,
+          "peakY": 1.837,
+          "finalY": 0,
+          "peakDeltaM": 1.837,
+          "sawAirborneState": true,
+          "airborne": true,
+          "landed": true,
+          "passed": true,
+          "sampleCount": 37,
+          "peakSample": {
+            "tMs": 418,
+            "y": 1.836665750000001,
+            "anim": "FALL"
+          }
+        }
+      },
+      "weatherResponses": [
+        {
+          "url": "http://localhost:3100/api/weather",
+          "status": 200
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "passed": true
+    },
+    {
+      "mode": "gis",
+      "viewport": "1920x1080",
+      "url": "http://localhost:3100/?terrain=dem&gis=real",
+      "worldInitialised": true,
+      "timeToInitSec": 0.65,
+      "spawn": {
+        "runtimeStatus": "ready",
+        "x": 0,
+        "y": 6.045524001121521,
+        "z": 0,
+        "anim": "IDLE",
+        "speed": 0,
+        "cameraDist": 5.4,
+        "fps": 48,
+        "canvases": [
+          {
+            "w": 1920,
+            "h": 1080,
+            "cssW": 1920,
+            "cssH": 1080
+          },
+          {
+            "w": 256,
+            "h": 256,
+            "cssW": 142,
+            "cssH": 142
+          }
+        ],
+        "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3050 Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)",
+        "checksChip": "43/43",
+        "span": "3000 m",
+        "tempC": 25,
+        "weatherLive": true,
+        "weatherUnavailable": false,
+        "overflowX": false,
+        "scrollW": 1920,
+        "innerW": 1920
+      },
+      "f3": {
+        "expanded": true,
+        "geoSummary": "16/16",
+        "terrainSummary": "10/10",
+        "gisSummary": "8/8",
+        "checksChip": "16/16",
+        "detailsCount": 5,
+        "attempts": 1,
+        "ter09": "REAL DEM (pilot — orthometric, ellipsoid alignment NOT VERIFIED) — copernicus-dem-glo30-danang-pilot-v1 @ 30 m, datum ORTHOMETRIC_EGM2008, production-ready: no",
+        "ter10": "Spawn Y 6.045524001121521 m equals sampled elevation 6.045524001121521",
+        "gisLines": [
+          "GIS-01: GIS mode PASSED — GIS real — osm-vector-danang-pilot-v1",
+          "GIS-02: Asset decoded PASSED — 1830 road runs / 418 buildings decoded from osm-vector-danang-pilot-v1",
+          "GIS-03: Normalization clean PASSED — Runtime normalization rejected 0 features (ingest rejected 5, recorded separately)",
+          "GIS-04: Junctions merged PASSED — 525 junctions merged from coincident road endpoints",
+          "GIS-05: Roads draped PASSED — 1830/1830 road runs draped on terrain",
+          "GIS-06: Buildings placed PASSED — 418/418 buildings placed on terrain",
+          "GIS-07: Height provenance PASSED — Heights known 1 / estimated 7 / unknown 410 (footprint-only 410)",
+          "GIS-08: Width provenance PASSED — Road widths: source 0 / estimated (class default) 1830"
+        ]
+      },
+      "movement": {
+        "walk": {
+          "before": {
+            "x": 0,
+            "y": 6.045524001121521,
+            "z": 0
+          },
+          "after": {
+            "x": 0,
+            "y": 6.026687898359466,
+            "z": -2.7237272271324597
+          },
+          "movedMeters": 2.724,
+          "passed": true
+        },
+        "jump": {
+          "preJumpY": 6.027,
+          "peakY": 7.863,
+          "finalY": 6.027,
+          "peakDeltaM": 1.836,
+          "sawAirborneState": true,
+          "airborne": true,
+          "landed": true,
+          "passed": true,
+          "sampleCount": 36,
+          "peakSample": {
+            "tMs": 378,
+            "y": 7.863083148359468,
+            "anim": "JUMP"
+          }
+        }
+      },
+      "weatherResponses": [
+        {
+          "url": "http://localhost:3100/api/weather",
+          "status": 200
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "passed": true
+    },
+    {
+      "mode": "gis",
+      "viewport": "1366x768",
+      "url": "http://localhost:3100/?terrain=dem&gis=real",
+      "worldInitialised": true,
+      "timeToInitSec": 0.68,
+      "spawn": {
+        "runtimeStatus": "ready",
+        "x": 0,
+        "y": 6.045524001121521,
+        "z": 0,
+        "anim": "IDLE",
+        "speed": 0,
+        "cameraDist": 5.4,
+        "fps": 41,
+        "canvases": [
+          {
+            "w": 1366,
+            "h": 768,
+            "cssW": 1366,
+            "cssH": 768
+          },
+          {
+            "w": 256,
+            "h": 256,
+            "cssW": 142,
+            "cssH": 142
+          }
+        ],
+        "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3050 Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)",
+        "checksChip": "43/43",
+        "span": "3000 m",
+        "tempC": 25,
+        "weatherLive": true,
+        "weatherUnavailable": false,
+        "overflowX": false,
+        "scrollW": 1366,
+        "innerW": 1366
+      },
+      "f3": {
+        "expanded": true,
+        "geoSummary": "16/16",
+        "terrainSummary": "10/10",
+        "gisSummary": "8/8",
+        "checksChip": "16/16",
+        "detailsCount": 5,
+        "attempts": 1,
+        "ter09": "REAL DEM (pilot — orthometric, ellipsoid alignment NOT VERIFIED) — copernicus-dem-glo30-danang-pilot-v1 @ 30 m, datum ORTHOMETRIC_EGM2008, production-ready: no",
+        "ter10": "Spawn Y 6.045524001121521 m equals sampled elevation 6.045524001121521",
+        "gisLines": [
+          "GIS-01: GIS mode PASSED — GIS real — osm-vector-danang-pilot-v1",
+          "GIS-02: Asset decoded PASSED — 1830 road runs / 418 buildings decoded from osm-vector-danang-pilot-v1",
+          "GIS-03: Normalization clean PASSED — Runtime normalization rejected 0 features (ingest rejected 5, recorded separately)",
+          "GIS-04: Junctions merged PASSED — 525 junctions merged from coincident road endpoints",
+          "GIS-05: Roads draped PASSED — 1830/1830 road runs draped on terrain",
+          "GIS-06: Buildings placed PASSED — 418/418 buildings placed on terrain",
+          "GIS-07: Height provenance PASSED — Heights known 1 / estimated 7 / unknown 410 (footprint-only 410)",
+          "GIS-08: Width provenance PASSED — Road widths: source 0 / estimated (class default) 1830"
+        ]
+      },
+      "movement": {
+        "walk": {
+          "before": {
+            "x": 0,
+            "y": 6.045524001121521,
+            "z": 0
+          },
+          "after": {
+            "x": 0,
+            "y": 6.027204259098685,
+            "z": -2.6490607304479523
+          },
+          "movedMeters": 2.649,
+          "passed": true
+        },
+        "jump": {
+          "preJumpY": 6.027,
+          "peakY": 7.864,
+          "finalY": 6.027,
+          "peakDeltaM": 1.836,
+          "sawAirborneState": true,
+          "airborne": true,
+          "landed": true,
+          "passed": true,
+          "sampleCount": 36,
+          "peakSample": {
+            "tMs": 384,
+            "y": 7.863599259098688,
+            "anim": "JUMP"
+          }
+        }
+      },
+      "weatherResponses": [
+        {
+          "url": "http://localhost:3100/api/weather",
+          "status": 200
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "passed": true
+    },
+    {
+      "mode": "gis",
+      "viewport": "1024x768",
+      "url": "http://localhost:3100/?terrain=dem&gis=real",
+      "worldInitialised": true,
+      "timeToInitSec": 0.65,
+      "spawn": {
+        "runtimeStatus": "ready",
+        "x": 0,
+        "y": 6.045524001121521,
+        "z": 0,
+        "anim": "IDLE",
+        "speed": 0,
+        "cameraDist": 5.4,
+        "fps": 42,
+        "canvases": [
+          {
+            "w": 1024,
+            "h": 768,
+            "cssW": 1024,
+            "cssH": 768
+          },
+          {
+            "w": 256,
+            "h": 256,
+            "cssW": 142,
+            "cssH": 142
+          }
+        ],
+        "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3050 Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)",
+        "checksChip": "43/43",
+        "span": "3000 m",
+        "tempC": 25,
+        "weatherLive": true,
+        "weatherUnavailable": false,
+        "overflowX": false,
+        "scrollW": 1024,
+        "innerW": 1024
+      },
+      "f3": {
+        "expanded": true,
+        "geoSummary": "16/16",
+        "terrainSummary": "10/10",
+        "gisSummary": "8/8",
+        "checksChip": "16/16",
+        "detailsCount": 5,
+        "attempts": 1,
+        "ter09": "REAL DEM (pilot — orthometric, ellipsoid alignment NOT VERIFIED) — copernicus-dem-glo30-danang-pilot-v1 @ 30 m, datum ORTHOMETRIC_EGM2008, production-ready: no",
+        "ter10": "Spawn Y 6.045524001121521 m equals sampled elevation 6.045524001121521",
+        "gisLines": [
+          "GIS-01: GIS mode PASSED — GIS real — osm-vector-danang-pilot-v1",
+          "GIS-02: Asset decoded PASSED — 1830 road runs / 418 buildings decoded from osm-vector-danang-pilot-v1",
+          "GIS-03: Normalization clean PASSED — Runtime normalization rejected 0 features (ingest rejected 5, recorded separately)",
+          "GIS-04: Junctions merged PASSED — 525 junctions merged from coincident road endpoints",
+          "GIS-05: Roads draped PASSED — 1830/1830 road runs draped on terrain",
+          "GIS-06: Buildings placed PASSED — 418/418 buildings placed on terrain",
+          "GIS-07: Height provenance PASSED — Heights known 1 / estimated 7 / unknown 410 (footprint-only 410)",
+          "GIS-08: Width provenance PASSED — Road widths: source 0 / estimated (class default) 1830"
+        ]
+      },
+      "movement": {
+        "walk": {
+          "before": {
+            "x": 0,
+            "y": 6.045524001121521,
+            "z": 0
+          },
+          "after": {
+            "x": 0,
+            "y": 6.027207733942206,
+            "z": -2.6485582631365836
+          },
+          "movedMeters": 2.649,
+          "passed": true
+        },
+        "jump": {
+          "preJumpY": 6.027,
+          "peakY": 7.864,
+          "finalY": 6.027,
+          "peakDeltaM": 1.836,
+          "sawAirborneState": true,
+          "airborne": true,
+          "landed": true,
+          "passed": true,
+          "sampleCount": 37,
+          "peakSample": {
+            "tMs": 373,
+            "y": 7.863602983942208,
+            "anim": "JUMP"
+          }
+        }
+      },
+      "weatherResponses": [
+        {
+          "url": "http://localhost:3100/api/weather",
+          "status": 200
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "passed": true
+    },
+    {
+      "mode": "gis",
+      "viewport": "768x1024",
+      "url": "http://localhost:3100/?terrain=dem&gis=real",
+      "worldInitialised": true,
+      "timeToInitSec": 0.65,
+      "spawn": {
+        "runtimeStatus": "ready",
+        "x": 0,
+        "y": 6.045524001121521,
+        "z": 0,
+        "anim": "IDLE",
+        "speed": 0,
+        "cameraDist": 5.4,
+        "fps": 43,
+        "canvases": [
+          {
+            "w": 768,
+            "h": 1024,
+            "cssW": 768,
+            "cssH": 1024
+          },
+          {
+            "w": 256,
+            "h": 256,
+            "cssW": 142,
+            "cssH": 142
+          }
+        ],
+        "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3050 Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)",
+        "checksChip": "43/43",
+        "span": "3000 m",
+        "tempC": 25,
+        "weatherLive": true,
+        "weatherUnavailable": false,
+        "overflowX": false,
+        "scrollW": 768,
+        "innerW": 768
+      },
+      "f3": {
+        "expanded": true,
+        "geoSummary": "16/16",
+        "terrainSummary": "10/10",
+        "gisSummary": "8/8",
+        "checksChip": "16/16",
+        "detailsCount": 5,
+        "attempts": 1,
+        "ter09": "REAL DEM (pilot — orthometric, ellipsoid alignment NOT VERIFIED) — copernicus-dem-glo30-danang-pilot-v1 @ 30 m, datum ORTHOMETRIC_EGM2008, production-ready: no",
+        "ter10": "Spawn Y 6.045524001121521 m equals sampled elevation 6.045524001121521",
+        "gisLines": [
+          "GIS-01: GIS mode PASSED — GIS real — osm-vector-danang-pilot-v1",
+          "GIS-02: Asset decoded PASSED — 1830 road runs / 418 buildings decoded from osm-vector-danang-pilot-v1",
+          "GIS-03: Normalization clean PASSED — Runtime normalization rejected 0 features (ingest rejected 5, recorded separately)",
+          "GIS-04: Junctions merged PASSED — 525 junctions merged from coincident road endpoints",
+          "GIS-05: Roads draped PASSED — 1830/1830 road runs draped on terrain",
+          "GIS-06: Buildings placed PASSED — 418/418 buildings placed on terrain",
+          "GIS-07: Height provenance PASSED — Heights known 1 / estimated 7 / unknown 410 (footprint-only 410)",
+          "GIS-08: Width provenance PASSED — Road widths: source 0 / estimated (class default) 1830"
+        ]
+      },
+      "movement": {
+        "walk": {
+          "before": {
+            "x": 0,
+            "y": 6.045524001121521,
+            "z": 0
+          },
+          "after": {
+            "x": 0,
+            "y": 6.027207698737143,
+            "z": -2.6485633538389535
+          },
+          "movedMeters": 2.649,
+          "passed": true
+        },
+        "jump": {
+          "preJumpY": 6.027,
+          "peakY": 7.867,
+          "finalY": 6.027,
+          "peakDeltaM": 1.84,
+          "sawAirborneState": true,
+          "airborne": true,
+          "landed": true,
+          "passed": true,
+          "sampleCount": 37,
+          "peakSample": {
+            "tMs": 417,
+            "y": 7.867213448737143,
+            "anim": "FALL"
+          }
+        }
+      },
+      "weatherResponses": [
+        {
+          "url": "http://localhost:3100/api/weather",
+          "status": 200
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "passed": true
+    },
+    {
+      "mode": "gis",
+      "viewport": "390x844",
+      "url": "http://localhost:3100/?terrain=dem&gis=real",
+      "worldInitialised": true,
+      "timeToInitSec": 0.63,
+      "spawn": {
+        "runtimeStatus": "ready",
+        "x": 0,
+        "y": 6.045524001121521,
+        "z": 0,
+        "anim": "IDLE",
+        "speed": 0,
+        "cameraDist": 5.4,
+        "fps": 50,
+        "canvases": [
+          {
+            "w": 390,
+            "h": 844,
+            "cssW": 390,
+            "cssH": 844
+          },
+          {
+            "w": 256,
+            "h": 256,
+            "cssW": 78,
+            "cssH": 78
+          }
+        ],
+        "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3050 Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)",
+        "checksChip": null,
+        "span": null,
+        "tempC": 25,
+        "weatherLive": true,
+        "weatherUnavailable": false,
+        "overflowX": false,
+        "scrollW": 390,
+        "innerW": 390
+      },
+      "f3": {
+        "expanded": true,
+        "geoSummary": "16/16",
+        "terrainSummary": "10/10",
+        "gisSummary": "8/8",
+        "checksChip": "16/16",
+        "detailsCount": 5,
+        "attempts": 2,
+        "ter09": "REAL DEM (pilot — orthometric, ellipsoid alignment NOT VERIFIED) — copernicus-dem-glo30-danang-pilot-v1 @ 30 m, datum ORTHOMETRIC_EGM2008, production-ready: no",
+        "ter10": "Spawn Y 6.045524001121521 m equals sampled elevation 6.045524001121521",
+        "gisLines": [
+          "GIS-01: GIS mode PASSED — GIS real — osm-vector-danang-pilot-v1",
+          "GIS-02: Asset decoded PASSED — 1830 road runs / 418 buildings decoded from osm-vector-danang-pilot-v1",
+          "GIS-03: Normalization clean PASSED — Runtime normalization rejected 0 features (ingest rejected 5, recorded separately)",
+          "GIS-04: Junctions merged PASSED — 525 junctions merged from coincident road endpoints",
+          "GIS-05: Roads draped PASSED — 1830/1830 road runs draped on terrain",
+          "GIS-06: Buildings placed PASSED — 418/418 buildings placed on terrain",
+          "GIS-07: Height provenance PASSED — Heights known 1 / estimated 7 / unknown 410 (footprint-only 410)",
+          "GIS-08: Width provenance PASSED — Road widths: source 0 / estimated (class default) 1830"
+        ]
+      },
+      "movement": {
+        "walk": {
+          "before": {
+            "x": 0,
+            "y": 6.045524001121521,
+            "z": 0
+          },
+          "after": {
+            "x": 0,
+            "y": 6.027228919142421,
+            "z": -2.6454948530797315
+          },
+          "movedMeters": 2.645,
+          "passed": true
+        },
+        "jump": {
+          "preJumpY": 6.027,
+          "peakY": 7.854,
+          "finalY": 6.027,
+          "peakDeltaM": 1.826,
+          "sawAirborneState": true,
+          "airborne": true,
+          "landed": true,
+          "passed": true,
+          "sampleCount": 37,
+          "peakSample": {
+            "tMs": 417,
+            "y": 7.853667857627141,
+            "anim": "FALL"
+          }
+        }
+      },
+      "weatherResponses": [
+        {
+          "url": "http://localhost:3100/api/weather",
+          "status": 200
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "passed": true
+    },
+    {
+      "mode": "gis",
+      "viewport": "844x390",
+      "url": "http://localhost:3100/?terrain=dem&gis=real",
+      "worldInitialised": true,
+      "timeToInitSec": 0.68,
+      "spawn": {
+        "runtimeStatus": "ready",
+        "x": 0,
+        "y": 6.045524001121521,
+        "z": 0,
+        "anim": "IDLE",
+        "speed": 0,
+        "cameraDist": 5.4,
+        "fps": 39,
+        "canvases": [
+          {
+            "w": 844,
+            "h": 390,
+            "cssW": 844,
+            "cssH": 390
+          },
+          {
+            "w": 256,
+            "h": 256,
+            "cssW": 94,
+            "cssH": 94
+          }
+        ],
+        "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3050 Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)",
+        "checksChip": null,
+        "span": null,
+        "tempC": 25,
+        "weatherLive": true,
+        "weatherUnavailable": false,
+        "overflowX": false,
+        "scrollW": 844,
+        "innerW": 844
+      },
+      "f3": {
+        "expanded": true,
+        "geoSummary": "16/16",
+        "terrainSummary": "10/10",
+        "gisSummary": "8/8",
+        "checksChip": "16/16",
+        "detailsCount": 5,
+        "attempts": 2,
+        "ter09": "REAL DEM (pilot — orthometric, ellipsoid alignment NOT VERIFIED) — copernicus-dem-glo30-danang-pilot-v1 @ 30 m, datum ORTHOMETRIC_EGM2008, production-ready: no",
+        "ter10": "Spawn Y 6.045524001121521 m equals sampled elevation 6.045524001121521",
+        "gisLines": [
+          "GIS-01: GIS mode PASSED — GIS real — osm-vector-danang-pilot-v1",
+          "GIS-02: Asset decoded PASSED — 1830 road runs / 418 buildings decoded from osm-vector-danang-pilot-v1",
+          "GIS-03: Normalization clean PASSED — Runtime normalization rejected 0 features (ingest rejected 5, recorded separately)",
+          "GIS-04: Junctions merged PASSED — 525 junctions merged from coincident road endpoints",
+          "GIS-05: Roads draped PASSED — 1830/1830 road runs draped on terrain",
+          "GIS-06: Buildings placed PASSED — 418/418 buildings placed on terrain",
+          "GIS-07: Height provenance PASSED — Heights known 1 / estimated 7 / unknown 410 (footprint-only 410)",
+          "GIS-08: Width provenance PASSED — Road widths: source 0 / estimated (class default) 1830"
+        ]
+      },
+      "movement": {
+        "walk": {
+          "before": {
+            "x": 0,
+            "y": 6.045524001121521,
+            "z": 0
+          },
+          "after": {
+            "x": 0,
+            "y": 6.027207742296077,
+            "z": -2.648557055155102
+          },
+          "movedMeters": 2.649,
+          "passed": true
+        },
+        "jump": {
+          "preJumpY": 6.027,
+          "peakY": 7.864,
+          "finalY": 6.027,
+          "peakDeltaM": 1.837,
+          "sawAirborneState": true,
+          "airborne": true,
+          "landed": true,
+          "passed": true,
+          "sampleCount": 37,
+          "peakSample": {
+            "tMs": 414,
+            "y": 7.863873492296077,
+            "anim": "FALL"
+          }
+        }
+      },
+      "weatherResponses": [
+        {
+          "url": "http://localhost:3100/api/weather",
+          "status": 200
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "passed": true
+    }
+  ],
+  "gisNoop": {
+    "worldInitialised": true,
+    "spawnY": 0,
+    "ter09": "SYNTHETIC TERRAIN — synthetic-danang-phase-10 @ n/a m, datum SYNTHETIC_LOCAL, production-ready: no",
+    "gisLines": [
+      "GIS-01: GIS mode FAILED — GIS requested (?gis=real) but the layer was not built (needs ?terrain=dem)",
+      "GIS-02: Asset decoded PASSED — Not applicable — GIS layer off",
+      "GIS-03: Normalization clean PASSED — Not applicable — GIS layer off",
+      "GIS-04: Junctions merged PASSED — Not applicable — GIS layer off",
+      "GIS-05: Roads draped PASSED — Not applicable — GIS layer off",
+      "GIS-06: Buildings placed PASSED — Not applicable — GIS layer off",
+      "GIS-07: Height provenance PASSED — Not applicable — GIS layer off",
+      "GIS-08: Width provenance PASSED — Not applicable — GIS layer off"
+    ],
+    "passed": true
+  },
+  "contextLoss": {
+    "url": "http://localhost:3100/?terrain=dem&gis=real",
+    "viewport": "1024x768",
+    "init": {
+      "ready": true,
+      "timeToInitSec": 0.64,
+      "state": {
+        "status": "ready",
+        "canvases": 2,
+        "y": "6.045524001121521"
+      }
+    },
+    "before": {
+      "runtimeStatus": "ready",
+      "canvases": 2,
+      "x": 0,
+      "y": 6.045524001121521,
+      "z": 0
+    },
+    "loseRes": {
+      "ok": true
+    },
+    "duringLoss": {
+      "runtimeStatus": "context-lost",
+      "overlayText": "Graphics context interrupted\n\nWaiting for graphics recovery. Retry to rebuild the scene.\n\nRetry"
+    },
+    "restoreRes": {
+      "ok": true
+    },
+    "afterRestore": {
+      "runtimeStatus": "ready",
+      "canvases": 2,
+      "checksChip": "43/43",
+      "x": 0,
+      "y": 6.045524001121521,
+      "z": 0
+    },
+    "afterRestoreWalk": {
+      "x": 0,
+      "y": 6.0272076664172225,
+      "z": -2.6485680273454677,
+      "movedAfterRestoreM": 2.649
+    },
+    "passed": true,
+    "consoleErrors": [],
+    "pageErrors": [],
+    "failedRequests": []
+  }
+}

@@ -4,14 +4,12 @@
 
 ## Open / NOT VERIFIED
 
-1. **Browser QA (P17-19) PARTIAL — update 2026-11-20 (parent verification).** The full 12-combo QA ran (`BROWSER_QA_REPORT.md`): all combos operationally PASS, GIS checks 8/8, roads/buildings visible, weather LIVE. Two sub-items remain unverified: the jump arc on GIS terrain (both probes failed to capture an airborne phase — bare Space does nothing unless the Jump button is focused) and WebGL context-loss restore (lose/restore return ok, 2 canvases persist, but the Checks HUD did not reappear within 30 s). Jump code is unchanged from Phase 16, where the arc was captured.
+1. **Browser QA (P17-19) — RESOLVED / PASS on 2026-12-23** (`docs/audit/verification-2026-12-23/VERIFICATION_REPORT.md`). Full 12/12 viewport × mode QA passed with 0 console/page/request errors, live weather 25 °C at 12/12, init 0.58–1.35 s incl. 844×390, verified jump arc (`+1.81–1.84 m`, landed) on GIS terrain, and verified WebGL context-loss & restore (`context-lost` → `ready`, walk `2.649 m` after restore, 0 errors) after fixing the harness to retain the `WEBGL_lose_context` handle before losing context. Also fixed and verified short-landscape `844×390` HUD overlap. *(Historical 2026-11-20 status was NOT VERIFIED.)*
 2. **Geographic accuracy NOT VERIFIED.** OSM positional accuracy is
    unknown; no surveyed GCPs, no independent checkpoints, no RMSE.
    The georeferencing checks are math-consistency (Python vs TS),
    not ground truth.
-3. **FPS 60 / physical device / Docker / GPU NOT VERIFIED.** Standing
-   blockers from Phases 15–16. The geometry counts in
-   `PERFORMANCE_REPORT.md` are construction-time, not frame rate.
+3. **FPS 60 / Hardware GPU / Docker — RESOLVED / PASS on 2026-12-23; Physical mobile phone still NOT VERIFIED.** Measured on NVIDIA GeForce RTX 3050 Laptop GPU (`docs/audit/verification-2026-12-23/`): 60.01–60.02 FPS (p95 16.7 ms, 0 hitches) across 60 s runs (synthetic, DEM, DEM+GIS 1920×1080 and 390×844) and 180 s Docker nginx soak (0 GPU/heap leaks); Docker Compose build/healthcheck/runtime + CI smoke check verified. Physical mobile phone (iOS/Android touch, TalkBack/VoiceOver) remains NOT VERIFIED.
 4. **No authoritative Vietnamese dataset.** MONRE/DONRE have no public
    download route (see `GIS_SOURCE_RESEARCH.md`). A formal data
    request is the only route to authoritative geometry.

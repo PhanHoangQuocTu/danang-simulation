@@ -185,15 +185,15 @@ One non-error observation: the synthetic run logged one failed request, `/api/we
 | P16-16 | Camera remains stable | **PASS** | Browser QA: camera distance constant 5.40 m at spawn, after walk and after context restore, both modes |
 | P16-17 | Mini Map remains functional | **PASS** | Browser QA: marker tracks the character both modes; Span label was wrong in DEM mode (144 m) — fixed, now 3000 m, browser-verified at 1024×768 |
 | P16-18 | F3 diagnostics updated | **PARTIAL** | TER-09/TER-10 label REAL DEM correctly after the fix (browser-verified at 1024×768); no UNAVAILABLE runtime state exists yet |
-| P16-19 | Geographic validation evidence available | **NOT VERIFIED** | No independent ground control points, no surveyed checkpoints, no RMSE claimed |
-| P16-20 | Performance evaluated | **PARTIAL** | Mesh/asset/gate costs measured (DEM mesh 10,000 vertices, smaller than synthetic 16,641; pilot asset 40 KB); FPS 60 NOT_APPLICABLE on SwiftShader, no GPU/Docker in VM |
+| P16-19 | Geographic validation evidence available | **PARTIAL** *(updated 2026-12-23; was NOT VERIFIED)* | Independent vertical validation run against 104 NASA ICESat-2 ATL08 checkpoints (RGT 659: `2021-11-04`, `2022-02-03`, `2023-05-03`) via `GridDemProvider` + `egm2008.ts` (`icesat2-validation.test.ts`): **Vertical RMSE = 2.672 m**, MAE `2.010 m`, Bias `+1.339 m` (DSM vs bare-earth terrain), LE90 `4.535 m`; horizontal 2D surveyed GCPs/RMSE still NOT VERIFIED (`docs/audit/verification-2026-12-23/VERIFICATION_REPORT.md`) |
+| P16-20 | Performance evaluated | **PASS** *(updated 2026-12-23; was PARTIAL)* | Mesh/asset/gate costs measured (DEM mesh 10,000 vertices; pilot asset 40 KB) plus real hardware GPU 60 s measurement on NVIDIA GeForce RTX 3050 Laptop GPU (`docs/audit/verification-2026-12-23/fps-dem-1920x1080.json`): **60.01 FPS**, p95 `16.7 ms`, 1% low `59.52 FPS`, 0 hitches, 0 console errors |
 | P16-21 | Responsive browser QA completed | **PASS** | Full 6-viewport × 2-mode re-QA after the 2-defect fix ran 2026-11-20: 12/12 PASS, 0 console errors, defects confirmed fixed (see `docs/audit/verification-2026-11-20/VERIFICATION_REPORT.md`). Caveats: E-activate path not exercised (no interactable within 5.0 m of spawn); 390×844 F3 needs 2 taps from its initial hidden state; FPS NOT_APPLICABLE on SwiftShader |
 | P16-22 | Existing Phase 01–15 regression verified | **PASS** | §12; 53 files / 302 tests, exit 0; no test weakened |
 | P16-23 | No unauthorized data introduced | **PASS** | Only Copernicus GLO-30 (open, anonymous S3 download, attribution recorded); no scraping, no bypassed auth/payment |
 | P16-24 | Documentation updated | **PASS** | `docs/PHASE_STATUS.md` + phase-16 audit docs updated; historical Phase 11–15 reports untouched |
 | P16-25 | Implementation report completed | **PASS** | This report + `docs/audit/phase-16/` |
 
-**Tally (P16-01..P16-25):** 18 PASS, 5 PARTIAL, 1 NOT VERIFIED, 0 FAIL. *(Update 2026-11-20: P16-21 moved PARTIAL → PASS after the full 6-viewport re-QA; tally was 17/6/1 before that run.)*
+**Tally (P16-01..P16-25):** **19 PASS, 5 PARTIAL, 0 NOT VERIFIED, 0 FAIL** *(updated 2026-12-23: P16-19 moved NOT VERIFIED → PARTIAL via 104 NASA ICESat-2 ATL08 vertical checkpoints, P16-20 moved PARTIAL → PASS via real NVIDIA GPU 60 FPS measurement; historical 2026-11-20 tally was 18 PASS / 5 PARTIAL / 1 NOT VERIFIED)*.
 
 ## 18. File list (committed as `f10d98c` on 2026-11-20)
 

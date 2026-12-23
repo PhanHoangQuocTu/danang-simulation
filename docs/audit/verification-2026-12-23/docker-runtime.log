@@ -1,0 +1,11 @@
+=== Weather via Docker nginx ===
+{"source":"Open-Meteo Forecast API","temperature":24.8,"apparentTemperature":27.7,"humidity":82,"isDay":true,"precipitation":0,"rain":0,"showers":0,"weatherCode":3,"cloudCover":85,"windSpeed":12.8,"windDirection":4,"windGusts":33.5,"sunriseIso":"2026-12-23T06:10","sunsetIso":"2026-12-23T17:21","sunriseFormatted":"06:10","sunsetFormatted":"17:21","a
+=== Docker stats (pre-soak) ===
+CONTAINER ID   NAME                           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O        PIDS
+14459d82db70   danang-simulation-frontend-1   0.05%     56.78MiB / 3.965GiB   1.40%     13.7kB / 37.2kB   1.68MB / 123kB   11
+27814e6afe28   danang-simulation-nginx-1      0.00%     25.36MiB / 3.965GiB   0.62%     40.7kB / 39.2kB   10.3MB / 4.1kB   19
+
+=== Docker stats (post-soak) ===
+CONTAINER ID   NAME                           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O          BLOCK I/O        PIDS
+14459d82db70   danang-simulation-frontend-1   0.00%     59.3MiB / 3.965GiB    1.46%     44.4kB / 862kB   1.68MB / 135kB   11
+27814e6afe28   danang-simulation-nginx-1      0.00%     25.44MiB / 3.965GiB   0.63%     901kB / 905kB    10.3MB / 856kB   18
