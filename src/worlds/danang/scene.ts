@@ -28,7 +28,7 @@ export function createDaNangScene(
   // be far thinner than the 180 m synthetic world's, or the terrain would
   // be fully fogged a few hundred metres from the player.
   const isDem = terrain.metadata.isGeographic;
-  const fog = new THREE.FogExp2(0xbae6fd, isDem ? 0.0006 : 0.0055);
+  const fog = new THREE.FogExp2(0xbae6fd, isDem ? 0.00025 : 0.0055);
   scene.fog = fog;
   // 4. Dynamic Atmospheric Sky Dome
   const skyUniforms = {

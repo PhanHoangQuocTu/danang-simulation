@@ -132,7 +132,8 @@ export function getActiveGisMode(): GisMode {
 
 /**
  * Mini Map half-extent for a provider: the synthetic world's 72 m, or half
- * the geographic coverage span for a DEM provider (1500 m for the pilot).
+ * the geographic coverage span for a DEM provider (3600 m for the
+ * 7.2 km coverage window).
  * The Mini Map camera and its Span label must both read this one value.
  */
 export function resolveMiniMapHalfExtentMeters(terrain: TerrainProvider): number {
@@ -151,7 +152,7 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
   const terrainMode = options.terrainMode ?? 'synthetic';
   // Phase 16: one terrain provider instance, shared by scene, controller
   // and camera. Synthetic is the default until a real DEM passes approval;
-  // the DEM pilot is an explicit opt-in (see terrain-mode.ts).
+  // the DEM coverage window is an explicit opt-in (see terrain-mode.ts).
   const terrain: TerrainProvider =
     terrainMode === 'dem-pilot'
       ? selectTerrainProvider({ kind: 'dem', grid: danangDemPilotGridInput() }, syntheticTerrainProvider)
@@ -244,22 +245,28 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
       GAME_CONFIG.camera.fov,
       1,
       GAME_CONFIG.camera.near,
-      // Phase 16: a 3 km DEM world needs a far plane far beyond the
-      // synthetic world's 320 m, or the terrain is clipped at 320 m.
-      isDem ? 6000 : GAME_CONFIG.camera.far
+      // A geographic DEM world needs a far plane beyond its coverage
+      // diagonal (7.2 km window -> ~10.2 km), or terrain is clipped.
+      isDem
+        ? Math.hypot(
+            terrain.coverage.maxXMeters - terrain.coverage.minXMeters,
+            terrain.coverage.maxZMeters - terrain.coverage.minZMeters
+          ) * 1.2
+        : GAME_CONFIG.camera.far
     );
     camera.position.set(terrain.spawnPosition[0], terrain.spawnPosition[1] + 3, terrain.spawnPosition[2] + 5.4);
     // Mini Map extent follows the provider coverage: 72 m for the synthetic
-    // world, half the DEM span (1500 m) for the pilot.
+    // world, half the DEM span (3600 m) for the coverage window. Camera
+    // height/far scale with the extent so the whole window stays visible.
     const mapHalfExtent = resolveMiniMapHalfExtentMeters(terrain);
-    const mapCameraHeight = isDem ? 1600 : GAME_CONFIG.miniMap.cameraHeight;
+    const mapCameraHeight = isDem ? mapHalfExtent * 1.1 : GAME_CONFIG.miniMap.cameraHeight;
     const mapCamera = new THREE.OrthographicCamera(
       -mapHalfExtent,
       mapHalfExtent,
       mapHalfExtent,
       -mapHalfExtent,
       GAME_CONFIG.miniMap.near,
-      isDem ? 3200 : GAME_CONFIG.miniMap.far
+      isDem ? mapCameraHeight * 2 : GAME_CONFIG.miniMap.far
     );
     mapCamera.up.set(0, 0, -1);
     const mapCenter = new THREE.Vector2();

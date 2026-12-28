@@ -37,9 +37,9 @@ describe('GIS diagnostics', () => {
     const checks = runGisDiagnosticsSuite(layer, 'real');
     expect(checks).toHaveLength(8);
     expect(checks.every((check) => check.passed)).toBe(true);
-    expect(checks[0]!.details).toContain('osm-vector-danang-pilot-v1');
-    expect(checks[1]!.details).toContain('1830 road runs / 418 buildings');
-    expect(checks[6]!.details).toContain('known 1 / estimated 7 / unknown 410');
+    expect(checks[0]!.details).toContain('osm-vector-danang-coverage-v2');
+    expect(checks[1]!.details).toContain('3849 road runs / 5847 buildings');
+    expect(checks[6]!.details).toContain('known 26 / estimated 156 / unknown 5665');
     terrain.dispose();
     scope.dispose();
   });

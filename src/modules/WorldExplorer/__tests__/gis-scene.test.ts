@@ -13,8 +13,8 @@ describe('Phase 17 GIS scene integration', () => {
     const provider = new GridDemProvider(danangDemPilotGridInput());
     const world = createDaNangScene(registry, scope, provider, { gisEnabled: true });
     expect(world.gisLayer).not.toBeNull();
-    expect(world.gisLayer!.normalized.stats.roadRuns).toBe(1830);
-    expect(world.gisLayer!.normalized.stats.buildings).toBe(418);
+    expect(world.gisLayer!.normalized.stats.roadRuns).toBe(3849);
+    expect(world.gisLayer!.normalized.stats.buildings).toBe(5847);
     // Additive only: the Phase 10 fixtures and the plaza are still there.
     expect(registry.getAll()).toHaveLength(3);
     const gisGroup = world.scene.getObjectByName('danang-gis-pilot');

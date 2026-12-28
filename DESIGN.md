@@ -108,7 +108,9 @@ info `#38bdf8` 8.49 / 6.44 / 5.98 : 1 (thứ tự: cảnh tối / trời xanh / 
   lọc không dấu, mũi tên/Enter/Esc) trên dữ liệu OpenStreetMap thật
   (`src/worlds/danang/data/danang-landmarks.ts`, attribution ODbL hiển thị
   trong panel và thẻ thông tin).
-- Mỗi kết quả gắn badge trong/ngoài vùng pilot DEM/GIS 3 km; chọn địa danh
+- Mỗi kết quả gắn badge trong/ngoài vùng phủ DEM/GIS 7,2 km (34/37 địa
+  danh trong vùng; Ngũ Hành Sơn, chùa Linh Ứng, bán đảo Sơn Trà vẫn ngoài
+  và được ghi rõ); chọn địa danh
   thì nhân vật bay tới điểm quan sát gần nhất tới được, thẻ thông tin ghi
   rõ khi điểm quan sát bị giới hạn vùng chơi hoặc khi đang ở chế độ
   synthetic (địa hình không khớp địa lý thật).

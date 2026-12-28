@@ -8,7 +8,7 @@ import {
   filterLandmarks,
   flyDurationMs,
   interpolateYaw,
-  isInsidePilot,
+  isInsideCoverage,
   landmarkWorldPosition,
   normalizeSearchText,
   resolveFlyTarget,
@@ -38,13 +38,20 @@ describe('landmark dataset', () => {
     }
   });
 
-  it('derives inside-pilot from the bbox, honestly flagging famous outside landmarks', () => {
-    expect(isInsidePilot(byId('san-bay-quoc-te-da-nang'))).toBe(true);
-    expect(isInsidePilot(byId('cong-vien-29-thang-3'))).toBe(true);
-    expect(isInsidePilot(byId('cau-rong'))).toBe(false);
-    expect(isInsidePilot(byId('bai-bien-my-khe'))).toBe(false);
-    // Chợ Cồn's representative point sits just north of the pilot edge.
-    expect(isInsidePilot(byId('cho-con'))).toBe(false);
+  it('derives inside-coverage from the bbox, honestly flagging still-outside landmarks', () => {
+    expect(isInsideCoverage(byId('san-bay-quoc-te-da-nang'))).toBe(true);
+    expect(isInsideCoverage(byId('cong-vien-29-thang-3'))).toBe(true);
+    // Formerly outside the 3 km pilot, inside the 7.2 km coverage window
+    // since the 2026-12-28 expansion:
+    expect(isInsideCoverage(byId('cau-rong'))).toBe(true);
+    expect(isInsideCoverage(byId('bai-bien-my-khe'))).toBe(true);
+    expect(isInsideCoverage(byId('cho-con'))).toBe(true);
+    expect(isInsideCoverage(byId('cau-thuan-phuoc'))).toBe(true);
+    // Still honestly outside the coverage window:
+    expect(isInsideCoverage(byId('ngu-hanh-son'))).toBe(false);
+    expect(isInsideCoverage(byId('chua-linh-ung'))).toBe(false);
+    expect(isInsideCoverage(byId('ban-dao-son-tra'))).toBe(false);
+    expect(DANANG_LANDMARKS.filter((entry) => isInsideCoverage(entry))).toHaveLength(34);
   });
 });
 
@@ -78,19 +85,42 @@ describe('landmark world projection and fly target', () => {
     expect(dragon.z).toBeGreaterThan(-850);
   });
 
-  it('places an unclamped viewpoint 55 m from an in-pilot landmark on DEM coverage', () => {
-    const coverage = { minXMeters: -1500, maxXMeters: 1500, minZMeters: -1500, maxZMeters: 1500 };
-    const target = resolveFlyTarget(byId('san-bay-quoc-te-da-nang'), coverage, 2100);
+  it('places an unclamped viewpoint 55 m from an in-coverage landmark on DEM coverage', () => {
+    const coverage = { minXMeters: -1500, maxXMeters: 5700, minZMeters: -5100, maxZMeters: 2100 };
+    const boundary = {
+      kind: 'rect',
+      minXMeters: -1470,
+      maxXMeters: 5670,
+      minZMeters: -5070,
+      maxZMeters: 2070,
+    } as const;
+    const target = resolveFlyTarget(byId('cau-rong'), coverage, boundary);
     expect(target.clamped).toBe(false);
     expect(target.distanceToLandmarkMeters).toBeCloseTo(55, 0);
   });
 
   it('clamps the viewpoint into the synthetic world and reports it', () => {
     const coverage = { minXMeters: -90, maxXMeters: 90, minZMeters: -90, maxZMeters: 90 };
-    const target = resolveFlyTarget(byId('cau-rong'), coverage, 68);
+    const target = resolveFlyTarget(byId('cau-rong'), coverage, { kind: 'circle', radiusMeters: 68 });
     expect(target.clamped).toBe(true);
     expect(Math.hypot(target.x, target.z)).toBeLessThanOrEqual(68.001);
     expect(target.distanceToLandmarkMeters).toBeGreaterThan(2000);
+  });
+
+  it('clamps the viewpoint into the DEM rect boundary for a still-outside landmark', () => {
+    const coverage = { minXMeters: -1500, maxXMeters: 5700, minZMeters: -5100, maxZMeters: 2100 };
+    const boundary = {
+      kind: 'rect',
+      minXMeters: -1470,
+      maxXMeters: 5670,
+      minZMeters: -5070,
+      maxZMeters: 2070,
+    } as const;
+    const target = resolveFlyTarget(byId('ngu-hanh-son'), coverage, boundary);
+    expect(target.clamped).toBe(true);
+    expect(target.x).toBeGreaterThanOrEqual(boundary.minXMeters);
+    expect(target.x).toBeLessThanOrEqual(boundary.maxXMeters);
+    expect(target.z).toBeLessThanOrEqual(boundary.maxZMeters);
   });
 
   it('bounds flight duration and eases symmetrically', () => {

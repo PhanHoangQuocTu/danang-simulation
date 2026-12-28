@@ -7,7 +7,7 @@ import type {
   HeightProvenance,
   WidthProvenance,
 } from './type';
-import { GIS_PILOT_CLIP } from './schema';
+import { GIS_COVERAGE_CLIP } from './schema';
 
 /**
  * Normalization and validation of decoded GIS features (Phase 17).
@@ -179,11 +179,11 @@ export function normalizeGisFeatures(
 }
 
 /** True when a point lies inside the pilot clip rectangle. */
-export function isInsidePilotClip(point: GisPoint): boolean {
+export function isInsideCoverageClip(point: GisPoint): boolean {
   return (
-    point.x >= GIS_PILOT_CLIP.minXMeters &&
-    point.x <= GIS_PILOT_CLIP.maxXMeters &&
-    point.z >= GIS_PILOT_CLIP.minZMeters &&
-    point.z <= GIS_PILOT_CLIP.maxZMeters
+    point.x >= GIS_COVERAGE_CLIP.minXMeters &&
+    point.x <= GIS_COVERAGE_CLIP.maxXMeters &&
+    point.z >= GIS_COVERAGE_CLIP.minZMeters &&
+    point.z <= GIS_COVERAGE_CLIP.maxZMeters
   );
 }

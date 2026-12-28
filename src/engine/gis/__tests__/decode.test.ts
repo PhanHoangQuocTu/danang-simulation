@@ -8,29 +8,31 @@ import {
   danangGisPilotAsset,
 } from '@/worlds/danang/data/danang-gis-pilot';
 
-describe('GIS pilot asset decode', () => {
-  it('decodes 1,830 road runs and 418 buildings with the recorded provenance', () => {
+describe('GIS coverage asset decode', () => {
+  it('decodes 3,849 road runs and 5,847 buildings with the recorded provenance', () => {
     const roads = decodeGisRoads(danangGisPilotAsset);
     const buildings = decodeGisBuildings(danangGisPilotAsset);
-    expect(roads).toHaveLength(1830);
-    expect(buildings).toHaveLength(418);
+    expect(roads).toHaveLength(3849);
+    expect(buildings).toHaveLength(5847);
     expect(DANANG_GIS_PILOT_METADATA.checksumSha256).toBe(
-      'b4bf752fab45898631449b837e329c5d0b64d38addfc81671c190f634848d94d'
+      '141c53b83233d7bc6bf901c25a0b31137d78f68a8edf6972b639e328b0b46d3c'
     );
-    expect(DANANG_GIS_PILOT_METADATA.roadsKept).toBe(1830);
-    expect(DANANG_GIS_PILOT_METADATA.buildingsKept).toBe(418);
+    expect(DANANG_GIS_PILOT_METADATA.roadsKept).toBe(3849);
+    expect(DANANG_GIS_PILOT_METADATA.buildingsKept).toBe(5847);
     const heightProvenance = { known: 0, estimated: 0, unknown: 0 };
     for (const building of buildings) heightProvenance[building.heightProvenance]++;
-    expect(heightProvenance).toEqual({ known: 1, estimated: 7, unknown: 410 });
+    expect(heightProvenance).toEqual({ known: 26, estimated: 156, unknown: 5665 });
     const widthProvenance = { source: 0, estimated: 0 };
     for (const road of roads) widthProvenance[road.widthProvenance]++;
-    // No road in the pilot carries a `width` tag: every width is estimated.
-    expect(widthProvenance).toEqual({ source: 0, estimated: 1830 });
+    // Only 1 kept road carries an OSM `width` tag; the rest are estimated.
+    expect(widthProvenance).toEqual({ source: 1, estimated: 3848 });
   });
 
   it('keeps every estimated road width equal to its class default', () => {
     for (const road of decodeGisRoads(danangGisPilotAsset)) {
-      expect(road.widthMeters).toBe(ROAD_WIDTH_DEFAULTS_M[road.highway]);
+      if (road.widthProvenance === 'estimated') {
+        expect(road.widthMeters).toBe(ROAD_WIDTH_DEFAULTS_M[road.highway]);
+      }
     }
   });
 
@@ -48,14 +50,14 @@ describe('GIS pilot asset decode', () => {
     }
   });
 
-  it('keeps every decoded point inside the pilot clip with closed building rings', () => {
+  it('keeps every decoded point inside the coverage clip with closed building rings', () => {
     for (const road of decodeGisRoads(danangGisPilotAsset)) {
       expect(road.points.length).toBeGreaterThanOrEqual(2);
       for (const point of road.points) {
-        expect(point.x).toBeGreaterThanOrEqual(-1500.21);
-        expect(point.x).toBeLessThanOrEqual(1500.0);
-        expect(point.z).toBeGreaterThanOrEqual(-1500.04);
-        expect(point.z).toBeLessThanOrEqual(1500.05);
+        expect(point.x).toBeGreaterThanOrEqual(-1500);
+        expect(point.x).toBeLessThanOrEqual(5700);
+        expect(point.z).toBeGreaterThanOrEqual(-5100);
+        expect(point.z).toBeLessThanOrEqual(2100);
       }
     }
     for (const building of decodeGisBuildings(danangGisPilotAsset)) {
@@ -80,15 +82,16 @@ describe('GIS pilot asset decode', () => {
     expect(() => decodeDeltaPoints([1.5, 2])).toThrow('integers');
   });
 
-  it('records the one known height and the levels-derived heights', () => {
+  it('records the known heights and the levels-derived heights', () => {
     const buildings = decodeGisBuildings(danangGisPilotAsset);
     const known = buildings.filter((building) => building.heightProvenance === 'known');
-    expect(known).toHaveLength(1);
-    expect(known[0]!.heightMeters).toBe(21);
-    expect(known[0]!.levels).toBe(7);
+    expect(known).toHaveLength(26);
+    for (const building of known) {
+      expect(building.heightMeters).toBeGreaterThan(0);
+    }
     for (const building of buildings.filter((item) => item.heightProvenance === 'estimated')) {
       expect(building.heightMeters).toBeCloseTo((building.levels ?? 0) * 3, 9);
     }
-    expect(buildings.filter((building) => building.heightMeters === null)).toHaveLength(410);
+    expect(buildings.filter((building) => building.heightMeters === null)).toHaveLength(5665);
   });
 });

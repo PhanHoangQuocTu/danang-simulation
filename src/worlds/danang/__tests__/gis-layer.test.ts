@@ -5,18 +5,18 @@ import { GridDemProvider } from '@/world-core/terrain/grid';
 import { buildGisLayer } from '../gis-layer';
 
 describe('Phase 17 GIS layer', () => {
-  it('builds the pilot layer on DEM terrain with no skipped features', () => {
+  it('builds the coverage layer on DEM terrain with no skipped features', () => {
     const scope = new ResourceScope();
     const terrain = new GridDemProvider(danangDemPilotGridInput());
     const layer = buildGisLayer(scope, terrain);
-    expect(layer.normalized.stats.roadRuns).toBe(1830);
-    expect(layer.normalized.stats.buildings).toBe(418);
+    expect(layer.normalized.stats.roadRuns).toBe(3849);
+    expect(layer.normalized.stats.buildings).toBe(5847);
     expect(layer.normalized.stats.junctions).toBeGreaterThan(0);
     expect(layer.skippedRoads).toBe(0);
     expect(layer.skippedBuildings).toBe(0);
     expect(layer.normalized.rejected).toHaveLength(0);
-    expect(layer.extrudedBuildings).toBe(8); // 1 known + 7 estimated heights
-    expect(layer.footprintBuildings).toBe(410); // unknown heights stay flat
+    expect(layer.extrudedBuildings).toBe(182); // 26 known + 156 estimated heights
+    expect(layer.footprintBuildings).toBe(5665); // unknown heights stay flat
     expect(layer.group.children).toHaveLength(4); // roads, junctions, buildings, footprints
     expect(layer.roadTriangles).toBeGreaterThan(0);
     expect(layer.buildingTriangles).toBeGreaterThan(0);

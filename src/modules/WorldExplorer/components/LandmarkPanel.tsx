@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslations } from '@/hooks';
 import type { messages } from '@/messages';
 import type { DaNangLandmark, LandmarkCategory } from '@/worlds/danang/data/danang-landmarks';
-import { filterLandmarks, isInsidePilot } from '../landmarks';
+import { filterLandmarks, isInsideCoverage } from '../landmarks';
 import type { WorldExplorerModel } from '../hooks/useWorldExplorer';
 import { getActiveTerrainProvider } from '../runtime/world';
 import { HudButton } from './WorldHud';
@@ -130,8 +130,8 @@ export function LandmarkPanel({ model: m }: { model: WorldExplorerModel }) {
                       {t(categoryKeys[landmark.category])} · {secondaryName(landmark)}
                     </small>
                   </span>
-                  <span className={`world-landmark-badge ${isInsidePilot(landmark) ? 'world-inside' : ''}`}>
-                    {t(isInsidePilot(landmark) ? 'landmarkInsidePilot' : 'landmarkOutsidePilot')}
+                  <span className={`world-landmark-badge ${isInsideCoverage(landmark) ? 'world-inside' : ''}`}>
+                    {t(isInsideCoverage(landmark) ? 'landmarkInsideCoverage' : 'landmarkOutsideCoverage')}
                   </span>
                 </div>
               ))}
@@ -181,7 +181,7 @@ export function LandmarkPanel({ model: m }: { model: WorldExplorerModel }) {
             </p>
           )}
           {!isGeographic && <p className='world-landmark-note'>{t('landmarkSyntheticNote')}</p>}
-          {isGeographic && !isInsidePilot(selected) && (
+          {isGeographic && !isInsideCoverage(selected) && (
             <p className='world-landmark-note'>{t('landmarkOutsideNote')}</p>
           )}
           {m.selectedFlyTarget?.clamped && (

@@ -20,7 +20,7 @@ import { danangGisPilotAsset } from './data/danang-gis-pilot';
  * `ResourceScope` before it is attached, so runtime disposal frees the
  * layer exactly once. The layer builds at most 4 meshes (roads, junction
  * discs, extruded buildings, footprint-only buildings) from the whole
- * pilot, so the GIS layer costs 4 draw calls, not one per feature.
+ * coverage window, so the GIS layer costs 4 draw calls, not one per feature.
  */
 export interface GisLayerResult {
   readonly group: THREE.Group;
@@ -49,9 +49,8 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider): G
     buildings
   );
 
-  // The pilot clip extends up to 0.21 m beyond the DEM coverage on the
-  // west edge; clamping keeps those vertices on the edge cell instead of
-  // returning outside-coverage (a sub-cell shift, documented here).
+  // GIS clip and DEM coverage share the same rectangle; clamping keeps
+  // edge vertices on the edge cell instead of outside-coverage.
   const coverage = terrain.coverage;
   const sampleElevation = (x: number, z: number): number | null => {
     const cx = Math.min(Math.max(x, coverage.minXMeters), coverage.maxXMeters);

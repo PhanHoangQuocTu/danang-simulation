@@ -52,11 +52,18 @@ describe('Phase 16 character grounding on real DEM terrain', () => {
     expect(state.position.y).toBeCloseTo(groundY, 3);
   });
 
-  it('clamps the character to the 1500 m DEM boundary', () => {
+  it('clamps the character to the DEM coverage rect boundary', () => {
     const state = createPlayerState(environment().terrain);
     const controller = createCharacterController(state, environment());
-    state.position.set(2000, state.position.y, 0);
+    // East of the window (My Khe is inside at x ~4780; 6000 is beyond).
+    state.position.set(6000, state.position.y, -6000);
     controller.update(1 / 60, keys, noJoystick, noTouch);
-    expect(Math.hypot(state.position.x, state.position.z)).toBeLessThanOrEqual(1500.000001);
+    expect(state.position.x).toBeLessThanOrEqual(5670);
+    expect(state.position.z).toBeGreaterThanOrEqual(-5070);
+    // Inside the rect the character is not pulled toward the origin.
+    state.position.set(4780, state.position.y, -2280);
+    controller.update(1 / 60, keys, noJoystick, noTouch);
+    expect(state.position.x).toBeCloseTo(4780, 3);
+    expect(state.position.z).toBeCloseTo(-2280, 3);
   });
 });

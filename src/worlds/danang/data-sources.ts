@@ -107,15 +107,15 @@ for (const source of danangDataSources) {
   if (source.id === 'osm-vector') {
     source.documentationCheckedAt = '2026-11-20T08:25:00.000Z';
     source.license = 'ODbL-1.0 — attribution "© OpenStreetMap contributors" and derived-database share-alike';
-    source.captureDate = '2026-11-20';
-    source.verifiedDate = '2026-11-20';
+    source.captureDate = '2026-12-28';
+    source.verifiedDate = '2026-12-28';
     source.reviewStatus = 'approved-for-ingestion';
     source.metadataReview = {
-      reviewer: 'Phase 17 GIS research (live verification 2026-11-20)',
+      reviewer: 'Phase 17 GIS research (live verification 2026-11-20); coverage expansion re-retrieved 2026-12-28',
       reviewedAt: '2026-11-20T08:25:00.000Z',
       evidenceUrl: 'https://www.openstreetmap.org/copyright',
       decision:
-        'OSM vector approved for ingestion as a pilot: 1,830 road runs and 418 buildings retrieved 2026-11-20 via the official OSM API map call over the DEM pilot bbox (raw XML SHA-256 b4bf752fab45898631449b837e329c5d0b64d38addfc81671c190f634848d94d); ODbL-1.0 with attribution; no road carries a width tag (all widths are estimated class defaults) and only 1 building carries a height tag (410 are footprint-only); positional accuracy is NOT certified (no GCPs).',
+        'OSM vector approved for ingestion: 3,849 road runs and 5,847 buildings retrieved 2026-12-28 via the official OSM API map call in 9 tiles over the 7.2 km DEM/GIS coverage window (combined tile SHA-256 141c53b83233d7bc6bf901c25a0b31137d78f68a8edf6972b639e328b0b46d3c); ODbL-1.0 with attribution; only 1 kept road carries a width tag (the rest are estimated class defaults) and building heights are known for 26, estimated for 156, unknown (footprint-only) for 5,665; documented simplification dropped low-order road classes and unnamed buildings under 80 m2 (counts in the asset header); positional accuracy is NOT certified (no GCPs).',
     };
     source.rights = {
       licenseId: 'ODbL-1.0',
@@ -128,22 +128,22 @@ for (const source of danangDataSources) {
       restrictions: [
         'Attribution "© OpenStreetMap contributors" must accompany any display',
         'Redistribution of the derived asset only under ODbL-1.0 (share-alike)',
-        'Road widths are estimated class defaults, not measurements; building heights are known for 1, estimated for 7, unknown (footprint-only) for 410',
+        'Road widths are estimated class defaults, not measurements (1 source width tag); building heights are known for 26, estimated for 156, unknown (footprint-only) for 5,665',
         'Positional accuracy is NOT certified; no surveyed GCPs yet',
       ],
       review: source.metadataReview,
     };
     source.geographic = {
-      bounds: [108.188181, 16.040844, 108.216217, 16.067955],
+      bounds: [108.1881787876, 16.0354161947, 108.2554805927, 16.1004868576],
       coordinateOrder: 'longitude-latitude',
       units: 'degree',
       coverageEvidence:
-        'OSM API map call 2026-11-20 over the pilot bbox returned 14,176 nodes, 2,740 ways, 126 relations; ingest kept 1,830 road runs and 418 buildings (see docs/audit/phase-17/evidence/ingest-report.json)',
+        'OSM API map call 2026-12-28 in 9 tiles over lon 108.1875-108.2565, lat 16.0345-16.1015 merged to 90,274 nodes, 18,846 ways, 363 relations; ingest kept 3,849 road runs and 5,847 buildings inside the 7.2 km coverage rect (simplification counts in the asset header)',
     };
     source.capabilities = { download: true, api: true, view: true };
     source.notes = [
-      'OSM vector pilot (Phase 17): roads and buildings for the 3 km x 3 km DEM pilot window only, never full-city coverage. Heights and positional accuracy are unknown; no tiles or Vietnam PBF downloaded. Overpass was NOT used (it times out from this environment); the official OSM API map call is the acquisition route.',
-      'Pilot asset: src/worlds/danang/data/danang-gis-pilot.ts (compact, delta-encoded, ~193 KB); raw 4.1 MB XML stays outside the repo with SHA-256 b4bf752fab45898631449b837e329c5d0b64d38addfc81671c190f634848d94d.',
+      'OSM vector coverage (Phase 17, expanded 2026-12-28): roads and buildings for the 7.2 km x 7.2 km DEM/GIS coverage window only, never full-city coverage. Heights and positional accuracy are largely unknown; no Vietnam PBF downloaded. Overpass was NOT used (it times out from this environment); the official OSM API map call is the acquisition route.',
+      'Coverage asset: src/worlds/danang/data/danang-gis-pilot.ts (compact, delta-encoded, ~865 KB); raw tile XML stays outside the repo (per-tile SHA-256 in the asset header).',
     ];
   }
   if (source.id === 'copernicus-dsm') {
@@ -176,25 +176,25 @@ for (const source of danangDataSources) {
       permittedUses: ['download', 'display', 'derived-geometry'],
       redistributionAllowed: false,
       restrictions: [
-        'Raw-data redistribution is not claimed; only derived geometry (the cropped 100x100 pilot grid) is used in the app',
+        'Raw-data redistribution is not claimed; only derived geometry (the cropped 240x240 coverage grid) is used in the app',
         'DSM, not bare-earth DTM: buildings and vegetation are included in the heights',
         'Orthometric EGM2008 heights; absolute WGS84-ellipsoid alignment is NOT VERIFIED',
       ],
       review: source.metadataReview,
     };
     source.geographic = {
-      bounds: [108.188181, 16.040844, 108.216217, 16.067955],
+      bounds: [108.1881787876, 16.0354161947, 108.2554805927, 16.1004868576],
       coordinateOrder: 'longitude-latitude',
       units: 'degree',
       coverageEvidence:
-        'Tile Copernicus_DSM_COG_10_N16_00_E108_00_DEM (1 deg, SW corner N16 E108) downloaded and verified 2026-11-20; pilot window 100x100 cells around lat 16.0544 lon 108.2022, bbox lon 108.188181-108.216217 lat 16.040844-16.067955',
+        'Tile Copernicus_DSM_COG_10_N16_00_E108_00_DEM (1 deg, SW corner N16 E108) downloaded and verified 2026-11-20 and re-downloaded 2026-12-28 (identical SHA-256); coverage window 240x240 cells, world x -1500..5700 m, z -5100..2100 m about lat 16.0544 lon 108.2022',
     };
     source.resolutionMeters = 30;
     source.updateCadence = 'Annual releases; latest 2024_1';
     source.capabilities = { download: true, api: false, view: true };
     source.notes = [
       'Copernicus DEM GLO-30 (COP-DEM_GLO-30-DGED): 30 m DSM from TanDEM-X 2011-2015; published absolute vertical accuracy <4 m (90% LE), horizontal <6 m (90% CE); capture date 2015-12-31 is the end of the acquisition window (multi-year composite, not a single-date capture).',
-      'Pilot asset: cropped 100x100-cell, 30 m ENU grid (src/worlds/danang/data/danang-dem-pilot.ts); source tile SHA-256 f4f95dc5677eaaca9a967230a676bb8a39025ab79d28b89e225a7e822acbdde6; raw 2.8 MB COG is not in the repo.',
+      'Coverage asset: cropped 240x240-cell, 30 m ENU grid (src/worlds/danang/data/danang-dem-pilot.ts, ~339 KB); source tile SHA-256 f4f95dc5677eaaca9a967230a676bb8a39025ab79d28b89e225a7e822acbdde6; raw 2.8 MB COG is not in the repo.',
     ];
   }
   if (source.id === 'sentinel-imagery') {

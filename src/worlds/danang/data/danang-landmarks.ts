@@ -68,16 +68,18 @@ export const DANANG_LANDMARKS_METADATA = {
   retrievedAt: '2026-12-28',
   license: 'ODbL-1.0',
   attribution: '© OpenStreetMap contributors',
-  pilotBbox: {
-    minLongitudeDeg: 108.188181,
-    maxLongitudeDeg: 108.216217,
-    minLatitudeDeg: 16.040844,
-    maxLatitudeDeg: 16.067955,
+  // DEM/GIS coverage window (7.2 km x 7.2 km ENU rect, expanded
+  // 2026-12-28): geographic corners of world x -1500..5700, z -5100..2100.
+  coverageBbox: {
+    minLongitudeDeg: 108.1881787876,
+    maxLongitudeDeg: 108.2554805927,
+    minLatitudeDeg: 16.0354161947,
+    maxLatitudeDeg: 16.1004868576,
   },
 } as const;
 
 export const DANANG_LANDMARKS: readonly DaNangLandmark[] = [
-  // --- Inside (or on the edge of) the 3 km DEM/GIS pilot -----------------
+  // --- Inside the 7.2 km DEM/GIS coverage window ------------------------
   {
     id: 'san-bay-quoc-te-da-nang',
     nameVi: 'Sân bay quốc tế Đà Nẵng',

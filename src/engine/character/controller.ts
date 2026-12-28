@@ -12,7 +12,14 @@ export interface CharacterEnvironment {
 
 /** Phase 1 controller; world geometry is injected rather than imported. */
 export function createCharacterController(state: PlayerRuntimeState, environment: CharacterEnvironment) {
-  if (!Number.isFinite(environment.terrain.boundaryRadiusMeters) || environment.terrain.boundaryRadiusMeters <= 0) {
+  const boundary = environment.terrain.boundary;
+  const boundaryValid =
+    boundary.kind === 'circle'
+      ? Number.isFinite(boundary.radiusMeters) && boundary.radiusMeters > 0
+      : [boundary.minXMeters, boundary.maxXMeters, boundary.minZMeters, boundary.maxZMeters].every(Number.isFinite) &&
+        boundary.maxXMeters > boundary.minXMeters &&
+        boundary.maxZMeters > boundary.minZMeters;
+  if (!boundaryValid) {
     throw new Error('Invalid movement boundary');
   }
   const forwardVec = new Vector3();
@@ -108,11 +115,16 @@ export function createCharacterController(state: PlayerRuntimeState, environment
       nextX = resolvedXZ.x;
       nextZ = resolvedXZ.z;
 
-      const distFromCenter = Math.hypot(nextX, nextZ);
-      if (distFromCenter > environment.terrain.boundaryRadiusMeters) {
-        const clampScale = environment.terrain.boundaryRadiusMeters / distFromCenter;
-        nextX *= clampScale;
-        nextZ *= clampScale;
+      if (boundary.kind === 'circle') {
+        const distFromCenter = Math.hypot(nextX, nextZ);
+        if (distFromCenter > boundary.radiusMeters) {
+          const clampScale = boundary.radiusMeters / distFromCenter;
+          nextX *= clampScale;
+          nextZ *= clampScale;
+        }
+      } else {
+        nextX = Math.min(Math.max(nextX, boundary.minXMeters), boundary.maxXMeters);
+        nextZ = Math.min(Math.max(nextZ, boundary.minZMeters), boundary.maxZMeters);
       }
 
       // One elevation evaluation per tick: the support sample carries both

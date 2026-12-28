@@ -101,10 +101,30 @@ export interface ValidatedTerrainDataset {
  * same sample, and sampling must not allocate per call beyond the returned
  * sample object. `dispose()` is idempotent; sampling after disposal throws.
  */
+/**
+ * Playable movement boundary. The synthetic world is a small disc; the
+ * geographic DEM coverage window is a rectangle (2026-12-28 expansion),
+ * so a single radius around the origin cannot express it.
+ */
+export type TerrainBoundary =
+  | { readonly kind: 'circle'; readonly radiusMeters: number }
+  | {
+      readonly kind: 'rect';
+      readonly minXMeters: number;
+      readonly maxXMeters: number;
+      readonly minZMeters: number;
+      readonly maxZMeters: number;
+    };
+
 export interface TerrainProvider {
   readonly metadata: TerrainDatasetMetadata;
   readonly coverage: TerrainCoverage;
-  /** Playable boundary radius in meters; the character is clamped to it. */
+  /** Playable boundary; the character and fly-to targets clamp to it. */
+  readonly boundary: TerrainBoundary;
+  /**
+   * Derived scalar for diagnostics/legacy callers: the circle radius, or
+   * for a rect boundary the smaller half-span. NOT the clamp itself.
+   */
   readonly boundaryRadiusMeters: number;
   /** Spawn position in world meters; its elevation is `sampleElevation` there. */
   readonly spawnPosition: readonly [number, number, number];
@@ -162,6 +182,7 @@ export interface TerrainDiagnostics {
   readonly isGeographic: boolean;
   readonly coverage: TerrainCoverage;
   readonly resolutionMeters: number | null;
+  readonly boundary: TerrainBoundary;
   readonly boundaryRadiusMeters: number;
   readonly spawnElevationMeters: number | null;
   readonly isDisposed: boolean;
@@ -179,6 +200,7 @@ export function describeTerrainProvider(provider: TerrainProvider): TerrainDiagn
     isGeographic: provider.metadata.isGeographic,
     coverage: provider.coverage,
     resolutionMeters: provider.metadata.resolutionMeters,
+    boundary: provider.boundary,
     boundaryRadiusMeters: provider.boundaryRadiusMeters,
     spawnElevationMeters: spawn.status === 'ok' ? spawn.elevationMeters : null,
     isDisposed: provider.isDisposed,

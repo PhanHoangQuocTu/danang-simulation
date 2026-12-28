@@ -105,6 +105,7 @@ export class SyntheticTerrainProvider implements TerrainProvider {
   }).metadata;
 
   readonly coverage: TerrainCoverage = SYNTHETIC_TERRAIN_COVERAGE;
+  readonly boundary = { kind: 'circle', radiusMeters: SYNTHETIC_BOUNDARY_RADIUS_METERS } as const;
   readonly boundaryRadiusMeters = SYNTHETIC_BOUNDARY_RADIUS_METERS;
   readonly spawnPosition: readonly [number, number, number] = [0, 0, 0];
   readonly platformColliders = PLATFORM_COLLIDERS;

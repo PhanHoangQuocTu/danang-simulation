@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { TERRAIN_LIMITS } from '@/engine/terrain/const';
-import type { ElevationSample, TerrainCoverage, TerrainProvider } from '@/engine/terrain/type';
+import type { ElevationSample, TerrainBoundary, TerrainCoverage, TerrainProvider } from '@/engine/terrain/type';
 import { TerrainValidationError, validateTerrainDatasetMetadata } from './validation';
 
 export interface GridDemInput {
@@ -57,6 +57,7 @@ const gridInputSchema = z.strictObject({
 export class GridDemProvider implements TerrainProvider {
   readonly metadata;
   readonly coverage: TerrainCoverage;
+  readonly boundary: TerrainBoundary;
   readonly boundaryRadiusMeters: number;
   readonly spawnPosition: readonly [number, number, number];
   isDisposed = false;
@@ -115,19 +116,29 @@ export class GridDemProvider implements TerrainProvider {
     }
     this.metadata = metadata;
     this.coverage = coverage;
-    // A DEM grid has no playable boundary of its own; callers set it.
-    // Default to the largest inscribed circle so character clamping stays
-    // inside the grid.
+    // Playable boundary = coverage rectangle inset by one cell, so the
+    // character always stands on sampled cells (the expanded window is
+    // off-centre about the anchor; a radius clamp would cut it wrongly).
+    const inset = parsed.data.cellSizeMeters;
+    this.boundary = {
+      kind: 'rect',
+      minXMeters: coverage.minXMeters + inset,
+      maxXMeters: coverage.maxXMeters - inset,
+      minZMeters: coverage.minZMeters + inset,
+      maxZMeters: coverage.maxZMeters - inset,
+    };
     this.boundaryRadiusMeters = Math.min(
-      (coverage.maxXMeters - coverage.minXMeters) / 2,
-      (coverage.maxZMeters - coverage.minZMeters) / 2
+      (coverage.maxXMeters - coverage.minXMeters) / 2 - inset,
+      (coverage.maxZMeters - coverage.minZMeters) / 2 - inset
     );
-    // Spawn at the grid centre, at the sampled terrain height there — never
-    // at Y = 0, which can sit metres below (or above) a real DEM surface.
-    // If the centre cell itself is NoData, fall back to 0 and let the
-    // caller see the mismatch through the diagnostics spawn check.
-    const centreX = (coverage.minXMeters + coverage.maxXMeters) / 2;
-    const centreZ = (coverage.minZMeters + coverage.maxZMeters) / 2;
+    // Spawn at the world origin (the georeference anchor) when it lies
+    // inside coverage — the expanded window's centre is the Han River —
+    // else at the grid centre. Elevation is sampled below; never Y = 0
+    // unless the spawn cell is NoData (diagnostics flag that mismatch).
+    const centreX =
+      coverage.minXMeters <= 0 && coverage.maxXMeters >= 0 ? 0 : (coverage.minXMeters + coverage.maxXMeters) / 2;
+    const centreZ =
+      coverage.minZMeters <= 0 && coverage.maxZMeters >= 0 ? 0 : (coverage.minZMeters + coverage.maxZMeters) / 2;
     this.spawnPosition = [centreX, 0, centreZ];
     this.width = parsed.data.width;
     this.height = parsed.data.height;

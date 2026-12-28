@@ -39,7 +39,7 @@ describe('Phase 16 terrain mesh from the active provider', () => {
     }
   });
 
-  it('builds the DEM mesh from the real pilot grid: 3000 m, 99x99 segments, sampled heights', () => {
+  it('builds the DEM mesh from the real coverage grid: 7200 m, 239x239 segments, sampled heights', () => {
     const scope = new ResourceScope();
     try {
       const provider = new GridDemProvider(danangDemPilotGridInput());
@@ -48,14 +48,14 @@ describe('Phase 16 terrain mesh from the active provider', () => {
         provider,
         scope.own(new MeshStandardMaterial())
       );
-      expect(sizeXMeters).toBe(3000);
-      expect(sizeZMeters).toBe(3000);
-      expect(segmentsX).toBe(99);
-      expect(segmentsZ).toBe(99);
+      expect(sizeXMeters).toBe(7200);
+      expect(sizeZMeters).toBe(7200);
+      expect(segmentsX).toBe(239);
+      expect(segmentsZ).toBe(239);
       const positions = mesh.geometry.attributes.position;
-      expect(positions.count).toBe(100 * 100);
-      // Vertex Y range matches the pilot stats (bilinear resampling keeps
-      // vertices inside the measured min/max).
+      expect(positions.count).toBe(240 * 240);
+      // Vertex Y range matches the coverage stats (sea/river cells are
+      // the source 0 m; bilinear resampling stays inside min/max).
       let min = Number.POSITIVE_INFINITY;
       let max = Number.NEGATIVE_INFINITY;
       for (let i = 0; i < positions.count; i++) {
@@ -64,13 +64,13 @@ describe('Phase 16 terrain mesh from the active provider', () => {
         if (y < min) min = y;
         if (y > max) max = y;
       }
-      expect(min).toBeGreaterThanOrEqual(2.06);
+      expect(min).toBeGreaterThanOrEqual(0);
       expect(max).toBeLessThanOrEqual(25.4);
-      // The vertex nearest the centre is at (+15.15, +15.15) on the 99
-      // segments / 3000 m grid, and its Y is the provider sample there.
-      const centreIndex = 50 * 100 + 50;
-      const centreX = -1500 + 50 * (3000 / 99);
-      const centreZ = -1500 + 50 * (3000 / 99);
+      // A centre vertex of the 239-segment / 7200 m grid: its Y is the
+      // provider sample at that world position (coverage offset applied).
+      const centreIndex = 120 * 240 + 120;
+      const centreX = -1500 + 120 * (7200 / 239);
+      const centreZ = -5100 + 120 * (7200 / 239);
       const centre = provider.sampleElevation(centreX, centreZ);
       expect(centre.status).toBe('ok');
       if (centre.status === 'ok') expect(vertexY(mesh, centreIndex)).toBeCloseTo(centre.elevationMeters, 4);

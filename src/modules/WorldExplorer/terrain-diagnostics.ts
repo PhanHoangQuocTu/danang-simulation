@@ -29,12 +29,24 @@ export function runTerrainDiagnosticsSuite(provider: TerrainProvider): Diagnosti
     spawn.status === 'ok' && spawn.elevationMeters !== null,
     `Spawn elevation ${spawn.status === 'ok' ? spawn.elevationMeters : spawn.status}`
   );
+  const boundary = provider.boundary;
+  const boundaryInsideCoverage =
+    boundary.kind === 'circle'
+      ? boundary.radiusMeters > 0 &&
+        provider.coverage.minXMeters <= -boundary.radiusMeters &&
+        provider.coverage.maxXMeters >= boundary.radiusMeters &&
+        provider.coverage.minZMeters <= -boundary.radiusMeters &&
+        provider.coverage.maxZMeters >= boundary.radiusMeters
+      : boundary.minXMeters >= provider.coverage.minXMeters &&
+        boundary.maxXMeters <= provider.coverage.maxXMeters &&
+        boundary.minZMeters >= provider.coverage.minZMeters &&
+        boundary.maxZMeters <= provider.coverage.maxZMeters;
   add(
     4,
-    provider.boundaryRadiusMeters > 0 &&
-      provider.coverage.minXMeters <= -provider.boundaryRadiusMeters &&
-      provider.coverage.maxXMeters >= provider.boundaryRadiusMeters,
-    `Boundary ${provider.boundaryRadiusMeters} m inside coverage ${provider.coverage.minXMeters}..${provider.coverage.maxXMeters} m`
+    boundaryInsideCoverage,
+    boundary.kind === 'circle'
+      ? `Boundary circle r=${boundary.radiusMeters} m inside coverage x ${provider.coverage.minXMeters}..${provider.coverage.maxXMeters} m`
+      : `Boundary rect x ${boundary.minXMeters}..${boundary.maxXMeters} m, z ${boundary.minZMeters}..${boundary.maxZMeters} m inside coverage`
   );
   const outside = provider.sampleElevation(provider.coverage.maxXMeters + 1, provider.coverage.maxZMeters + 1);
   add(5, outside.status === 'outside-coverage', `Outside coverage returns ${outside.status}, never a silent zero`);
@@ -67,7 +79,7 @@ export function runTerrainDiagnosticsSuite(provider: TerrainProvider): Diagnosti
   if (info.purpose === 'test-only') mode = 'TEST-ONLY DEM';
   else if (!info.isGeographic) mode = 'SYNTHETIC TERRAIN';
   else if (info.verticalDatum === 'WGS84_ELLIPSOID') mode = 'REAL DEM';
-  else mode = 'REAL DEM (pilot — orthometric, ellipsoid alignment NOT VERIFIED)';
+  else mode = 'REAL DEM (coverage window — orthometric, ellipsoid alignment NOT VERIFIED)';
   const productionReady =
     info.purpose === 'production' && info.isGeographic && info.verticalDatum === 'WGS84_ELLIPSOID';
   add(

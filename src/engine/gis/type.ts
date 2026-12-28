@@ -25,7 +25,7 @@ export type WidthProvenance = 'source' | 'estimated';
 /** How a building height was obtained. */
 export type HeightProvenance = 'known' | 'estimated' | 'unknown';
 
-/** OSM `highway` values present in the Phase 17 pilot, with a width policy. */
+/** OSM `highway` values with a width policy (Phase 17 pilot + 2026-12-28 coverage expansion). */
 export const GIS_ROAD_CLASSES = [
   'footway',
   'living_street',
@@ -41,6 +41,8 @@ export const GIS_ROAD_CLASSES = [
   'tertiary',
   'tertiary_link',
   'track',
+  'trunk',
+  'trunk_link',
   'unclassified',
 ] as const;
 export type GisRoadClass = (typeof GIS_ROAD_CLASSES)[number];
@@ -69,6 +71,8 @@ export const ROAD_WIDTH_DEFAULTS_M: Record<GisRoadClass, number> = {
   path: 2,
   steps: 2,
   track: 3,
+  trunk: 16,
+  trunk_link: 8,
 };
 
 /** Metres of height assumed per `building:levels` level (estimated only). */
@@ -93,28 +97,47 @@ export interface GisRoad {
   readonly bridge: boolean;
   readonly tunnel: boolean;
   readonly oneway: 'yes' | '-1' | null;
-  /** Centreline in world metres, 2+ distinct points, inside the pilot clip. */
+  /** Centreline in world metres, 2+ distinct points, inside the coverage clip. */
   readonly points: readonly GisPoint[];
 }
 
 /** OSM `building` values present in the Phase 17 pilot. */
 export const GIS_BUILDING_KINDS = [
   'apartments',
+  'bridge',
+  'cathedral',
   'church',
+  'civic',
+  'college',
   'commercial',
+  'detached',
+  'dormitory',
   'florist',
+  'gatehouse',
   'hangar',
   'hospital',
   'hotel',
   'house',
+  'hut',
+  'industrial',
+  'kindergarten',
+  'museum',
   'navigationaid',
+  'office',
   'residential',
+  'restaurant',
   'retail',
   'roof',
   'ruins',
   'school',
+  'service',
+  'shrine',
+  'sports_hall',
+  'stadium',
   'temple',
+  'terrace',
   'tower',
+  'train_station',
   'transportation',
   'university',
   'yes',

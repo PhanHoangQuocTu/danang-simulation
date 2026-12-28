@@ -1,5 +1,5 @@
 import { geoToWorld } from '@/engine/geospatial/core';
-import type { TerrainCoverage } from '@/engine/terrain/type';
+import type { TerrainBoundary, TerrainCoverage } from '@/engine/terrain/type';
 import { DANANG_GEO_REFERENCE } from '@/worlds/danang/georeference';
 import {
   DANANG_LANDMARKS,
@@ -27,7 +27,7 @@ export function normalizeSearchText(value: string): string {
  * Filter landmarks by a free-text query against the Vietnamese and English
  * names, diacritic- and case-insensitive. An empty query returns every
  * landmark (the panel's initial list). Results keep dataset order, which
- * puts pilot landmarks before the famous outside-pilot ones.
+ * puts in-coverage landmarks before the famous outside-coverage ones.
  */
 export function filterLandmarks(
   query: string,
@@ -41,20 +41,20 @@ export function filterLandmarks(
   );
 }
 
-/** True when the landmark's representative point lies in the DEM/GIS pilot bbox. */
-export function isInsidePilot(landmark: DaNangLandmark): boolean {
-  const { pilotBbox } = DANANG_LANDMARKS_METADATA;
+/** True when the landmark's representative point lies in the DEM/GIS coverage bbox. */
+export function isInsideCoverage(landmark: DaNangLandmark): boolean {
+  const { coverageBbox } = DANANG_LANDMARKS_METADATA;
   return (
-    landmark.longitudeDeg >= pilotBbox.minLongitudeDeg &&
-    landmark.longitudeDeg <= pilotBbox.maxLongitudeDeg &&
-    landmark.latitudeDeg >= pilotBbox.minLatitudeDeg &&
-    landmark.latitudeDeg <= pilotBbox.maxLatitudeDeg
+    landmark.longitudeDeg >= coverageBbox.minLongitudeDeg &&
+    landmark.longitudeDeg <= coverageBbox.maxLongitudeDeg &&
+    landmark.latitudeDeg >= coverageBbox.minLatitudeDeg &&
+    landmark.latitudeDeg <= coverageBbox.maxLatitudeDeg
   );
 }
 
 /**
  * World position (meters, +X East / -Z North about the Da Nang anchor)
- * through the existing WGS84 projection — the same math the GIS pilot
+ * through the existing WGS84 projection — the same math the GIS coverage
  * asset was built with. Height is the 0 m reference assumption, matching
  * DANANG_GEO_REFERENCE; ground height comes from the terrain provider.
  */
@@ -84,17 +84,18 @@ export interface FlyTarget {
 
 /**
  * Resolve where to stand to look at a landmark: offset from the landmark
- * toward the world origin (the pilot centre / synthetic spawn), then
- * clamped into the terrain coverage and the playable boundary radius.
+ * toward the world origin (the georeference anchor / synthetic spawn),
+ * then clamped into the terrain coverage and the playable boundary
+ * (circle for synthetic, rectangle for the DEM coverage window).
  * In the synthetic world (180 m across, not geographic) and for landmarks
- * outside the DEM pilot this clamp is what keeps the character on real
- * terrain; `clamped` lets the HUD say honestly that the viewpoint is the
- * closest reachable spot, not the landmark itself.
+ * outside the DEM coverage this clamp is what keeps the character on
+ * real terrain; `clamped` lets the HUD say honestly that the viewpoint
+ * is the closest reachable spot, not the landmark itself.
  */
 export function resolveFlyTarget(
   landmark: DaNangLandmark,
   coverage: TerrainCoverage,
-  boundaryRadiusMeters: number,
+  boundary: TerrainBoundary,
   viewDistanceMeters = 55
 ): FlyTarget {
   const point = landmarkWorldPosition(landmark);
@@ -109,12 +110,20 @@ export function resolveFlyTarget(
   if (clampedX !== x || clampedZ !== z) clamped = true;
   x = clampedX;
   z = clampedZ;
-  const radius = Math.hypot(x, z);
-  if (radius > boundaryRadiusMeters) {
-    const scale = boundaryRadiusMeters / radius;
-    x *= scale;
-    z *= scale;
-    clamped = true;
+  if (boundary.kind === 'circle') {
+    const radius = Math.hypot(x, z);
+    if (radius > boundary.radiusMeters) {
+      const scale = boundary.radiusMeters / radius;
+      x *= scale;
+      z *= scale;
+      clamped = true;
+    }
+  } else {
+    const boundedX = Math.min(Math.max(x, boundary.minXMeters), boundary.maxXMeters);
+    const boundedZ = Math.min(Math.max(z, boundary.minZMeters), boundary.maxZMeters);
+    if (boundedX !== x || boundedZ !== z) clamped = true;
+    x = boundedX;
+    z = boundedZ;
   }
   // Camera sits behind the character, opposite the landmark: the camera
   // offset direction is (viewpoint - landmark), and the runtime places the

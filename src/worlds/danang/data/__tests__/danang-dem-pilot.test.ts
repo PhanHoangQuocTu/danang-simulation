@@ -15,17 +15,17 @@ import { runTerrainDiagnosticsSuite } from '@/modules/WorldExplorer/terrain-diag
 import { DANANG_GEO_REFERENCE } from '@/worlds/danang/georeference';
 import { worldToGeo } from '@/engine/geospatial/core';
 
-/** World coordinates of a cell centre: origin -1500/-1500, cell 30 m. */
+/** World coordinates of a cell centre: origin -1500/-5100, cell 30 m. */
 function cellCentreWorld(row: number, col: number): { x: number; z: number } {
-  return { x: -1500 + (col + 0.5) * 30, z: -1500 + (row + 0.5) * 30 };
+  return { x: -1500 + (col + 0.5) * 30, z: -5100 + (row + 0.5) * 30 };
 }
 
-describe('Phase 16 real DEM pilot asset (Copernicus GLO-30)', () => {
-  it('decodes the embedded 100x100 Float32 grid and reproduces the measured stats', () => {
+describe('real DEM coverage asset (Copernicus GLO-30, expanded 2026-12-28)', () => {
+  it('decodes the embedded 240x240 Float32 grid and reproduces the measured stats', () => {
     const input = danangDemPilotGridInput();
-    expect(input.width).toBe(100);
-    expect(input.height).toBe(100);
-    expect(input.elevations).toHaveLength(10000);
+    expect(input.width).toBe(240);
+    expect(input.height).toBe(240);
+    expect(input.elevations).toHaveLength(57600);
     // The decoder itself, checked against hand-computed little-endian
     // Float32 base64: 1.0 -> "AACAPw==", 2.5 -> "AAAiQA==".
     expect(Array.from(decodeBase64ToFloat32('AACAPw=='))).toEqual([1]);
@@ -50,7 +50,7 @@ describe('Phase 16 real DEM pilot asset (Copernicus GLO-30)', () => {
     expect(sum / decoded.length).toBeCloseTo(DANANG_DEM_PILOT_STATS.meanMeters, 2);
   });
 
-  it('validates as an orthometric labelled pilot, not production-ready', () => {
+  it('validates as orthometric labelled coverage, not production-ready', () => {
     const { metadata, isProductionReady } = validateTerrainDatasetMetadata(DANANG_DEM_PILOT_METADATA);
     expect(metadata.verticalDatum).toBe('ORTHOMETRIC_EGM2008');
     expect(isProductionReady).toBe(false);
@@ -86,20 +86,28 @@ describe('Phase 16 real DEM pilot asset (Copernicus GLO-30)', () => {
       expect(geo.longitudeDeg).toBeCloseTo(checkpoint.lon, 4);
     }
     expect(DANANG_DEM_PILOT_GEO_BOUNDS).toEqual({
-      westLon: 108.18818106464255,
-      eastLon: 108.21621703842368,
-      northLat: 16.067954657654433,
-      southLat: 16.040844408071024,
+      westLon: 108.1881833409,
+      eastLon: 108.2554805927,
+      northLat: 16.1004868576,
+      southLat: 16.0354161947,
       centreLat: 16.0544,
       centreLon: 108.2022,
     });
   });
 
-  it('covers +/-1500 m with a sampled spawn, and refuses points outside coverage', () => {
+  it('covers the 7.2 km rect with an anchor spawn, and refuses points outside coverage', () => {
     const provider = selectTerrainProvider({ kind: 'dem', grid: danangDemPilotGridInput() }, syntheticTerrainProvider);
-    expect(provider.coverage).toEqual({ minXMeters: -1500, maxXMeters: 1500, minZMeters: -1500, maxZMeters: 1500 });
-    expect(provider.boundaryRadiusMeters).toBe(1500);
-    // Spawn is the sampled elevation at the grid centre, not Y = 0.
+    expect(provider.coverage).toEqual({ minXMeters: -1500, maxXMeters: 5700, minZMeters: -5100, maxZMeters: 2100 });
+    // Playable boundary is the coverage rect inset by one 30 m cell.
+    expect(provider.boundary).toEqual({
+      kind: 'rect',
+      minXMeters: -1470,
+      maxXMeters: 5670,
+      minZMeters: -5070,
+      maxZMeters: 2070,
+    });
+    // Spawn is the sampled elevation at the anchor (origin), not Y = 0
+    // and not the window centre (which is the Han River).
     expect(provider.spawnPosition[0]).toBe(0);
     expect(provider.spawnPosition[2]).toBe(0);
     const centre = provider.sampleElevation(0, 0);
@@ -109,17 +117,21 @@ describe('Phase 16 real DEM pilot asset (Copernicus GLO-30)', () => {
       expect(provider.spawnPosition[1]).toBeGreaterThan(2);
       expect(provider.spawnPosition[1]).toBeLessThan(26);
     }
-    expect(provider.sampleElevation(2000, 0).status).toBe('outside-coverage');
-    expect(provider.sampleElevation(0, -2000).status).toBe('outside-coverage');
+    // Formerly-outside landmark ground is now real coverage:
+    // Dragon Bridge ~(2748, -753), My Khe Beach ~(4780, -2280).
+    expect(provider.sampleElevation(2748, -753).status).toBe('ok');
+    expect(provider.sampleElevation(4780, -2280).status).toBe('ok');
+    expect(provider.sampleElevation(6000, 0).status).toBe('outside-coverage');
+    expect(provider.sampleElevation(0, -5500).status).toBe('outside-coverage');
   });
 
-  it('diagnostics label it REAL DEM (pilot) and pass all ten terrain checks', () => {
+  it('diagnostics label it REAL DEM (coverage window) and pass all ten terrain checks', () => {
     const provider = new GridDemProvider(danangDemPilotGridInput());
     const checks = runTerrainDiagnosticsSuite(provider);
     expect(checks).toHaveLength(10);
     expect(checks.every((check) => check.passed)).toBe(true);
     const mode = checks.find((check) => check.id === 'TER-09')!;
-    expect(mode.details).toContain('REAL DEM (pilot');
+    expect(mode.details).toContain('REAL DEM (coverage window');
     expect(mode.details).toContain('ORTHOMETRIC_EGM2008');
     expect(mode.details).toContain('production-ready: no');
   });

@@ -47,14 +47,14 @@ describe('Phase 16 DEM scene and runtime', () => {
       if (object.name.startsWith('rock-') && object instanceof Mesh) rocks.push(object);
     });
     expect(rocks).toHaveLength(0);
-    // The terrain mesh spans the 3 km pilot at the real elevations.
+    // The terrain mesh spans the 7.2 km coverage window at real elevations.
     const terrain = world.scene.children.find(
-      (child) => child instanceof Mesh && child.geometry.attributes.position.count === 10000
+      (child) => child instanceof Mesh && child.geometry.attributes.position.count === 240 * 240
     );
     expect(terrain).toBeDefined();
-    // The fog is far thinner than the synthetic world's, or the 3 km
+    // The fog is far thinner than the synthetic world's, or the 7.2 km
     // terrain would be fully fogged a few hundred metres out.
-    expect((world.scene.fog as { density: number }).density).toBeCloseTo(0.0006, 6);
+    expect((world.scene.fog as { density: number }).density).toBeCloseTo(0.00025, 6);
     scope.dispose();
   });
 
@@ -102,7 +102,7 @@ describe('Phase 16 DEM scene and runtime', () => {
     const runtime = createWorldRuntime(bindings, { terrainMode: 'dem-pilot' });
     const active = getActiveTerrainProvider();
     expect(active.metadata.isGeographic).toBe(true);
-    expect(active.metadata.datasetId).toBe('copernicus-dem-glo30-danang-pilot-v1');
+    expect(active.metadata.datasetId).toBe('copernicus-dem-glo30-danang-coverage-v2');
     const provider = active;
     const dispose = vi.spyOn(provider, 'dispose');
     runtime.reset();

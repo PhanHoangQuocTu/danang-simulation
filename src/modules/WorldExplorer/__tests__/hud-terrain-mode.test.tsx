@@ -73,9 +73,9 @@ describe('HUD terrain mode (Phase 16 browser QA follow-up)', () => {
       </NextIntlClientProvider>
     );
     expect(terrainCheck(container, 'TER-09')).toContain('REAL DEM');
-    expect(terrainCheck(container, 'TER-09')).toContain('copernicus-dem-glo30-danang-pilot-v1');
+    expect(terrainCheck(container, 'TER-09')).toContain('copernicus-dem-glo30-danang-coverage-v2');
     const spawn = terrainCheck(container, 'TER-10');
-    expect(spawn).toMatch(/Spawn Y 6\.045524001121521 m equals sampled elevation 6\.045524001121521/);
+    expect(spawn).toMatch(/Spawn Y 6\.0455241203308105 m equals sampled elevation 6\.0455241203308105/);
   });
 
   it('keeps the checks chip at 43/43 after the provider switches to DEM', () => {
@@ -93,16 +93,16 @@ describe('HUD terrain mode (Phase 16 browser QA follow-up)', () => {
 
     mockActiveProvider.current = demProvider;
     rerender(<MiniMap model={model} />);
-    expect(screen.getByText('span:3000')).toBeInTheDocument();
+    expect(screen.getByText('span:7200')).toBeInTheDocument();
     expect(screen.queryByText('span:144')).not.toBeInTheDocument();
   });
 });
 
 describe('Mini Map visible span', () => {
-  it('uses the supplied half-extent: 144 m synthetic, 3000 m DEM pilot at zoom 1', () => {
+  it('uses the supplied half-extent: 144 m synthetic, 7200 m DEM coverage at zoom 1', () => {
     expect(computeMiniMapVisibleSpanMeters(1)).toBe(144);
     expect(computeMiniMapVisibleSpanMeters(1, 72)).toBe(144);
-    expect(computeMiniMapVisibleSpanMeters(1, 1500)).toBe(3000);
-    expect(computeMiniMapVisibleSpanMeters(2, 1500)).toBe(1500);
+    expect(computeMiniMapVisibleSpanMeters(1, 3600)).toBe(7200);
+    expect(computeMiniMapVisibleSpanMeters(2, 3600)).toBe(3600);
   });
 });

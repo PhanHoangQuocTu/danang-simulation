@@ -55,7 +55,7 @@ describe('GIS schemas', () => {
     expect(gisRoadSchema.safeParse(road({ widthMeters: 6, widthProvenance: 'source' })).success).toBe(true);
   });
 
-  it('rejects roads with duplicate points or points outside the pilot clip', () => {
+  it('rejects roads with duplicate points or points outside the coverage clip', () => {
     expect(
       gisRoadSchema.safeParse(
         road({
@@ -71,7 +71,7 @@ describe('GIS schemas', () => {
         road({
           points: [
             { x: 0, z: 0 },
-            { x: 2000, z: 0 },
+            { x: 6000, z: 0 }, // east of the 5700 m coverage edge
           ],
         })
       ).success

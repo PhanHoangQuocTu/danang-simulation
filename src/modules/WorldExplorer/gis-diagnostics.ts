@@ -23,7 +23,7 @@ export function runGisDiagnosticsSuite(layer: GisLayerResult | null, mode: GisMo
   const stats = layer?.normalized.stats;
   let modeDetails: string;
   if (mode === 'off') {
-    modeDetails = 'GIS off (default — use ?gis=real with ?terrain=dem for the pilot layer)';
+    modeDetails = 'GIS off (default — use ?gis=real with ?terrain=dem for the coverage layer)';
   } else if (layer !== null) {
     modeDetails = `GIS real — ${stats?.datasetId ?? 'unknown dataset'}`;
   } else {
@@ -43,7 +43,7 @@ export function runGisDiagnosticsSuite(layer: GisLayerResult | null, mode: GisMo
     layer === null || stats!.rejected === 0,
     layer === null
       ? na
-      : `Runtime normalization rejected ${stats!.rejected} features (ingest rejected 5, recorded separately)`
+      : `Runtime normalization rejected ${stats!.rejected} features (ingest rejections recorded in the asset header)`
   );
   add(
     4,

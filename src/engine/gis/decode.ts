@@ -6,7 +6,7 @@ import { parseGisBuilding, parseGisRoad, ringSignedAreaM2 } from './schema';
  *
  * The committed asset stores coordinates as integer decimetres (0.1 m) of
  * world x/z, delta-encoded per feature (first vertex absolute, the rest
- * deltas), and features as positional tuples so the 1,830 road runs and
+ * deltas), and features as positional tuples so the 3,849 road runs and
  * 418 buildings fit in ~193 KB. The decoder below is the only reader:
  * it expands the tuples, converts decimetres to metres, and validates
  * every feature through the strict Zod schemas.

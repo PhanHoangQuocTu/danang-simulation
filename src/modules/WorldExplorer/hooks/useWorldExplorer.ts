@@ -208,7 +208,7 @@ export function useWorldExplorer() {
   }, [landmarkMarkersVisible, generation]);
   const selectLandmark = useCallback((landmark: DaNangLandmark) => {
     const terrain = getActiveTerrainProvider();
-    const target = resolveFlyTarget(landmark, terrain.coverage, terrain.boundaryRadiusMeters);
+    const target = resolveFlyTarget(landmark, terrain.coverage, terrain.boundary);
     setSelectedLandmark(landmark);
     setSelectedFlyTarget(target);
     const instant = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;

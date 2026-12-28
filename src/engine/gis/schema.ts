@@ -1,17 +1,17 @@
 import { z } from 'zod';
 import { GIS_BUILDING_KINDS, GIS_ROAD_CLASSES, ROAD_WIDTH_DEFAULTS_M, type GisBuilding, type GisRoad } from './type';
 
-/** Pilot clip rectangle in world metres (bbox corners projected to ENU). */
-export const GIS_PILOT_CLIP = {
-  minXMeters: -1500.21,
-  minZMeters: -1500.04,
-  maxXMeters: 1500.0,
-  maxZMeters: 1500.05,
+/** Coverage clip rectangle in world metres (7.2 km x 7.2 km ENU window). */
+export const GIS_COVERAGE_CLIP = {
+  minXMeters: -1500,
+  minZMeters: -5100,
+  maxXMeters: 5700,
+  maxZMeters: 2100,
 } as const;
 
 const pointSchema = z.strictObject({
-  x: z.number().finite().min(GIS_PILOT_CLIP.minXMeters).max(GIS_PILOT_CLIP.maxXMeters),
-  z: z.number().finite().min(GIS_PILOT_CLIP.minZMeters).max(GIS_PILOT_CLIP.maxZMeters),
+  x: z.number().finite().min(GIS_COVERAGE_CLIP.minXMeters).max(GIS_COVERAGE_CLIP.maxXMeters),
+  z: z.number().finite().min(GIS_COVERAGE_CLIP.minZMeters).max(GIS_COVERAGE_CLIP.maxZMeters),
 });
 
 function distinctPoints(points: readonly { x: number; z: number }[]): boolean {
