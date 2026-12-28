@@ -263,9 +263,9 @@ export function createDaNangScene(
   const { mesh: terrainMesh } = buildTerrainMesh(scope, terrain, terrainMat);
   scene.add(terrainMesh);
 
-  // 10.5 Real GIS roads & buildings (Phase 17, additive only). Built
-  // only when explicitly opted in (?gis=real) AND the terrain is
-  // geographic (the DEM pilot): kilometre-scale OSM features have no
+  // 10.5 Real GIS roads & buildings (Phase 17, additive only; part of
+  // the default entry since 2026-12-28). Built only when GIS is on
+  // AND the terrain is geographic: kilometre-scale OSM features have no
   // meaning on the 180 m synthetic world. No synthetic content is
   // hidden or removed for GIS — there are no synthetic buildings or
   // roads in the scene; the layer adds real features on top.
@@ -290,11 +290,13 @@ export function createDaNangScene(
     })
   );
   const spawnPlaza = new THREE.Mesh(spawnPlazaGeo, spawnPlazaMat);
-  // The plaza sits at the provider spawn (origin for synthetic, the DEM
-  // pilot centre at its sampled elevation for a DEM world).
+  // The plaza marks the synthetic origin spawn. In the DEM world the
+  // spawn is the Bach Dang promenade (detailed segment in
+  // bach-dang.ts), where a synthetic plaza disc would read as a fake
+  // prop on the real street, so plaza + ring are synthetic-only.
   spawnPlaza.position.set(terrain.spawnPosition[0], terrain.spawnPosition[1] + 0.02, terrain.spawnPosition[2]);
   spawnPlaza.receiveShadow = true;
-  envGroup.add(spawnPlaza);
+  if (!isDem) envGroup.add(spawnPlaza);
 
   const spawnRingGeo = scope.own(new THREE.RingGeometry(2.6, 2.85, 36));
   spawnRingGeo.rotateX(-Math.PI / 2);
@@ -306,7 +308,7 @@ export function createDaNangScene(
   );
   const spawnRing = new THREE.Mesh(spawnRingGeo, spawnRingMat);
   spawnRing.position.set(terrain.spawnPosition[0], terrain.spawnPosition[1] + 0.09, terrain.spawnPosition[2]);
-  envGroup.add(spawnRing);
+  if (!isDem) envGroup.add(spawnRing);
 
   const stepStoneGeo = scope.own(new THREE.CylinderGeometry(0.65, 0.72, 0.08, 10));
   const stepStoneMat = scope.own(
@@ -362,7 +364,7 @@ export function createDaNangScene(
   // placed around the origin plaza; in a DEM/GIS world they read as
   // fake props mixed into the real city (QA rendered 2026-12-28,
   // P2-2), so they are omitted there like trees/platforms/rocks.
-  // The spawn plaza + ring stay as the spawn marker in both worlds.
+  // The DEM spawn needs no marker: it is the Bach Dang promenade.
   (isDem ? [] : lanternPositions).forEach(([lx, lz], idx) => {
     const ly = requireElevation(terrain.sampleElevation(lx, lz), lx, lz);
     const lanternGroup = new THREE.Group();

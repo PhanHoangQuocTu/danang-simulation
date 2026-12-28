@@ -1,17 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { resolveTerrainMode } from '../terrain-mode';
 
-describe('Phase 16 terrain mode selection', () => {
-  it('defaults to synthetic for an empty or missing query', () => {
-    expect(resolveTerrainMode('')).toBe('synthetic');
-    expect(resolveTerrainMode('?foo=bar')).toBe('synthetic');
+describe('terrain mode selection (real-DEM default since 2026-12-28)', () => {
+  it('defaults to the DEM coverage window for an empty or missing query', () => {
+    expect(resolveTerrainMode('')).toBe('dem-pilot');
+    expect(resolveTerrainMode('?foo=bar')).toBe('dem-pilot');
+    expect(resolveTerrainMode('?landmark=cau-rong')).toBe('dem-pilot');
   });
 
-  it('opts into the DEM pilot only for the exact ?terrain=dem value', () => {
+  it('keeps ?terrain=dem working and opts out only for the exact ?terrain=synthetic value', () => {
     expect(resolveTerrainMode('?terrain=dem')).toBe('dem-pilot');
-    expect(resolveTerrainMode('?terrain=dem&other=1')).toBe('dem-pilot');
-    expect(resolveTerrainMode('?terrain=DEM')).toBe('synthetic');
-    expect(resolveTerrainMode('?terrain=real')).toBe('synthetic');
-    expect(resolveTerrainMode('?terrain=')).toBe('synthetic');
+    expect(resolveTerrainMode('?terrain=dem&gis=real')).toBe('dem-pilot');
+    expect(resolveTerrainMode('?terrain=synthetic')).toBe('synthetic');
+    expect(resolveTerrainMode('?terrain=synthetic&landmark=cau-rong')).toBe('synthetic');
+    expect(resolveTerrainMode('?terrain=DEM')).toBe('dem-pilot');
+    expect(resolveTerrainMode('?terrain=')).toBe('dem-pilot');
   });
 });

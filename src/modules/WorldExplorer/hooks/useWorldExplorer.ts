@@ -88,9 +88,19 @@ export function useWorldExplorer() {
   const tourRoute = useRef(tourRouteLandmarks()).current;
   const tourRef = useRef(tour);
   tourRef.current = tour;
+  // The default entry starts the runtime asynchronously (DEM+GIS chunk
+  // load), after the map/dialog/marker effects for that generation
+  // already ran against a null runtime. Refs let start() reapply the
+  // current values the moment the runtime exists.
+  const mapRef = useRef(map);
+  mapRef.current = map;
+  const landmarkMarkersVisibleRef = useRef(landmarkMarkersVisible);
+  landmarkMarkersVisibleRef.current = landmarkMarkersVisible;
   const tourFlownIndex = useRef<number | null>(null);
   const deepLinkApplied = useRef(false);
   const [dialog, setDialog] = useState<'specs' | ActiveInteractionTargetState | null>(null);
+  const dialogRef = useRef(dialog);
+  dialogRef.current = dialog;
   const [feedback, setFeedback] = useState<boolean | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState(false);
@@ -198,11 +208,11 @@ export function useWorldExplorer() {
     let active = true;
     let instance: WorldRuntime | null = null;
     runtimeGeneration.current = generation;
-    // Phase 16: `?terrain=dem` opts into the real-DEM coverage window;
-    // anything else (including no parameter) keeps the synthetic
-    // production world. Phase 17: `?gis=real` opts into the real-OSM
-    // roads & buildings layer, which only builds on a geographic (DEM)
-    // terrain, so `?gis=real` alone loads nothing (documented no-op).
+    // Default entry (2026-12-28): real-DEM coverage window + real-OSM
+    // GIS layer, spawning on the Bach Dang promenade at Dragon Bridge.
+    // `?terrain=synthetic` opts back into the synthetic world and
+    // `?gis=off` drops the GIS layer; `?terrain=dem&gis=real` keeps
+    // working exactly as before (see terrain-mode.ts / gis-mode.ts).
     const terrainMode = resolveTerrainMode(window.location.search);
     const gisMode = resolveGisMode(window.location.search);
     const start = (data: DanangRealData | null) => {
@@ -235,19 +245,26 @@ export function useWorldExplorer() {
           { terrainMode, gisMode, demGrid: data?.demGrid ?? null, gisData: data?.gis ?? null }
         );
         runtime.current = instance;
+        // Reapply HUD state that may have changed while the real-data
+        // chunks loaded (the per-generation effects ran before this
+        // runtime existed).
+        instance.setMap(mapRef.current.zoom, mapRef.current.follow);
+        instance.setLandmarksVisible(landmarkMarkersVisibleRef.current);
+        instance.setBlocked(dialogRef.current !== null);
+        if (weatherRef.current) instance.setWeather(weatherRef.current);
       } catch (error) {
         runtimeGeneration.current = null;
         setStatus(error instanceof Error && /WebGL|context|renderer/i.test(error.message) ? 'unsupported' : 'error');
       }
     };
     if (terrainMode !== 'dem-pilot') {
-      // Default synthetic world: the ~1.2 MB real-data assets are never
-      // fetched (lazy-load, 2026-12-28).
+      // Explicit synthetic opt-out: the ~1.2 MB real-data assets are
+      // never fetched (lazy-load, 2026-12-28).
       setRealDataLoadState('not-requested');
       setRealDataState('not-requested');
       start(null);
     } else {
-      // Real-data opt-in: fetch the DEM (and GIS + bridges) chunks
+      // Real-data entry: fetch the DEM (and GIS + bridges) chunks
       // first, showing the loading state, then build the world on the
       // real terrain. A failed fetch falls back to the synthetic world
       // with an honest HUD notice + retry — never a dead page.

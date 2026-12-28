@@ -17,6 +17,7 @@ import {
 } from '@/engine/gis/geometry';
 import { normalizeGisFeatures, type NormalizedGis } from '@/engine/gis/normalize';
 import type { GisBuilding } from '@/engine/gis/type';
+import { buildBachDangSegment, selectBachDangFrontage, type BachDangSegmentResult } from './bach-dang';
 import type { DanangGisData } from './data-assets';
 
 /**
@@ -37,14 +38,20 @@ import type { DanangGisData } from './data-assets';
  * Deck clearance and structure dimensions are visual estimates, never
  * surveyed heights. Buildings keep the Phase 17 honesty rule:
  * unknown heights stay flat footprints (now coloured + outlined),
- * known/estimated heights extrude with procedural window bands.
+ * known/estimated heights extrude with procedural window bands. The
+ * one documented exception is the Bach Dang entry segment
+ * (`bach-dang.ts`): its west-frontage buildings extrude at a
+ * deterministic visual-estimate height when OSM has none, labelled
+ * in diagnostics, so the default entry reads as a real street.
  *
  * Ownership: every geometry and material is registered on the caller's
  * `ResourceScope` before it is attached, so runtime disposal frees the
- * layer exactly once. The layer builds at most 7 meshes (roads,
- * junction discs, bridge decks+piers, bridge structures, extruded
- * buildings, footprint-only buildings, footprint outlines), so the GIS
- * layer costs 7 draw calls, not one per feature.
+ * layer exactly once. The generic layer builds at most 7 meshes
+ * (roads, junction discs, bridge decks+piers, bridge structures,
+ * extruded buildings, footprint-only buildings, footprint outlines);
+ * the Bach Dang segment adds a fixed merged/instanced set on top, so
+ * the GIS layer costs a fixed number of draw calls, not one per
+ * feature.
  */
 export interface GisLayerResult {
   readonly group: THREE.Group;
@@ -71,6 +78,15 @@ export interface GisLayerResult {
   readonly extrudedBuildings: number;
   /** Footprint-only buildings (unknown height). */
   readonly footprintBuildings: number;
+  /**
+   * Detailed Bach Dang entry segment (2026-12-28), or null when the
+   * Bach Dang centreline is absent from the dataset. Its frontage
+   * buildings are counted in extrudedBuildings; the subset extruded
+   * at the documented visual-estimate height is reported separately
+   * so GIS-07 stays honest about the one exception to the flat
+   * unknown-height rule.
+   */
+  readonly bachDang: BachDangSegmentResult | null;
 }
 
 function triangleCount(geometry: THREE.BufferGeometry): number {
@@ -215,11 +231,17 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
     group.add(mesh);
   }
 
+  // Bach Dang frontage buildings are built by the detailed segment
+  // builder (extruded, with the documented height estimate where OSM
+  // has none); skip them here so they are never drawn twice.
+  const frontage = selectBachDangFrontage(normalized.buildings);
+  const frontageIds = new Set(frontage.map((building) => building.osmId));
   let skippedBuildings = 0;
   const extrudedGeometries: THREE.BufferGeometry[] = [];
   const footprintGeometries: THREE.BufferGeometry[] = [];
   const footprintOutlines: { building: GisBuilding; baseY: number }[] = [];
   for (const building of normalized.buildings) {
+    if (frontageIds.has(building.osmId)) continue;
     const built = buildBuildingGeometry(building, sampleElevation);
     if (built === null) {
       skippedBuildings++;
@@ -261,6 +283,9 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
     group.add(lines);
   }
 
+  const bachDang = buildBachDangSegment(scope, normalized.roads, frontage, sampleElevation);
+  if (bachDang !== null) group.add(bachDang.group);
+
   return {
     group,
     normalized,
@@ -275,7 +300,8 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
     bridgeRuns,
     bridgePiers,
     iconicBridges: data.iconicBridges.map((entry) => entry.name).filter((name) => iconicBridges.includes(name)),
-    extrudedBuildings: extrudedGeometries.length,
+    extrudedBuildings: extrudedGeometries.length + (bachDang?.frontageBuildings ?? 0),
     footprintBuildings: footprintGeometries.length,
+    bachDang,
   };
 }

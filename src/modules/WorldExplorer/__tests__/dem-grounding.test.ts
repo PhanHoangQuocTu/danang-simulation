@@ -3,13 +3,17 @@ import { createCharacterController, type CharacterEnvironment } from '@/engine/c
 import { createPlayerState } from '../runtime/world';
 import { danangDemPilotGridInput } from '@/worlds/danang/data/danang-dem-pilot';
 import { GridDemProvider } from '@/world-core/terrain/grid';
+import { bachDangSpawnWorld } from '@/worlds/danang/bach-dang';
 
 const noJoystick = { x: 0, y: 0, magnitude: 0, active: false };
 const noTouch = { sprint: false, sprintLatched: false, jump: false };
 const keys = { forward: false, backward: false, left: false, right: false, sprint: false, jump: false };
 
 function environment(): CharacterEnvironment {
-  return { terrain: new GridDemProvider(danangDemPilotGridInput()), onLanding: vi.fn() };
+  return {
+    terrain: new GridDemProvider({ ...danangDemPilotGridInput(), spawnMeters: bachDangSpawnWorld() }),
+    onLanding: vi.fn(),
+  };
 }
 
 describe('Phase 16 character grounding on real DEM terrain', () => {
@@ -17,16 +21,19 @@ describe('Phase 16 character grounding on real DEM terrain', () => {
     const state = createPlayerState(environment().terrain);
     const controller = createCharacterController(state, environment());
     expect(state.isGrounded).toBe(true);
+    // Entry spawn: Bach Dang promenade at Dragon Bridge (2026-12-28).
+    expect(state.position.x).toBeCloseTo(2361.6, 0);
+    expect(state.position.z).toBeCloseTo(-880, 0);
     expect(state.position.y).toBeGreaterThan(2);
-    expect(state.position.y).toBeLessThan(26);
+    expect(state.position.y).toBeLessThan(8);
     for (let index = 0; index < 120; index++) {
       controller.update(1 / 60, { ...keys, forward: true }, noJoystick, noTouch);
     }
     expect(state.isGrounded).toBe(true);
-    // DEM spawn faces east across the airfield (QA rendered
-    // 2026-12-28), so forward walks +X, not north into the terminal.
-    expect(state.position.x).toBeGreaterThan(1);
-    expect(Math.abs(state.position.z)).toBeLessThan(0.01);
+    // The entry faces east-southeast toward Dragon Bridge, so forward
+    // walks +X and +Z (south) from the promenade spawn.
+    expect(state.position.x).toBeGreaterThan(2365);
+    expect(state.position.z).toBeGreaterThan(-879);
     // The character stays on the terrain surface, not at a fixed Y.
     const support = environment().terrain.sampleSupportSurface(
       state.position.x,

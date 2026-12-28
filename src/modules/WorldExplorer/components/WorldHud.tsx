@@ -507,7 +507,7 @@ export function InformationPanels({ model: m }: { model: WorldExplorerModel }) {
               <dd>{s?.cameraDistance.toFixed(2)} m</dd>
             </div>
           </dl>
-          <small>{t('synthetic')}</small>
+          <small>{t(activeTerrainProvider.metadata.isGeographic ? 'realTerrainNote' : 'synthetic')}</small>
         </section>
       )}
       {debug !== 'hidden' && (

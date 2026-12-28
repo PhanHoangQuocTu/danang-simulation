@@ -25,13 +25,22 @@ describe('Phase 17 GIS layer', () => {
     expect(layer.skippedRoads).toBe(0);
     expect(layer.skippedBuildings).toBe(0);
     expect(layer.normalized.rejected).toHaveLength(0);
-    expect(layer.extrudedBuildings).toBe(182); // 26 known + 156 estimated heights
-    expect(layer.footprintBuildings).toBe(5665); // unknown heights stay flat
+    // 26 known + 156 estimated heights, plus 5 Bach Dang frontage
+    // buildings extruded at the documented visual-estimate height
+    // (the one exception to the flat unknown-height rule).
+    expect(layer.extrudedBuildings).toBe(187);
+    expect(layer.footprintBuildings).toBe(5660); // other unknown heights stay flat
+    expect(layer.bachDang).not.toBeNull();
+    expect(layer.bachDang!.frontageBuildings).toBe(7);
+    expect(layer.bachDang!.estimatedHeightBuildings).toBe(5);
+    expect(layer.bachDang!.namedSigns).toContain('Khách sạn Green Plaza');
+    expect(layer.bachDang!.trees).toBeGreaterThanOrEqual(14);
+    expect(layer.bachDang!.drawCalls).toBeLessThan(25);
     // 24 kept runs carry a real OSM bridge tag and are built as bridges.
     expect(layer.bridgeRuns).toBe(24);
     expect(layer.bridgePiers).toBeGreaterThan(0);
     expect(layer.iconicBridges).toEqual(['Cầu Rồng', 'Cầu Trần Thị Lý', 'Cầu Sông Hàn', 'Cầu Thuận Phước']);
-    expect(layer.group.children).toHaveLength(7);
+    expect(layer.group.children).toHaveLength(8);
     expect(layer.roadTriangles).toBeGreaterThan(0);
     expect(layer.buildingTriangles).toBeGreaterThan(0);
     expect(layer.junctionTriangles).toBeGreaterThan(0);
@@ -56,6 +65,7 @@ describe('Phase 17 GIS layer', () => {
       'gis-buildings',
       'gis-footprints',
       'gis-footprint-outlines',
+      'bach-dang-segment',
     ]);
     terrain.dispose();
     scope.dispose();

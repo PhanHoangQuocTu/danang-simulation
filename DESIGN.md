@@ -158,3 +158,27 @@ info `#38bdf8` 8.49 / 6.44 / 5.98 : 1 (thứ tự: cảnh tối / trời xanh / 
   nút cảm ứng dùng token nền tối opaque (`--color-surface-active`,
   `-sprint`, `-jump`) để đọc được trên nền trời sáng; mobile ẩn pill
   prompt/trạng thái khi panel địa danh/tour mở để không chồng lấn.
+  (Gợi ý trong panel tour synthetic đã đổi theo mặc định mới: bỏ
+  `?terrain=synthetic` khỏi địa chỉ.)
+
+## Điểm vào Bạch Đằng — chân cầu Rồng (2026-12-28)
+
+- Mặc định không tham số: địa hình thật DEM + GIS, spawn trên phố đi
+  bộ Bạch Đằng (lat 16.0623512, lon 108.2242708; tim đường OSM way
+  693416739 offset 16 m về phía sông), nhân vật quay mặt đông-đông nam
+  về vòm cầu Rồng qua sông Hàn, camera ban đầu xa 10,5 m. Synthetic
+  là opt-out `?terrain=synthetic`; `?terrain=dem&gis=real` giữ nguyên;
+  `?gis=off` bỏ lớp GIS. Đánh đổi đã chấp nhận: lượt vào mặc định tải
+  chunk DEM+GIS ~1,2 MB (lazy-load + fallback synthetic khi lỗi giữ
+  nguyên).
+- Đoạn chi tiết ~360 m Bạch Đằng (`src/worlds/danang/bach-dang.ts`):
+  mặt đường + vạch kẻ/vạch qua đường, phố đi bộ lát đá có mạch nối,
+  vỉa hè tây, bó vỉa, lan can + tường/kè bờ sông, mặt nước sông Hàn,
+  cây/đèn/ghế/thùng rác instanced, biển tên đường song ngữ và biển
+  tên tòa nhà có tên OSM. Hình học thật: tim đường, footprint + tên
+  nhà mặt tiền tây, vị trí cầu/sông, cao độ DEM. Ước lượng thị giác
+  ghi rõ: bề rộng phố đi bộ, vị trí cây/đèn/ghế (cách đều), vị trí
+  biển, cao độ mặt nước, và chiều cao 5/7 nhà mặt tiền không có dữ
+  liệu OSM (ngoại lệ duy nhất của quy tắc "không rõ chiều cao thì
+  phẳng", chỉ trong đoạn này, ghi trong F3 GIS-01/GIS-07 và ghi chú
+  HUD song ngữ). Phần còn lại của thành phố giữ mức chi tiết cũ.

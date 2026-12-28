@@ -7,6 +7,7 @@ import { createEnvironmentSystem } from '@/worlds/danang/environment/simulation'
 import { danangDemPilotGridInput } from '@/worlds/danang/data/danang-dem-pilot';
 import { GridDemProvider } from '@/world-core/terrain/grid';
 import { createPlayerState, createWorldRuntime, getActiveTerrainProvider, type WorldBindings } from '../runtime/world';
+import { bachDangEntryCameraYaw } from '@/worlds/danang/bach-dang';
 
 const renderer = vi.hoisted(() => ({
   render: vi.fn(),
@@ -70,8 +71,10 @@ describe('Phase 16 DEM scene and runtime', () => {
     // re-impose the synthetic one (same QA pass).
     const environment = createEnvironmentSystem(world);
     const state = createPlayerState(provider);
-    // Spawn faces east across the airfield, not north into the T2 wall.
-    expect(state.cameraYaw).toBeCloseTo(-Math.PI / 2);
+    // Entry spawn faces Dragon Bridge across the Han River
+    // (Bach Dang promenade, 2026-12-28), wider initial camera.
+    expect(state.cameraYaw).toBeCloseTo(bachDangEntryCameraYaw(), 6);
+    expect(state.cameraDistance).toBe(10.5);
     environment.update(
       1,
       0,
@@ -145,7 +148,7 @@ describe('Phase 16 DEM scene and runtime', () => {
     expect(getActiveTerrainProvider().metadata.isGeographic).toBe(false);
   });
 
-  it('keeps the synthetic provider active by default', () => {
+  it('keeps the synthetic provider when the runtime gets no terrain options (hook resolves the entry default)', () => {
     canvasContext();
     vi.stubGlobal('requestAnimationFrame', () => 1);
     vi.stubGlobal('cancelAnimationFrame', vi.fn());

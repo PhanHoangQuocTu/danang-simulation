@@ -7,11 +7,12 @@ import type { DanangIconicBridge } from './data/danang-bridges';
  *
  * The DEM grid (~339 KB), GIS coverage asset (~865 KB) and bridge
  * overlay (~5 KB) used to be static imports, so every visitor paid for
- * ~1.2 MB of real-data payload even in the default synthetic world.
- * They are now fetched with dynamic `import()` only when the matching
- * opt-in is active (`?terrain=dem` for the DEM, plus `?gis=real` for
- * GIS + bridges). The landmark catalogue (~13 KB) stays static: the
- * HUD search uses it in the synthetic world too.
+ * ~1.2 MB of real-data payload even in the synthetic world. They are
+ * fetched with dynamic `import()` only when the real-data entry is
+ * active — which, since the Bach Dang default entry (2026-12-28), is
+ * the no-parameter visit; the explicit `?terrain=synthetic` opt-out
+ * still fetches nothing. The landmark catalogue (~13 KB) stays
+ * static: the HUD search uses it in the synthetic world too.
  *
  * This module itself must never statically import the asset modules —
  * only `import type`, which is erased — or the bundler would pull the

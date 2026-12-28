@@ -28,15 +28,22 @@ export function runGisDiagnosticsSuite(
   const stats = layer?.normalized.stats;
   let modeDetails: string;
   if (mode === 'off') {
-    modeDetails = 'GIS off (default — use ?gis=real with ?terrain=dem for the coverage layer)';
+    modeDetails = 'GIS off (?gis=off or ?terrain=synthetic — the default entry loads the real coverage layer)';
   } else if (layer !== null) {
-    modeDetails = `GIS real — ${stats?.datasetId ?? 'unknown dataset'}`;
+    const segment = layer.bachDang;
+    modeDetails =
+      `GIS real — ${stats?.datasetId ?? 'unknown dataset'}` +
+      (segment === null
+        ? '; Bach Dang entry segment MISSING (centreline absent)'
+        : `; Bach Dang segment ${segment.segmentLengthMeters} m, ${segment.trees} trees / ${segment.lamps} lamps / ` +
+          `${segment.benches} benches (procedural placement), ${segment.frontageBuildings} frontage buildings`);
   } else if (loadState === 'loading') {
-    modeDetails = 'GIS requested (?gis=real) — real-data assets still loading (lazy chunk)';
+    modeDetails = 'GIS requested (default entry) — real-data assets still loading (lazy chunk)';
   } else if (loadState === 'error') {
-    modeDetails = 'GIS requested (?gis=real) but the real-data assets failed to load — synthetic fallback active';
+    modeDetails = 'GIS requested (default entry) but the real-data assets failed to load — synthetic fallback active';
   } else {
-    modeDetails = 'GIS requested (?gis=real) but the layer was not built (needs ?terrain=dem)';
+    modeDetails =
+      'GIS requested (?gis=real) but the layer was not built (needs geographic terrain, not ?terrain=synthetic)';
   }
   add(1, mode === 'off' ? layer === null : layer !== null, modeDetails);
   const na = 'Not applicable — GIS layer off';
@@ -74,12 +81,20 @@ export function runGisDiagnosticsSuite(
   const known = stats?.buildingHeightProvenance.known ?? 0;
   const estimated = stats?.buildingHeightProvenance.estimated ?? 0;
   const unknown = stats?.buildingHeightProvenance.unknown ?? 0;
+  // Bach Dang segment exception (documented in bach-dang.ts): its
+  // frontage buildings with unknown OSM height extrude at a visual
+  // estimate, so they move from footprint-only to extruded. Every
+  // other unknown-height building must stay flat.
+  const segmentEstimated = layer?.bachDang?.estimatedHeightBuildings ?? 0;
   add(
     7,
-    layer === null || (layer.extrudedBuildings === known + estimated && layer.footprintBuildings === unknown),
+    layer === null ||
+      (layer.extrudedBuildings === known + estimated + segmentEstimated &&
+        layer.footprintBuildings === unknown - segmentEstimated),
     layer === null
       ? na
-      : `Heights known ${known} / estimated ${estimated} / unknown ${unknown} (footprint-only ${layer.footprintBuildings})`
+      : `Heights known ${known} / estimated ${estimated} / unknown ${unknown} (footprint-only ${layer.footprintBuildings}; ` +
+          `${segmentEstimated} Bach Dang frontage buildings at documented visual-estimate height)`
   );
   const sourceWidths = stats?.roadWidthProvenance.source ?? 0;
   const estimatedWidths = stats?.roadWidthProvenance.estimated ?? 0;

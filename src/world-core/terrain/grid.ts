@@ -28,6 +28,13 @@ export interface GridDemInput {
    * NoData neighbour; `nearest` returns the nearest valid cell.
    */
   interpolation?: 'bilinear' | 'nearest';
+  /**
+   * Optional spawn point in world metres. When present and inside
+   * coverage it replaces the anchor/centre default; the spawn Y is
+   * still the sampled elevation there, never invented. The Da Nang
+   * world uses this for the Bach Dang promenade entry.
+   */
+  spawnMeters?: { readonly x: number; readonly z: number };
 }
 
 const gridInputSchema = z.strictObject({
@@ -40,6 +47,7 @@ const gridInputSchema = z.strictObject({
   elevations: z.array(z.number()),
   noData: z.number().finite(),
   interpolation: z.enum(['bilinear', 'nearest']).optional(),
+  spawnMeters: z.strictObject({ x: z.number().finite(), z: z.number().finite() }).optional(),
 });
 
 /**
@@ -131,14 +139,27 @@ export class GridDemProvider implements TerrainProvider {
       (coverage.maxXMeters - coverage.minXMeters) / 2 - inset,
       (coverage.maxZMeters - coverage.minZMeters) / 2 - inset
     );
-    // Spawn at the world origin (the georeference anchor) when it lies
-    // inside coverage — the expanded window's centre is the Han River —
-    // else at the grid centre. Elevation is sampled below; never Y = 0
-    // unless the spawn cell is NoData (diagnostics flag that mismatch).
-    const centreX =
-      coverage.minXMeters <= 0 && coverage.maxXMeters >= 0 ? 0 : (coverage.minXMeters + coverage.maxXMeters) / 2;
-    const centreZ =
-      coverage.minZMeters <= 0 && coverage.maxZMeters >= 0 ? 0 : (coverage.minZMeters + coverage.maxZMeters) / 2;
+    // Spawn at the caller-supplied point when it lies inside coverage
+    // (the Da Nang Bach Dang promenade entry), else at the world
+    // origin (the georeference anchor) when that lies inside coverage
+    // — the expanded window's centre is the Han River — else at the
+    // grid centre. Elevation is sampled below; never Y = 0 unless the
+    // spawn cell is NoData (diagnostics flag that mismatch).
+    const requestedSpawn = parsed.data.spawnMeters;
+    const spawnInside =
+      requestedSpawn !== undefined &&
+      requestedSpawn.x >= coverage.minXMeters &&
+      requestedSpawn.x <= coverage.maxXMeters &&
+      requestedSpawn.z >= coverage.minZMeters &&
+      requestedSpawn.z <= coverage.maxZMeters;
+    let centreX = (coverage.minXMeters + coverage.maxXMeters) / 2;
+    let centreZ = (coverage.minZMeters + coverage.maxZMeters) / 2;
+    if (coverage.minXMeters <= 0 && coverage.maxXMeters >= 0) centreX = 0;
+    if (coverage.minZMeters <= 0 && coverage.maxZMeters >= 0) centreZ = 0;
+    if (spawnInside) {
+      centreX = requestedSpawn.x;
+      centreZ = requestedSpawn.z;
+    }
     this.spawnPosition = [centreX, 0, centreZ];
     this.width = parsed.data.width;
     this.height = parsed.data.height;

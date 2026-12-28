@@ -22,6 +22,7 @@ import type { NormalizedWeatherState } from '@/integrations/weather/type';
 import type { GisMode } from '@/worlds/danang/gis-mode';
 import type { GisLayerResult } from '@/worlds/danang/gis-layer';
 import { DANANG_LANDMARKS } from '@/worlds/danang/data/danang-landmarks';
+import { bachDangEntryCameraYaw, bachDangSpawnWorld } from '@/worlds/danang/bach-dang';
 import { easeInOutCubic, flyDurationMs, interpolateYaw, landmarkWorldPosition, type FlyTarget } from '../landmarks';
 
 export const idleTarget = (): ActiveInteractionTargetState => ({
@@ -34,10 +35,12 @@ export const idleTarget = (): ActiveInteractionTargetState => ({
 });
 export function createPlayerState(terrain: TerrainProvider = syntheticTerrainProvider): PlayerRuntimeState {
   const spawn = terrain.spawnPosition;
-  // QA rendered 2026-12-28: the DEM spawn (georeference anchor, inside
-  // the airport area) faced north straight into the T2 terminal wall.
-  // Face east across the airfield instead; synthetic keeps facing north.
-  const cameraYaw = terrain.metadata.isGeographic ? -Math.PI / 2 : 0;
+  // Geographic entry (2026-12-28): spawn on the Bach Dang promenade
+  // facing the Dragon Bridge arch across the Han River, with a wider
+  // initial camera so promenade, river and bridge share the first
+  // frame. Synthetic keeps facing north at the default distance.
+  const isGeographic = terrain.metadata.isGeographic;
+  const cameraYaw = isGeographic ? bachDangEntryCameraYaw() : 0;
   return {
     position: new THREE.Vector3(spawn[0], spawn[1], spawn[2]),
     velocity: new THREE.Vector3(),
@@ -48,8 +51,8 @@ export function createPlayerState(terrain: TerrainProvider = syntheticTerrainPro
     animationState: 'IDLE',
     landingTimer: 0,
     cameraYaw,
-    cameraPitch: GAME_CONFIG.camera.defaultPitch,
-    cameraDistance: GAME_CONFIG.camera.defaultDistance,
+    cameraPitch: isGeographic ? 0.16 : GAME_CONFIG.camera.defaultPitch,
+    cameraDistance: isGeographic ? 10.5 : GAME_CONFIG.camera.defaultDistance,
     isPointerLocked: false,
     perf: {
       fps: 0,
@@ -114,16 +117,16 @@ export interface WorldRuntimeOptions {
    * runtime falls back to the synthetic world and the HUD reports the
    * load state instead of pretending the DEM is active. */
   demGrid?: GridDemInput | null;
-  /** Phase 17: 'real' opts into the OSM roads & buildings pilot layer
-   * (`?gis=real`); it only builds on a geographic (DEM) terrain. */
+  /** 'real' builds the OSM roads & buildings layer (the default
+   * entry; `?gis=off` opts out); it only builds on geographic terrain. */
   gisMode?: GisMode;
   /** Lazy-loaded GIS asset + bridge overlay; required to build the
    * layer when gisMode is 'real'. */
   gisData?: DanangGisData | null;
 }
 
-/** The provider the most recently created runtime is using (synthetic by
- * default). The HUD diagnostics read the active provider through this
+/** The provider the most recently created runtime is using (synthetic
+ * until the first runtime starts). The HUD diagnostics read it through this
  * getter so F3 shows the world the player is actually standing on. */
 let activeTerrainProvider: TerrainProvider = syntheticTerrainProvider;
 
@@ -132,7 +135,7 @@ export function getActiveTerrainProvider(): TerrainProvider {
 }
 
 /** The GIS layer the most recently created runtime built, or null when
- * GIS is off (the default) or the terrain is not geographic. The HUD
+ * GIS is off or the terrain is not geographic. The HUD
  * diagnostics read the layer through this getter. */
 let activeGisLayer: GisLayerResult | null = null;
 
@@ -140,8 +143,8 @@ export function getActiveGisLayer(): GisLayerResult | null {
   return activeGisLayer;
 }
 
-/** The GIS mode the most recently created runtime was asked for
- * (`?gis=real` or the default `off`). The HUD reads this so a requested
+/** The GIS mode the most recently created runtime was asked for.
+ * The HUD reads this so a requested
  * layer that was not built (no DEM terrain) reports as a failure
  * instead of silently looking like "GIS off". */
 let activeGisMode: GisMode = 'off';
@@ -170,12 +173,19 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
   const scope = new ResourceScope();
   const registry = new InteractableRegistry();
   const terrainMode = options.terrainMode ?? 'synthetic';
-  // Phase 16: one terrain provider instance, shared by scene, controller
-  // and camera. Synthetic is the default until a real DEM passes approval;
-  // the DEM coverage window is an explicit opt-in (see terrain-mode.ts).
+  // One terrain provider instance, shared by scene, controller and
+  // camera. The default entry is the DEM coverage window spawning on
+  // the Bach Dang promenade; synthetic is the explicit opt-out (see
+  // terrain-mode.ts). Without the lazy-loaded grid the runtime falls
+  // back to synthetic and the HUD reports the load state.
   const terrain: TerrainProvider =
     terrainMode === 'dem-pilot' && options.demGrid
-      ? selectTerrainProvider({ kind: 'dem', grid: options.demGrid }, syntheticTerrainProvider)
+      ? selectTerrainProvider(
+          // Entry spawn: Bach Dang promenade at Dragon Bridge (the
+          // provider still samples the spawn elevation itself).
+          { kind: 'dem', grid: { ...options.demGrid, spawnMeters: bachDangSpawnWorld() } },
+          syntheticTerrainProvider
+        )
       : syntheticTerrainProvider;
   activeTerrainProvider = terrain;
   const isDem = terrain.metadata.isGeographic;
@@ -197,7 +207,7 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
   let weather: NormalizedWeatherState | null = null;
   let zoom = 1;
   let follow = false;
-  let targetDistance = GAME_CONFIG.camera.defaultDistance;
+  let targetDistance = state.cameraDistance;
   let mapDirty = true;
   let mapStatus: WorldSnapshot['mapStatus'] = 'initializing';
   let target = idleTarget();
@@ -285,9 +295,9 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
         : GAME_CONFIG.camera.far
     );
     camera.position.set(
-      terrain.spawnPosition[0] + Math.sin(state.cameraYaw) * GAME_CONFIG.camera.defaultDistance,
+      terrain.spawnPosition[0] + Math.sin(state.cameraYaw) * state.cameraDistance,
       terrain.spawnPosition[1] + 3,
-      terrain.spawnPosition[2] + Math.cos(state.cameraYaw) * GAME_CONFIG.camera.defaultDistance
+      terrain.spawnPosition[2] + Math.cos(state.cameraYaw) * state.cameraDistance
     );
     // Mini Map extent follows the provider coverage: 72 m for the synthetic
     // world, half the DEM span (3600 m) for the coverage window. Camera
@@ -823,12 +833,12 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
         input.release();
         const { perf, isPointerLocked } = state;
         Object.assign(state, createPlayerState(terrain), { perf, isPointerLocked });
-        targetDistance = GAME_CONFIG.camera.defaultDistance;
+        targetDistance = state.cameraDistance;
         lookAt.set(terrain.spawnPosition[0], terrain.spawnPosition[1] + 1.48, terrain.spawnPosition[2]);
         camera.position.set(
-          terrain.spawnPosition[0] + Math.sin(state.cameraYaw) * GAME_CONFIG.camera.defaultDistance,
+          terrain.spawnPosition[0] + Math.sin(state.cameraYaw) * state.cameraDistance,
           terrain.spawnPosition[1] + 3,
-          terrain.spawnPosition[2] + Math.cos(state.cameraYaw) * GAME_CONFIG.camera.defaultDistance
+          terrain.spawnPosition[2] + Math.cos(state.cameraYaw) * state.cameraDistance
         );
         snapCameraNextFrame = true;
         mapDirty = true;
