@@ -80,6 +80,142 @@ export interface FlyTarget {
   readonly clamped: boolean;
   /** Distance from the viewpoint to the landmark itself, in meters. */
   readonly distanceToLandmarkMeters: number;
+  /** Presentation framing: camera distance behind the character (meters). */
+  readonly cameraDistanceMeters: number;
+  /** Presentation framing: camera pitch (radians, positive looks down). */
+  readonly cameraPitchRadians: number;
+}
+
+/**
+ * Presentation framing per landmark category (QA rendered 2026-12-28):
+ * a flat 55 m viewpoint put bridges/beaches at water level with the
+ * landmark small in frame, and the airport viewpoint faced away from
+ * its terminals. Viewpoint distance/direction and camera distance/pitch
+ * are presentation choices only — the landmark position itself is the
+ * real OSM representative point and is never moved.
+ */
+export interface LandmarkFraming {
+  readonly viewDistanceMeters: number;
+  readonly cameraDistanceMeters: number;
+  readonly cameraPitchRadians: number;
+  /**
+   * 'toward-origin' stands between the anchor and the landmark looking
+   * outward (inland viewpoint for a beach, west bank for a bridge);
+   * 'away-from-origin' stands beyond the landmark looking back — used
+   * for the airport, whose terminals sit north-east of the airfield
+   * representative point, toward the anchor.
+   */
+  readonly offsetDirection: 'toward-origin' | 'away-from-origin' | 'perpendicular-south';
+}
+
+const FRAMING_BY_CATEGORY: Record<DaNangLandmark['category'], LandmarkFraming> = {
+  airport: {
+    viewDistanceMeters: 110,
+    cameraDistanceMeters: 10,
+    cameraPitchRadians: 0.32,
+    offsetDirection: 'away-from-origin',
+  },
+  beach: {
+    viewDistanceMeters: 80,
+    cameraDistanceMeters: 11,
+    cameraPitchRadians: 0.34,
+    offsetDirection: 'toward-origin',
+  },
+  bridge: {
+    viewDistanceMeters: 170,
+    cameraDistanceMeters: 11,
+    cameraPitchRadians: 0.34,
+    offsetDirection: 'perpendicular-south',
+  },
+  cinema: {
+    viewDistanceMeters: 95,
+    cameraDistanceMeters: 12.5,
+    cameraPitchRadians: 0.36,
+    offsetDirection: 'toward-origin',
+  },
+  hospital: {
+    viewDistanceMeters: 95,
+    cameraDistanceMeters: 12.5,
+    cameraPitchRadians: 0.36,
+    offsetDirection: 'toward-origin',
+  },
+  lake: {
+    viewDistanceMeters: 110,
+    cameraDistanceMeters: 14,
+    cameraPitchRadians: 0.4,
+    offsetDirection: 'toward-origin',
+  },
+  mall: {
+    viewDistanceMeters: 95,
+    cameraDistanceMeters: 12.5,
+    cameraPitchRadians: 0.36,
+    offsetDirection: 'toward-origin',
+  },
+  market: {
+    viewDistanceMeters: 95,
+    cameraDistanceMeters: 12.5,
+    cameraPitchRadians: 0.36,
+    offsetDirection: 'toward-origin',
+  },
+  mountain: {
+    viewDistanceMeters: 260,
+    cameraDistanceMeters: 18,
+    cameraPitchRadians: 0.45,
+    offsetDirection: 'toward-origin',
+  },
+  museum: {
+    viewDistanceMeters: 95,
+    cameraDistanceMeters: 12.5,
+    cameraPitchRadians: 0.36,
+    offsetDirection: 'toward-origin',
+  },
+  park: {
+    viewDistanceMeters: 130,
+    cameraDistanceMeters: 14,
+    cameraPitchRadians: 0.4,
+    offsetDirection: 'toward-origin',
+  },
+  peninsula: {
+    viewDistanceMeters: 260,
+    cameraDistanceMeters: 18,
+    cameraPitchRadians: 0.45,
+    offsetDirection: 'toward-origin',
+  },
+  river: {
+    viewDistanceMeters: 170,
+    cameraDistanceMeters: 11,
+    cameraPitchRadians: 0.34,
+    offsetDirection: 'perpendicular-south',
+  },
+  stadium: {
+    viewDistanceMeters: 180,
+    cameraDistanceMeters: 16,
+    cameraPitchRadians: 0.42,
+    offsetDirection: 'toward-origin',
+  },
+  station: {
+    viewDistanceMeters: 110,
+    cameraDistanceMeters: 14,
+    cameraPitchRadians: 0.38,
+    offsetDirection: 'toward-origin',
+  },
+  university: {
+    viewDistanceMeters: 110,
+    cameraDistanceMeters: 14,
+    cameraPitchRadians: 0.38,
+    offsetDirection: 'toward-origin',
+  },
+  worship: {
+    viewDistanceMeters: 95,
+    cameraDistanceMeters: 12.5,
+    cameraPitchRadians: 0.36,
+    offsetDirection: 'toward-origin',
+  },
+};
+
+/** Presentation framing for a landmark's category. */
+export function landmarkFraming(landmark: DaNangLandmark): LandmarkFraming {
+  return FRAMING_BY_CATEGORY[landmark.category];
 }
 
 /**
@@ -96,13 +232,25 @@ export function resolveFlyTarget(
   landmark: DaNangLandmark,
   coverage: TerrainCoverage,
   boundary: TerrainBoundary,
-  viewDistanceMeters = 55
+  viewDistanceOverrideMeters?: number
 ): FlyTarget {
+  const framing = landmarkFraming(landmark);
+  const viewDistanceMeters = viewDistanceOverrideMeters ?? framing.viewDistanceMeters;
   const point = landmarkWorldPosition(landmark);
   const length = Math.hypot(point.x, point.z);
   const towardOrigin = length > 1 ? { x: -point.x / length, z: -point.z / length } : { x: 0, z: 1 };
-  let x = point.x + towardOrigin.x * viewDistanceMeters;
-  let z = point.z + towardOrigin.z * viewDistanceMeters;
+  // Bridges/rivers run roughly east-west across the Han: a viewpoint on
+  // the axis lands under the deck (rendered QA 2026-12-28), so offset
+  // perpendicular to the axis on the south side for a side elevation.
+  let offset = towardOrigin;
+  if (framing.offsetDirection === 'away-from-origin') {
+    offset = { x: -towardOrigin.x, z: -towardOrigin.z };
+  } else if (framing.offsetDirection === 'perpendicular-south') {
+    offset = { x: towardOrigin.z, z: -towardOrigin.x };
+    if (offset.z < 0) offset = { x: -offset.x, z: -offset.z };
+  }
+  let x = point.x + offset.x * viewDistanceMeters;
+  let z = point.z + offset.z * viewDistanceMeters;
   let clamped = false;
   const inset = 2;
   const clampedX = Math.min(Math.max(x, coverage.minXMeters + inset), coverage.maxXMeters - inset);
@@ -137,6 +285,8 @@ export function resolveFlyTarget(
     cameraYaw,
     clamped,
     distanceToLandmarkMeters: Math.hypot(offsetX, offsetZ),
+    cameraDistanceMeters: framing.cameraDistanceMeters,
+    cameraPitchRadians: framing.cameraPitchRadians,
   };
 }
 

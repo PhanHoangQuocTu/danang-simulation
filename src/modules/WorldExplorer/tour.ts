@@ -16,7 +16,7 @@ import { DANANG_LANDMARKS, type DaNangLandmark } from '@/worlds/danang/data/dana
  */
 export const LANDMARK_SLUG_ALIASES: Readonly<Record<string, string>> = {
   'my-khe': 'bai-bien-my-khe',
-  'san-bay': 'san-bay-quoc-te-da-nang',
+  'san-bay': 'nha-ga-quoc-te-t2',
   'cong-vien-29-3': 'cong-vien-29-thang-3',
   'bao-tang-cham': 'bao-tang-dieu-khac-cham',
   'linh-ung': 'chua-linh-ung',
@@ -117,15 +117,17 @@ export async function copyTextToClipboard(text: string, env: ClipboardEnvironmen
 
 /**
  * Curated tour route: 10 highlight landmarks, all inside the 7.2 km
- * DEM/GIS coverage window, ordered as a geographic loop — airport →
- * park → Con Market → cathedral → Han Market → Han River Bridge →
+ * DEM/GIS coverage window, ordered as a geographic loop — airport
+ * terminal (the airfield representative point itself is empty grass,
+ * QA rendered 2026-12-28 P2-3, so the tour stops at the T2 terminal
+ * building) → park → Con Market → cathedral → Han Market → Han River Bridge →
  * Dragon Bridge → Cham Museum → Tran Thi Ly Bridge → My Khe Beach.
  * The three still-outside-coverage landmarks (Ngu Hanh Son, Linh Ung,
  * Son Tra) are deliberately not tour stops; they stay reachable by
  * search and deep-link with their honest outside-coverage note.
  */
 export const TOUR_ROUTE_IDS: readonly string[] = [
-  'san-bay-quoc-te-da-nang',
+  'nha-ga-quoc-te-t2',
   'cong-vien-29-thang-3',
   'cho-con',
   'nha-tho-chinh-toa',

@@ -54,12 +54,20 @@ export function buildTerrainMesh(
   const cGrassLush = new THREE.Color(0x3b7523);
   const cPathDirt = new THREE.Color(0x948268);
   const cRockSlope = new THREE.Color(0x64748b);
+  const cWater = new THREE.Color(0x1d6fb8);
+  const cSand = new THREE.Color(0xd9c28f);
   const tempColor = new THREE.Color();
   for (let i = 0; i < posAttr.count; i++) {
     const vx = posAttr.getX(i) + centreX;
     const vz = posAttr.getZ(i) + centreZ;
     const vy = heights[i]!;
-    if (isDem) {
+    if (isDem && vy <= 0.05) {
+      // Copernicus GLO-30 marks sea/river cells as exactly 0 m: render them
+      // as water instead of green plain (My Khe / Han river, QA 2026-12-28).
+      tempColor.copy(cWater);
+    } else if (isDem && vy <= 0.6) {
+      tempColor.copy(cSand);
+    } else if (isDem) {
       // Hypsometric tint: lowland green, higher ground trending to rock.
       const t = maxY > minY ? (vy - minY) / (maxY - minY) : 0;
       const noiseMix = (Math.sin(vx * 0.14) * Math.cos(vz * 0.14) + 1) * 0.5;

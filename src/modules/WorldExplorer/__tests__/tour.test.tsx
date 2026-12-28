@@ -100,7 +100,7 @@ describe('tour route', () => {
     expect(route.map((entry) => entry.id)).toEqual([...TOUR_ROUTE_IDS]);
     expect(route).toHaveLength(10);
     for (const stop of route) expect(isInsideCoverage(stop)).toBe(true);
-    expect(route[0].id).toBe('san-bay-quoc-te-da-nang');
+    expect(route[0].id).toBe('nha-ga-quoc-te-t2');
     expect(route[route.length - 1].id).toBe('bai-bien-my-khe');
     expect(TOUR_DWELL_MS).toBeGreaterThanOrEqual(4000);
   });

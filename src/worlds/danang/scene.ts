@@ -17,6 +17,18 @@ import { PLATFORM_COLLIDERS, TREE_COLLIDERS, syntheticTerrainProvider } from './
 import { buildGisLayer, type GisLayerResult } from './gis-layer';
 import type { DanangGisData } from './data-assets';
 
+/**
+ * Sky dome radius by world scale (QA rendered 2026-12-28, P1-1): the
+ * 225 m synthetic dome sat inside the 7.2 km DEM window, so from any
+ * viewpoint where the camera was not inside it the sky rendered as a
+ * blue disc cutting the scene. The DEM dome must stay inside the
+ * camera far plane (~12.2 km diagonal × 1.2) while enclosing the whole
+ * coverage window; the runtime also centres it on the camera.
+ */
+export function resolveSkyDomeRadiusMeters(isGeographic: boolean): number {
+  return isGeographic ? 6000 : 225;
+}
+
 /** The archived test environment uses synthetic local meters, not surveyed city geometry. */
 export function createDaNangScene(
   registry: InteractableRegistry,
@@ -40,7 +52,7 @@ export function createDaNangScene(
     uTwilightWeight: { value: 0.0 },
   };
 
-  const skyDomeGeo = scope.own(new THREE.SphereGeometry(225, 32, 24));
+  const skyDomeGeo = scope.own(new THREE.SphereGeometry(resolveSkyDomeRadiusMeters(isDem), 32, 24));
   const skyDomeMat = scope.own(
     new THREE.ShaderMaterial({
       uniforms: skyUniforms,
@@ -75,6 +87,7 @@ export function createDaNangScene(
     })
   );
   const skyDomeMesh = new THREE.Mesh(skyDomeGeo, skyDomeMat);
+  skyDomeMesh.frustumCulled = false;
   scene.add(skyDomeMesh);
 
   // 5. Night Starfield
@@ -345,7 +358,12 @@ export function createDaNangScene(
   );
   const lanternLights: THREE.PointLight[] = [];
 
-  lanternPositions.forEach(([lx, lz], idx) => {
+  // Lanterns/bushes/fixtures/grass below are synthetic-scene dressing
+  // placed around the origin plaza; in a DEM/GIS world they read as
+  // fake props mixed into the real city (QA rendered 2026-12-28,
+  // P2-2), so they are omitted there like trees/platforms/rocks.
+  // The spawn plaza + ring stay as the spawn marker in both worlds.
+  (isDem ? [] : lanternPositions).forEach(([lx, lz], idx) => {
     const ly = requireElevation(terrain.sampleElevation(lx, lz), lx, lz);
     const lanternGroup = new THREE.Group();
     lanternGroup.position.set(lx, ly, lz);
@@ -520,7 +538,7 @@ export function createDaNangScene(
       roughness: 0.82,
     })
   );
-  for (let i = 0; i < 48; i++) {
+  for (let i = 0; !isDem && i < 48; i++) {
     const angle = i * 2.39996;
     const radius = 8 + Math.sqrt(i) * 6.8;
     const bx = Math.cos(angle) * radius;
@@ -541,7 +559,7 @@ export function createDaNangScene(
   const beaconRingGroups: { id: string; ring: THREE.Mesh }[] = [];
   const blockerMeshes: THREE.Object3D[] = [terrainMesh];
 
-  INITIAL_INTERACTABLE_FIXTURES.forEach((def) => {
+  (isDem ? [] : INITIAL_INTERACTABLE_FIXTURES).forEach((def) => {
     const [fxX, , fxZ] = def.worldPosition;
     const groundY = requireElevation(terrain.sampleElevation(fxX, fxZ), fxX, fxZ);
     const fixtureGroup = new THREE.Group();
@@ -653,7 +671,7 @@ export function createDaNangScene(
   const dummy = new THREE.Object3D();
 
   let gIdx = 0;
-  for (let i = 0; i < grassCount * 2 && gIdx < grassCount; i++) {
+  for (let i = 0; !isDem && i < grassCount * 2 && gIdx < grassCount; i++) {
     const r = 4.5 + Math.random() ** 0.75 * 58;
     const theta = Math.random() * Math.PI * 2;
     const gx = Math.cos(theta) * r;

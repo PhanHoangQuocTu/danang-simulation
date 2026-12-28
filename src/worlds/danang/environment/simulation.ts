@@ -72,6 +72,12 @@ export function createEnvironmentSystem(world: ReturnType<typeof createDaNangSce
     hasLightning: false,
   };
 
+  // Base fog density comes from the scene (synthetic 0.0055, DEM
+  // 0.00025). QA rendered 2026-12-28: this system used to hard-code
+  // the synthetic density, fully fogging the 7.2 km DEM window a few
+  // hundred metres out and hiding bridges/terminals at a distance.
+  const baseFogDensity = fog.density;
+
   let lightningTimer = 6;
   let lightningFlashIntensity = 0;
   let grassBatchToggle = 0;
@@ -218,7 +224,7 @@ export function createEnvironmentSystem(world: ReturnType<typeof createDaNangSce
       fog.color.lerp(targetFogColor, envLerp);
       scene.background = fog.color;
 
-      const targetFogDensity = 0.0055 * fx.fogMultiplier;
+      const targetFogDensity = baseFogDensity * fx.fogMultiplier;
       fog.density = THREE.MathUtils.lerp(fog.density, targetFogDensity, envLerp);
 
       const lanternActiveFactor = 1.0 - THREE.MathUtils.smoothstep(solar.altitudeDeg, -2.0, 6.0);

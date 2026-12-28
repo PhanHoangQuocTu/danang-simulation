@@ -23,7 +23,10 @@ describe('Phase 16 character grounding on real DEM terrain', () => {
       controller.update(1 / 60, { ...keys, forward: true }, noJoystick, noTouch);
     }
     expect(state.isGrounded).toBe(true);
-    expect(state.position.z).toBeLessThan(-1);
+    // DEM spawn faces east across the airfield (QA rendered
+    // 2026-12-28), so forward walks +X, not north into the terminal.
+    expect(state.position.x).toBeGreaterThan(1);
+    expect(Math.abs(state.position.z)).toBeLessThan(0.01);
     // The character stays on the terrain surface, not at a fixed Y.
     const support = environment().terrain.sampleSupportSurface(
       state.position.x,

@@ -151,3 +151,10 @@ info `#38bdf8` 8.49 / 6.44 / 5.98 : 1 (thứ tự: cảnh tối / trời xanh / 
   chuẩn touch target HUD. Phím di chuyển/joystick/kéo chuột hủy tour
   ngay. Ở synthetic panel ghi rõ vị trí chỉ tương đối + gợi ý bật
   `?terrain=dem&gis=real`.
+
+- Framing địa danh theo loại (2026-12-28): điểm quan sát/camera
+  distance/pitch theo category (cầu/bãi biển xa + cao hơn, sân bay
+  đứng ngoài nhìn về nhà ga); tour điểm 1 là nhà ga T2. Nút active và
+  nút cảm ứng dùng token nền tối opaque (`--color-surface-active`,
+  `-sprint`, `-jump`) để đọc được trên nền trời sáng; mobile ẩn pill
+  prompt/trạng thái khi panel địa danh/tour mở để không chồng lấn.

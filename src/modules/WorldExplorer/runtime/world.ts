@@ -34,16 +34,20 @@ export const idleTarget = (): ActiveInteractionTargetState => ({
 });
 export function createPlayerState(terrain: TerrainProvider = syntheticTerrainProvider): PlayerRuntimeState {
   const spawn = terrain.spawnPosition;
+  // QA rendered 2026-12-28: the DEM spawn (georeference anchor, inside
+  // the airport area) faced north straight into the T2 terminal wall.
+  // Face east across the airfield instead; synthetic keeps facing north.
+  const cameraYaw = terrain.metadata.isGeographic ? -Math.PI / 2 : 0;
   return {
     position: new THREE.Vector3(spawn[0], spawn[1], spawn[2]),
     velocity: new THREE.Vector3(),
     horizontalSpeed: 0,
-    rotationY: 0,
+    rotationY: cameraYaw + Math.PI,
     isGrounded: true,
     surfaceHeight: 0,
     animationState: 'IDLE',
     landingTimer: 0,
-    cameraYaw: 0,
+    cameraYaw,
     cameraPitch: GAME_CONFIG.camera.defaultPitch,
     cameraDistance: GAME_CONFIG.camera.defaultDistance,
     isPointerLocked: false,
@@ -259,6 +263,13 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
       startedAt: number;
       durationMs: number;
     } | null = null;
+    // QA rendered 2026-12-28: the smoothed follow camera lagged hundreds
+    // of metres behind a kilometre-scale flight on slow frames, leaving
+    // the character out of frame and the sky dome (centred on the
+    // character) visible as a disc. During a flight — and on the frame
+    // after an instant placement/reset — the camera snaps to its framed
+    // position instead of lerping.
+    let snapCameraNextFrame = false;
     const environment = createEnvironmentSystem(world);
     const camera = new THREE.PerspectiveCamera(
       GAME_CONFIG.camera.fov,
@@ -273,7 +284,11 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
           ) * 1.2
         : GAME_CONFIG.camera.far
     );
-    camera.position.set(terrain.spawnPosition[0], terrain.spawnPosition[1] + 3, terrain.spawnPosition[2] + 5.4);
+    camera.position.set(
+      terrain.spawnPosition[0] + Math.sin(state.cameraYaw) * GAME_CONFIG.camera.defaultDistance,
+      terrain.spawnPosition[1] + 3,
+      terrain.spawnPosition[2] + Math.cos(state.cameraYaw) * GAME_CONFIG.camera.defaultDistance
+    );
     // Mini Map extent follows the provider coverage: 72 m for the synthetic
     // world, half the DEM span (3600 m) for the coverage window. Camera
     // height/far scale with the extent so the whole window stays visible.
@@ -527,7 +542,12 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
             desired.copy(state.position);
             desired.y += GAME_CONFIG.camera.lookAtHeightOffset;
             const smoothing = 1 - Math.exp(-GAME_CONFIG.camera.followSmoothing * dt);
-            lookAt.lerp(desired, smoothing);
+            const snapCamera = flight !== null || snapCameraNextFrame;
+            if (snapCamera) {
+              lookAt.copy(desired);
+            } else {
+              lookAt.lerp(desired, smoothing);
+            }
             const horizontal = state.cameraDistance * Math.cos(state.cameraPitch);
             cameraPosition.set(
               lookAt.x + Math.sin(state.cameraYaw) * horizontal,
@@ -541,9 +561,19 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
                 cameraSample.elevationMeters + GAME_CONFIG.camera.groundClearance
               );
             }
-            camera.position.lerp(cameraPosition, smoothing);
+            if (snapCamera) {
+              camera.position.copy(cameraPosition);
+              snapCameraNextFrame = false;
+            } else {
+              camera.position.lerp(cameraPosition, smoothing);
+            }
             camera.lookAt(lookAt);
             environment.update(dt, now, state, solar, weather, rainQuality);
+            // The sky dome is centred on the camera itself, so it can
+            // never appear as a disc silhouette however far the camera
+            // is from the character (QA rendered 2026-12-28, P1-1).
+            world.skyDomeMesh.position.copy(camera.position);
+            world.starField.position.set(camera.position.x, camera.position.y, camera.position.z);
             for (const beacon of world.beaconRingGroups) {
               const speed = registry.get(beacon.id)?.isActivated ? 3.4 : 1;
               beacon.ring.rotation.z += dt * 1.1 * speed;
@@ -741,6 +771,11 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
        */
       flyTo(target: FlyTarget, instant: boolean) {
         input.release();
+        // Category presentation framing (landmarks.ts): pull the camera
+        // back and raise its pitch so bridges/beaches/airport fill the
+        // frame with the character still visible.
+        targetDistance = target.cameraDistanceMeters;
+        state.cameraPitch = target.cameraPitchRadians;
         if (instant) {
           flight = null;
           state.position.x = target.x;
@@ -756,6 +791,7 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
           state.cameraYaw = target.cameraYaw;
           state.rotationY = target.cameraYaw + Math.PI;
           lookAt.set(target.x, state.position.y + GAME_CONFIG.camera.lookAtHeightOffset, target.z);
+          snapCameraNextFrame = true;
           mapDirty = true;
           return;
         }
@@ -789,7 +825,12 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
         Object.assign(state, createPlayerState(terrain), { perf, isPointerLocked });
         targetDistance = GAME_CONFIG.camera.defaultDistance;
         lookAt.set(terrain.spawnPosition[0], terrain.spawnPosition[1] + 1.48, terrain.spawnPosition[2]);
-        camera.position.set(terrain.spawnPosition[0], terrain.spawnPosition[1] + 3, terrain.spawnPosition[2] + 5.4);
+        camera.position.set(
+          terrain.spawnPosition[0] + Math.sin(state.cameraYaw) * GAME_CONFIG.camera.defaultDistance,
+          terrain.spawnPosition[1] + 3,
+          terrain.spawnPosition[2] + Math.cos(state.cameraYaw) * GAME_CONFIG.camera.defaultDistance
+        );
+        snapCameraNextFrame = true;
         mapDirty = true;
       },
       interact() {

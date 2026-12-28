@@ -76,6 +76,24 @@ describe('Phase 16 terrain mesh from the active provider', () => {
       if (centre.status === 'ok') expect(vertexY(mesh, centreIndex)).toBeCloseTo(centre.elevationMeters, 4);
       // No vertical exaggeration: mesh Y equals sampled elevation.
       expect(mesh.position.y).toBe(0);
+      // Water/sand tinting (QA rendered 2026-12-28): source 0 m cells
+      // (sea + Han river) render blue, near-zero shore cells sandy.
+      const colors = mesh.geometry.attributes.color as unknown as {
+        getX: (i: number) => number;
+        getY: (i: number) => number;
+        getZ: (i: number) => number;
+      };
+      let water = 0;
+      let sand = 0;
+      for (let i = 0; i < positions.count; i++) {
+        const r = colors.getX(i);
+        const g = colors.getY(i);
+        const b = colors.getZ(i);
+        if (b > r * 2 && b > g) water += 1;
+        if (r > 0.45 && g > 0.3 && r > b * 1.8) sand += 1;
+      }
+      expect(water).toBeGreaterThan(1000);
+      expect(sand).toBeGreaterThan(0);
     } finally {
       scope.dispose();
     }

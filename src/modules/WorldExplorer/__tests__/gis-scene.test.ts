@@ -17,7 +17,7 @@ const gisData = {
 };
 
 describe('Phase 17 GIS scene integration', () => {
-  it('adds the GIS layer on DEM terrain when opted in, and keeps Phase 1–10 content', () => {
+  it('adds the GIS layer on DEM terrain when opted in, without synthetic props', () => {
     const scope = new ResourceScope();
     const registry = new InteractableRegistry();
     const provider = new GridDemProvider(danangDemPilotGridInput());
@@ -25,8 +25,11 @@ describe('Phase 17 GIS scene integration', () => {
     expect(world.gisLayer).not.toBeNull();
     expect(world.gisLayer!.normalized.stats.roadRuns).toBe(3849);
     expect(world.gisLayer!.normalized.stats.buildings).toBe(5847);
-    // Additive only: the Phase 10 fixtures and the plaza are still there.
-    expect(registry.getAll()).toHaveLength(3);
+    // Synthetic fixtures/props are omitted in the real world (QA
+    // rendered 2026-12-28, P2-2); only the spawn plaza marker remains.
+    expect(registry.getAll()).toHaveLength(0);
+    expect(world.instancedGrass.count).toBe(0);
+    expect(world.lanternLights).toHaveLength(0);
     const gisGroup = world.scene.getObjectByName('danang-gis-pilot');
     expect(gisGroup).toBeDefined();
     // Roads, junctions, bridge decks+piers, bridge structures,

@@ -2,10 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Mesh } from 'three';
 import { ResourceScope } from '@/engine/core/resources';
 import { InteractableRegistry } from '@/engine/interactions/registry';
-import { createDaNangScene } from '@/worlds/danang/scene';
+import { createDaNangScene, resolveSkyDomeRadiusMeters } from '@/worlds/danang/scene';
+import { createEnvironmentSystem } from '@/worlds/danang/environment/simulation';
 import { danangDemPilotGridInput } from '@/worlds/danang/data/danang-dem-pilot';
 import { GridDemProvider } from '@/world-core/terrain/grid';
-import { createWorldRuntime, getActiveTerrainProvider, type WorldBindings } from '../runtime/world';
+import { createPlayerState, createWorldRuntime, getActiveTerrainProvider, type WorldBindings } from '../runtime/world';
 
 const renderer = vi.hoisted(() => ({
   render: vi.fn(),
@@ -36,7 +37,11 @@ describe('Phase 16 DEM scene and runtime', () => {
     const registry = new InteractableRegistry();
     const provider = new GridDemProvider(danangDemPilotGridInput());
     const world = createDaNangScene(registry, scope, provider);
-    expect(registry.getAll()).toHaveLength(3);
+    // Synthetic fixtures/props omitted in the real world (QA rendered
+    // 2026-12-28, P2-2).
+    expect(registry.getAll()).toHaveLength(0);
+    expect(world.instancedGrass.count).toBe(0);
+    expect(world.lanternLights).toHaveLength(0);
     expect(world.characterRig.root.name).toBe('PlayerRoot');
     // No synthetic trees, platforms or manifest rocks in a DEM world:
     // the DEM provider has terrain-only collision, so visual-only
@@ -55,6 +60,32 @@ describe('Phase 16 DEM scene and runtime', () => {
     // The fog is far thinner than the synthetic world's, or the 7.2 km
     // terrain would be fully fogged a few hundred metres out.
     expect((world.scene.fog as { density: number }).density).toBeCloseTo(0.00025, 6);
+    // Sky dome encloses the coverage window instead of cutting the
+    // scene as a disc (QA rendered 2026-12-28, P1-1).
+    expect(resolveSkyDomeRadiusMeters(true)).toBe(6000);
+    expect(resolveSkyDomeRadiusMeters(false)).toBe(225);
+    const sky = world.skyDomeMesh.geometry as { parameters: { radius: number } };
+    expect(sky.parameters.radius).toBe(6000);
+    // The environment system must keep the DEM base fog density, not
+    // re-impose the synthetic one (same QA pass).
+    const environment = createEnvironmentSystem(world);
+    const state = createPlayerState(provider);
+    // Spawn faces east across the airfield, not north into the T2 wall.
+    expect(state.cameraYaw).toBeCloseTo(-Math.PI / 2);
+    environment.update(
+      1,
+      0,
+      state,
+      {
+        daylightFactor: 1,
+        twilightFactor: 0,
+        sunDirection: { x: 0, y: 1, z: 0 },
+        phase: 'DAY',
+        altitudeDeg: 60,
+      } as never,
+      null
+    );
+    expect((world.scene.fog as { density: number }).density).toBeLessThan(0.001);
     scope.dispose();
   });
 

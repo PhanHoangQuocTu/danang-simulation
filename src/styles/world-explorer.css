@@ -178,7 +178,7 @@
 }
 .world-explorer .world-active {
   border-color: var(--color-border-accent-active);
-  background: var(--color-accent-tint);
+  background: var(--color-surface-active);
   color: var(--color-text-accent-strong);
 }
 .world-explorer button:focus-visible,
@@ -857,14 +857,14 @@
   height: 64px;
   color: var(--color-text-success-pale);
   border-color: var(--color-success-ring);
-  background: var(--color-success-tint);
+  background: var(--color-surface-sprint);
 }
 .world-touch-jump {
   width: 72px;
   height: 72px;
   color: var(--color-text-warning-pale);
   border-color: var(--color-warning-ring);
-  background: var(--color-warning-tint);
+  background: var(--color-surface-jump);
 }
 .world-touch-action.world-active {
   background: var(--color-success-tint-strong);
@@ -1472,5 +1472,50 @@
   .world-tour-controls .world-button,
   .world-landmark-actions .world-button {
     min-height: 40px;
+  }
+}
+
+/* Mobile HUD overlap fixes (QA rendered 2026-12-28, P2-1): the
+   interaction prompt and character pills floated over the landmark
+   panel/search/list, and the left column ran under the joystick.
+   While a landmark/tour panel is open those floating pills hide;
+   otherwise the prompt parks on the right, clear of the left column. */
+@media (max-width: 767px) {
+  .world-touch .world-top-left {
+    max-height: calc(100dvh - 212px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+  .world-landmark-list {
+    max-height: min(264px, 30dvh);
+  }
+  .world-touch .world-interaction-prompt {
+    left: auto;
+    right: 12px;
+    bottom: 272px;
+    transform: none;
+    max-width: 46vw;
+  }
+  .world-root:has(.world-landmark-panel) .world-interaction-prompt,
+  .world-root:has(.world-tour-panel) .world-interaction-prompt,
+  .world-root:has(.world-landmark-panel) .world-bottom-right,
+  .world-root:has(.world-tour-panel) .world-bottom-right {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  /* QA rendered 2026-12-28 (P2-1): when the landmark/tour panel is open,
+     hide the env chips + guide so the result list gets the column space. */
+  .world-hud:has(.world-landmark-panel) .world-env-chips,
+  .world-hud:has(.world-tour-panel) .world-env-chips,
+  .world-hud:has(.world-landmark-panel) .world-bottom-left,
+  .world-hud:has(.world-tour-panel) .world-bottom-left {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  /* QA rendered 2026-12-28 (P2-1): minimap yields to the landmark list. */
+  .world-hud:has(.world-landmark-panel) .world-map-panel {
+    display: none;
   }
 }

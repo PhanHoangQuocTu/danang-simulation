@@ -15,7 +15,15 @@ function Preview({ variant = 'search' }: { variant?: 'search' | 'selected' }) {
   );
   const [markersVisible, setMarkersVisible] = useState(true);
   const flyTarget: FlyTarget | null = selected
-    ? { x: 60, z: -20, cameraYaw: 1.2, clamped: true, distanceToLandmarkMeters: 2740 }
+    ? {
+        x: 60,
+        z: -20,
+        cameraYaw: 1.2,
+        clamped: true,
+        distanceToLandmarkMeters: 2740,
+        cameraDistanceMeters: 16,
+        cameraPitchRadians: 0.42,
+      }
     : null;
   const model = {
     t,

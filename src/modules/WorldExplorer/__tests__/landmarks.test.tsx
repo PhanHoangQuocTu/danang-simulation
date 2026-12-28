@@ -85,7 +85,7 @@ describe('landmark world projection and fly target', () => {
     expect(dragon.z).toBeGreaterThan(-850);
   });
 
-  it('places an unclamped viewpoint 55 m from an in-coverage landmark on DEM coverage', () => {
+  it('places an unclamped bridge viewpoint at the category framing distance on DEM coverage', () => {
     const coverage = { minXMeters: -1500, maxXMeters: 5700, minZMeters: -5100, maxZMeters: 2100 };
     const boundary = {
       kind: 'rect',
@@ -96,7 +96,38 @@ describe('landmark world projection and fly target', () => {
     } as const;
     const target = resolveFlyTarget(byId('cau-rong'), coverage, boundary);
     expect(target.clamped).toBe(false);
-    expect(target.distanceToLandmarkMeters).toBeCloseTo(55, 0);
+    // Bridge framing (QA rendered 2026-12-28): 170 m viewpoint so the
+    // span fills the frame instead of sitting small at water level.
+    expect(target.distanceToLandmarkMeters).toBeCloseTo(170, 0);
+    expect(target.cameraDistanceMeters).toBe(11);
+    expect(target.cameraPitchRadians).toBeCloseTo(0.34);
+    // Perpendicular-south offset: viewpoint south of the bridge axis so
+    // the arch reads as a side elevation, not from under the deck.
+    const bridgePoint = landmarkWorldPosition(byId('cau-rong'));
+    expect(target.z).toBeGreaterThan(bridgePoint.z + 100);
+  });
+
+  it('frames beach and airport viewpoints by category', () => {
+    const coverage = { minXMeters: -1500, maxXMeters: 5700, minZMeters: -5100, maxZMeters: 2100 };
+    const boundary = {
+      kind: 'rect',
+      minXMeters: -1470,
+      maxXMeters: 5670,
+      minZMeters: -5070,
+      maxZMeters: 2070,
+    } as const;
+    const beach = resolveFlyTarget(byId('bai-bien-my-khe'), coverage, boundary);
+    expect(beach.distanceToLandmarkMeters).toBeCloseTo(80, 0);
+    // Inland viewpoint: closer to the anchor than the beach point, so
+    // the camera looks east across the sand to the sea.
+    const beachPoint = landmarkWorldPosition(byId('bai-bien-my-khe'));
+    expect(Math.hypot(beach.x, beach.z)).toBeLessThan(Math.hypot(beachPoint.x, beachPoint.z));
+    const airport = resolveFlyTarget(byId('san-bay-quoc-te-da-nang'), coverage, boundary);
+    expect(airport.distanceToLandmarkMeters).toBeCloseTo(110, 0);
+    // Beyond the airfield point looking back north-east, where the
+    // terminals actually are (QA rendered 2026-12-28, P2-3).
+    const airportPoint = landmarkWorldPosition(byId('san-bay-quoc-te-da-nang'));
+    expect(Math.hypot(airport.x, airport.z)).toBeGreaterThan(Math.hypot(airportPoint.x, airportPoint.z));
   });
 
   it('clamps the viewpoint into the synthetic world and reports it', () => {
