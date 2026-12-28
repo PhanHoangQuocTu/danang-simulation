@@ -804,9 +804,24 @@ export function CharacterStatus({ model: m }: { model: WorldExplorerModel }) {
     </section>
   );
 }
+const joystickDirectionKeys = [
+  'joystickEast',
+  'joystickNortheast',
+  'joystickNorth',
+  'joystickNorthwest',
+  'joystickWest',
+  'joystickSouthwest',
+  'joystickSouth',
+  'joystickSoutheast',
+] as const;
+
 export function TouchControls({ model: m }: { model: WorldExplorerModel }) {
   const { t } = m;
   const joy = m.joystickHandlers;
+  const percent = Math.round(m.touch.magnitude * 100);
+  // Screen y grows downward, so forward (up on screen) is north.
+  const sector = Math.round(Math.atan2(-m.touch.y, m.touch.x) / (Math.PI / 4));
+  const directionKey = percent === 0 ? 'joystickCenter' : joystickDirectionKeys[((sector % 8) + 8) % 8];
   return (
     <div className='world-touch-controls' data-hud-interactive='true'>
       <div className='world-joystick-group'>
@@ -816,7 +831,8 @@ export function TouchControls({ model: m }: { model: WorldExplorerModel }) {
           aria-label={t('joystick')}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-valuenow={Math.round(m.touch.magnitude * 100)}
+          aria-valuenow={percent}
+          aria-valuetext={t('joystickValue', { direction: t(directionKey), value: percent })}
           className={`world-joystick ${m.touch.active ? 'world-active' : ''}`}
           {...joy}
           onPointerCancel={joy.onPointerUp}

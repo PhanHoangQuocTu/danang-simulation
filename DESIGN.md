@@ -1,0 +1,103 @@
+# Design System — WorldExplorer HUD
+
+Ghi lại từ code thật ngày 2026-12-28, sau lượt sửa audit giao diện
+(impeccable `audit` + ui-ux-pro-max). Nguồn sự thật là
+`src/styles/world-tokens.css` (token) và `src/styles/world-explorer.css`
+(component HUD); file này chỉ mô tả, không thay thế code.
+Phần còn lại của app (Health, layout, shadcn/ui) dùng hệ token riêng ở
+`src/styles/tokens.css` — HUD luôn là kính tối phủ lên cảnh 3D, không đổi
+theo theme sáng/tối của trang.
+
+## Nguyên tắc
+
+- HUD là lớp phủ (overlay) trên canvas WebGL: panel kính tối, chữ sáng,
+  không che khu vực chơi chính; vùng không tương tác để `pointer-events: none`.
+- Mọi màu trong `world-explorer.css` đi qua token `--color-*`
+  (0 mã hex hard-code, kiểm tra bằng grep). Thêm màu mới thì thêm token trước.
+- Contrast chữ nhỏ ≥ 4.5:1 ngay cả khi panel kính phủ lên nền cảnh sáng nhất
+  (mây trắng `#f8fafc`); đã tính bằng script khi chọn độ đục surface.
+- Target chạm: nút desktop cao ≥ 32px, mobile (≤767px) ≥ 40px,
+  khoảng cách giữa các nút ≥ 8px. Nút touch chính lớn hơn nhiều
+  (joystick 116px, sprint 64px, jump 72px).
+- Sàn cỡ chữ HUD: chữ thường ≥ 11px (`--text-2xs`), nút 12px (`--text-xs`);
+  chỉ nhãn trang trí trên minimap (la bàn, marker) được dùng 10px
+  (`--text-map-label`).
+
+## Màu / token
+
+Định nghĩa trong `.world-explorer` ở `src/styles/world-tokens.css`.
+
+| Nhóm | Token | Giá trị |
+| --- | --- | --- |
+| Nền cảnh | `--color-background` | `#020617` |
+| Panel kính | `--color-surface` | `rgba(15, 23, 42, 0.88)` |
+| Panel nâng | `--color-surface-elevated` | `rgba(30, 41, 59, 0.92)` |
+| Lõm trong panel | `--color-surface-inset` | `rgba(15, 23, 42, 0.6)` |
+| Nút | `--color-surface-button` / `-hover` | `rgba(15, 23, 42, 0.92)` / `rgba(30, 41, 59, 0.92)` |
+| Chữ chính | `--color-text-primary` | `#f8fafc` |
+| Chữ phụ | `--color-text-secondary` | `#cbd5e1` |
+| Chữ mờ | `--color-text-muted` | `#a8bdd3` |
+| Chữ trên nút | `--color-text-on-dark` | `#e2e8f0` |
+| Nhấn xanh | `--color-text-accent` / `-strong` | `#7dd3fc` / `#bae6fd` |
+| Primary / info | `--color-primary` / `--color-info` | `#0ea5e9` / `#38bdf8` |
+| Cảnh báo | `--color-warning`, `--color-text-warning-soft` | `#f59e0b`, `#fcd34d` |
+| Thành công | `--color-success`, `--color-text-success-soft` | `#10b981`, `#6ee7b7` |
+| Viền | `--color-border`, `-subtle`, `-accent`… | slate/sky với alpha 0.14–0.7 |
+| Focus ring | `--color-focus-ring` | `rgba(56, 189, 248, 0.65)` |
+
+Contrast đã đo (panel `--color-surface` phủ lên 3 nền cảnh):
+chữ mờ 9.42 / 7.16 / 6.64 : 1; primary `#0ea5e9` 6.56 / 4.98 / 4.62 : 1;
+info `#38bdf8` 8.49 / 6.44 / 5.98 : 1 (thứ tự: cảnh tối / trời xanh / mây trắng).
+
+## Typography
+
+- Sans: `--font-sans` = Inter, fallback hệ thống. Mono: `--font-mono` =
+  JetBrains Mono — chỉ dùng cho số liệu (giờ, tọa độ, tốc độ, phím tắt).
+- Thang chữ: `--text-map-label` 10px (chỉ minimap), `--text-2xs` 11px,
+  `--text-xs` 12px, `--text-sm` 14px, `--text-base` 16px, rồi 18/20/24/30/36/48px.
+- HUD gốc 12px; tiêu đề panel 11px chữ đậm 750, giãn chữ 0.5px;
+  giờ thời tiết mono 800 24px, nhiệt độ mono 800 20px.
+
+## Spacing, radius, elevation
+
+- Spacing theo lưới 4px: `--space-1` 4px … `--space-24` 96px.
+  HUD padding 16px desktop, 12px mobile; gap giữa panel/nút ≥ 8px.
+- Radius: `--radius-xs` 4px … `--radius-xl` 16px (panel), `--radius-full` cho chip/nút tròn.
+- Shadow: `--shadow-xs`…`--shadow-xl`, bóng tối lệch xuống
+  (ví dụ `--shadow-lg: 0 12px 28px rgba(2, 6, 23, 0.68)`).
+
+## Hiệu ứng kính và chuyển động
+
+- `backdrop-filter: blur(8px)` cho panel/nút chip/joystick/nút touch ở desktop;
+  tắt hẳn ở ≤767px để giảm chi phí compositor trên canvas WebGL.
+  Dialog overlay blur 4px.
+- `@media (prefers-reduced-transparency: reduce)`: bỏ blur, surface tăng độ đục
+  lên 0.95–0.97 (token override trong `world-tokens.css`).
+- Motion: `--motion-fast` 120ms, `-normal` 200ms, `-slow` 300ms, `-slower` 450ms;
+  `--ease-standard: cubic-bezier(0.2, 0, 0, 1)`. Transition khai báo theo thuộc
+  tính cụ thể (background/border/color/box-shadow/transform), không dùng `all`.
+- `@media (prefers-reduced-motion: reduce)`: tắt animation và transform,
+  giữ feedback màu/opacity 80ms.
+
+## Responsive
+
+- Breakpoint chiều rộng: 1100px (debug panel), 767px (mobile: nút ≥ 40px,
+  tắt blur, minimap thu nhỏ, weather tối đa `min(280px, 100vw - 24px)`),
+  480px (weather compact, character wrap).
+- Breakpoint chiều cao: `max-height: 1000px` xếp guide vào cột trái cuộn được;
+  `max-height: 600px` ẩn panel môi trường, joystick 88px.
+- Toàn màn hình `100dvh`, touch controls chừa `env(safe-area-inset-bottom)`,
+  viewport không khóa zoom.
+
+## Trạng thái và accessibility
+
+- `:focus-visible`: outline 2px `--color-info` (nút/input/slider) hoặc
+  box-shadow 2px `--color-focus-ring` (`.ds-btn`/`.ds-input`).
+- Hover sáng nền nút; active (aria-pressed) viền/nền nhấn xanh, chữ
+  `--color-text-accent-strong`; disabled opacity 0.48, `cursor: not-allowed`.
+- Nút HUD qua `HudButton` (`aria-label`/`aria-pressed`/`aria-expanded`);
+  dialog trả focus khi đóng; loading `role="status"`, lỗi `role="alert"`.
+- Joystick `role="slider"` có `aria-valuetext` gồm hướng (8 hướng) + phần trăm,
+  song ngữ qua key `joystickValue`/`joystick*` trong messages vi/en.
+- Mọi chuỗi hiển thị qua i18n (`src/messages/{en,vi}/worldExplorer.json`),
+  không hard-code trong component.
