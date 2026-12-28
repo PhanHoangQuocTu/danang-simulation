@@ -99,7 +99,7 @@ describe('Phase 16 DEM scene and runtime', () => {
       status: vi.fn(),
       snapshot: vi.fn(),
     };
-    const runtime = createWorldRuntime(bindings, { terrainMode: 'dem-pilot' });
+    const runtime = createWorldRuntime(bindings, { terrainMode: 'dem-pilot', demGrid: danangDemPilotGridInput() });
     const active = getActiveTerrainProvider();
     expect(active.metadata.isGeographic).toBe(true);
     expect(active.metadata.datasetId).toBe('copernicus-dem-glo30-danang-coverage-v2');

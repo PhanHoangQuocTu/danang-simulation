@@ -3,6 +3,8 @@
   "title": "Thế Giới Mở 3D Đà Nẵng",
   "summary": "Khám phá môi trường thử nghiệm tổng hợp với nhân vật góc nhìn thứ ba, giờ Đà Nẵng, mặt trời thiên văn và thời tiết trực tiếp. Cảnh này không phải dữ liệu đo đạc thành phố.",
   "loading": "Đang dựng thế giới 3D…",
+  "realDataLoading": "Đang tải dữ liệu địa hình thật…",
+  "realDataError": "Không tải được dữ liệu địa hình thật. Đang hiển thị thế giới mô phỏng thay thế.",
   "unsupported": "WebGL 2 không khả dụng",
   "error": "Không thể khởi động mô phỏng",
   "context-lost": "Ngữ cảnh đồ họa bị gián đoạn",

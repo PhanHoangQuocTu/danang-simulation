@@ -20,6 +20,12 @@ import {
 } from '../runtime/world';
 import { resolveTerrainMode } from '@/worlds/danang/terrain-mode';
 import { resolveGisMode } from '@/worlds/danang/gis-mode';
+import {
+  loadDanangRealData,
+  setRealDataLoadState,
+  type DanangRealData,
+  type RealDataLoadState,
+} from '@/worlds/danang/data-assets';
 import type { DaNangLandmark } from '@/worlds/danang/data/danang-landmarks';
 import { resolveFlyTarget, type FlyTarget } from '../landmarks';
 
@@ -35,6 +41,7 @@ export function useWorldExplorer() {
   const runtimeGeneration = useRef<number | null>(null);
   const [generation, setGeneration] = useState(0);
   const [status, setStatus] = useState<RuntimeStatus>('loading');
+  const [realDataState, setRealDataState] = useState<RealDataLoadState>('not-requested');
   const [snapshot, setSnapshot] = useState<WorldSnapshot | null>(null);
   const [profile, setProfile] = useState(() => evaluateAdaptiveDeviceProfile(null));
   const [panels, setPanels] = useState<HUDPanelState>(() => {
@@ -160,45 +167,78 @@ export function useWorldExplorer() {
   useEffect(() => {
     if (!canvas.current || !mapCanvas.current || !marker.current || !cone.current || !edge.current) return;
     let active = true;
+    let instance: WorldRuntime | null = null;
     runtimeGeneration.current = generation;
-    try {
-      // Phase 16: `?terrain=dem` opts into the real-DEM pilot; anything
-      // else (including no parameter) keeps the synthetic production world.
-      // Phase 17: `?gis=real` opts into the real-OSM roads & buildings
-      // pilot layer, which only builds on a geographic (DEM) terrain.
-      const instance = createWorldRuntime(
-        {
-          canvas: canvas.current,
-          mapCanvas: mapCanvas.current,
-          marker: marker.current,
-          cone: cone.current,
-          edge: edge.current,
-          release: () => {
-            if (active && runtimeGeneration.current === generation) resetTouch();
+    // Phase 16: `?terrain=dem` opts into the real-DEM coverage window;
+    // anything else (including no parameter) keeps the synthetic
+    // production world. Phase 17: `?gis=real` opts into the real-OSM
+    // roads & buildings layer, which only builds on a geographic (DEM)
+    // terrain, so `?gis=real` alone loads nothing (documented no-op).
+    const terrainMode = resolveTerrainMode(window.location.search);
+    const gisMode = resolveGisMode(window.location.search);
+    const start = (data: DanangRealData | null) => {
+      try {
+        instance = createWorldRuntime(
+          {
+            canvas: canvas.current!,
+            mapCanvas: mapCanvas.current!,
+            marker: marker.current!,
+            cone: cone.current!,
+            edge: edge.current!,
+            release: () => {
+              if (active && runtimeGeneration.current === generation) resetTouch();
+            },
+            command: (command) => onCommandRef.current(command),
+            device: (input) => setProfile(evaluateAdaptiveDeviceProfile(input)),
+            snapshot: (value) => {
+              if (active && runtimeGeneration.current === generation) setSnapshot(value);
+            },
+            status: (value) => {
+              if (active && runtimeGeneration.current === generation) setStatus(value);
+            },
           },
-          command: (command) => onCommandRef.current(command),
-          device: (input) => setProfile(evaluateAdaptiveDeviceProfile(input)),
-          snapshot: (value) => {
-            if (active && runtimeGeneration.current === generation) setSnapshot(value);
-          },
-          status: (value) => {
-            if (active && runtimeGeneration.current === generation) setStatus(value);
-          },
-        },
-        { terrainMode: resolveTerrainMode(window.location.search), gisMode: resolveGisMode(window.location.search) }
-      );
-      runtime.current = instance;
-      return () => {
-        active = false;
+          { terrainMode, gisMode, demGrid: data?.demGrid ?? null, gisData: data?.gis ?? null }
+        );
+        runtime.current = instance;
+      } catch (error) {
         runtimeGeneration.current = null;
-        runtime.current = null;
-        instance.dispose();
-      };
-    } catch (error) {
+        setStatus(error instanceof Error && /WebGL|context|renderer/i.test(error.message) ? 'unsupported' : 'error');
+      }
+    };
+    if (terrainMode !== 'dem-pilot') {
+      // Default synthetic world: the ~1.2 MB real-data assets are never
+      // fetched (lazy-load, 2026-12-28).
+      setRealDataLoadState('not-requested');
+      setRealDataState('not-requested');
+      start(null);
+    } else {
+      // Real-data opt-in: fetch the DEM (and GIS + bridges) chunks
+      // first, showing the loading state, then build the world on the
+      // real terrain. A failed fetch falls back to the synthetic world
+      // with an honest HUD notice + retry — never a dead page.
+      setRealDataLoadState('loading');
+      setRealDataState('loading');
+      setStatus('loading');
+      loadDanangRealData({ dem: true, gis: gisMode === 'real' })
+        .then((data) => {
+          if (!active) return;
+          setRealDataLoadState('ready');
+          setRealDataState('ready');
+          start(data);
+        })
+        .catch(() => {
+          if (!active) return;
+          setRealDataLoadState('error');
+          setRealDataState('error');
+          start(null);
+        });
+    }
+    return () => {
       active = false;
       runtimeGeneration.current = null;
-      setStatus(error instanceof Error && /WebGL|context|renderer/i.test(error.message) ? 'unsupported' : 'error');
-    }
+      runtime.current = null;
+      instance?.dispose();
+    };
   }, [generation, resetTouch]);
   useEffect(() => {
     if (runtimeGeneration.current === generation) runtime.current?.setMap(map.zoom, map.follow);
@@ -439,6 +479,7 @@ export function useWorldExplorer() {
     cone,
     edge,
     status,
+    realDataState,
     generation,
     snapshot,
     profile,

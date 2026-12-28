@@ -3,6 +3,8 @@
   "title": "Da Nang 3D Open World",
   "summary": "Explore a synthetic test environment with a third-person character, Da Nang time, astronomical sunlight, and live weather. This scene is not surveyed city geometry.",
   "loading": "Preparing 3D world…",
+  "realDataLoading": "Loading real terrain data…",
+  "realDataError": "Could not load the real terrain data. Showing the synthetic world instead.",
   "unsupported": "WebGL 2 is unavailable",
   "error": "Could not start the simulation",
   "context-lost": "Graphics context interrupted",

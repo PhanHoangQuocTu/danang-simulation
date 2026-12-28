@@ -15,13 +15,14 @@ import { requireElevation } from '@/engine/terrain/type';
 import { buildTerrainMesh } from './terrain-mesh';
 import { PLATFORM_COLLIDERS, TREE_COLLIDERS, syntheticTerrainProvider } from './zones/synthetic-terrain';
 import { buildGisLayer, type GisLayerResult } from './gis-layer';
+import type { DanangGisData } from './data-assets';
 
 /** The archived test environment uses synthetic local meters, not surveyed city geometry. */
 export function createDaNangScene(
   registry: InteractableRegistry,
   scope: ResourceScope,
   terrain: TerrainProvider = syntheticTerrainProvider,
-  options: { gisEnabled?: boolean } = {}
+  options: { gisEnabled?: boolean; gisData?: DanangGisData | null } = {}
 ) {
   const scene = new THREE.Scene();
   // Phase 16: a geographic DEM world is kilometres across, so its fog must
@@ -256,8 +257,11 @@ export function createDaNangScene(
   // hidden or removed for GIS — there are no synthetic buildings or
   // roads in the scene; the layer adds real features on top.
   let gisLayer: GisLayerResult | null = null;
-  if (options.gisEnabled === true && terrain.metadata.isGeographic) {
-    gisLayer = buildGisLayer(scope, terrain);
+  // The GIS asset is lazy-loaded (see data-assets.ts): without the
+  // loaded data there is nothing honest to build, so the layer stays
+  // absent and the HUD/diagnostics report the load state instead.
+  if (options.gisEnabled === true && terrain.metadata.isGeographic && options.gisData) {
+    gisLayer = buildGisLayer(scope, terrain, options.gisData);
     scene.add(gisLayer.group);
   }
 

@@ -97,6 +97,10 @@ info `#38bdf8` 8.49 / 6.44 / 5.98 : 1 (thứ tự: cảnh tối / trời xanh / 
   `--color-text-accent-strong`; disabled opacity 0.48, `cursor: not-allowed`.
 - Nút HUD qua `HudButton` (`aria-label`/`aria-pressed`/`aria-expanded`);
   dialog trả focus khi đóng; loading `role="status"`, lỗi `role="alert"`.
+- Dữ liệu thật (DEM/GIS) lazy-load theo opt-in: đang tải hiện chữ trạng
+  thái trong overlay (`aria-live="polite"`, không spinner); lỗi tải hiện
+  notice `role="alert"` dưới màn hình kèm nút thử lại, thế giới synthetic
+  vẫn chạy phía dưới.
 - Joystick `role="slider"` có `aria-valuetext` gồm hướng (8 hướng) + phần trăm,
   song ngữ qua key `joystickValue`/`joystick*` trong messages vi/en.
 - Mọi chuỗi hiển thị qua i18n (`src/messages/{en,vi}/worldExplorer.json`),

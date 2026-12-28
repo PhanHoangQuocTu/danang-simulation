@@ -4,6 +4,16 @@ import { danangDemPilotGridInput } from '@/worlds/danang/data/danang-dem-pilot';
 import { GridDemProvider } from '@/world-core/terrain/grid';
 import { buildGisLayer } from '@/worlds/danang/gis-layer';
 import { runGisDiagnosticsSuite } from '../gis-diagnostics';
+import { danangGisPilotAsset } from '@/worlds/danang/data/danang-gis-pilot';
+import { DANANG_BRIDGE_LAYERS, DANANG_ICONIC_BRIDGES } from '@/worlds/danang/data/danang-bridges';
+
+// Lazy-load architecture (2026-12-28): production passes loader data;
+// tests assemble the same shape from static imports.
+const gisData = {
+  asset: danangGisPilotAsset,
+  bridgeLayers: DANANG_BRIDGE_LAYERS,
+  iconicBridges: DANANG_ICONIC_BRIDGES,
+};
 
 describe('GIS diagnostics', () => {
   it('passes all 8 checks when the layer is off, naming the mode', () => {
@@ -30,10 +40,20 @@ describe('GIS diagnostics', () => {
     expect(checks.slice(1).every((check) => check.passed)).toBe(true);
   });
 
+  it('distinguishes loading and failed lazy-load states in GIS-01', () => {
+    const loading = runGisDiagnosticsSuite(null, 'real', 'loading');
+    expect(loading[0]!.passed).toBe(false);
+    expect(loading[0]!.details).toContain('still loading');
+    const failed = runGisDiagnosticsSuite(null, 'real', 'error');
+    expect(failed[0]!.passed).toBe(false);
+    expect(failed[0]!.details).toContain('failed to load');
+    expect(failed[0]!.details).toContain('synthetic fallback');
+  });
+
   it('passes all 8 checks for the real pilot layer and names the dataset', () => {
     const scope = new ResourceScope();
     const terrain = new GridDemProvider(danangDemPilotGridInput());
-    const layer = buildGisLayer(scope, terrain);
+    const layer = buildGisLayer(scope, terrain, gisData);
     const checks = runGisDiagnosticsSuite(layer, 'real');
     expect(checks).toHaveLength(8);
     expect(checks.every((check) => check.passed)).toBe(true);

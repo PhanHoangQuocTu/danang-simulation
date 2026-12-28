@@ -5,10 +5,14 @@ import { messages } from '@/messages';
 import { useWorldExplorer } from '../hooks/useWorldExplorer';
 import type { WorldBindings } from '../runtime/world';
 
-const mocks = vi.hoisted(() => ({ create: vi.fn(), fetch: vi.fn() }));
+const mocks = vi.hoisted(() => ({ create: vi.fn(), fetch: vi.fn(), loadRealData: vi.fn(), setLoadState: vi.fn() }));
 vi.mock('@/hooks', async () => await import('@/hooks/useTranslations'));
 vi.mock('../runtime/world', () => ({ createWorldRuntime: mocks.create }));
 vi.mock('@/integrations/weather/client', () => ({ fetchWeather: mocks.fetch }));
+vi.mock('@/worlds/danang/data-assets', () => ({
+  loadDanangRealData: mocks.loadRealData,
+  setRealDataLoadState: mocks.setLoadState,
+}));
 
 function Harness() {
   const model = useWorldExplorer();
@@ -20,6 +24,7 @@ function Harness() {
       <div ref={model.cone} />
       <span ref={model.edge} />
       <output>{model.status}</output>
+      <div data-testid='real-data-state'>{model.realDataState}</div>
       <div data-testid='env-mode'>{model.panels.environmentPanel}</div>
       <div data-testid='dialog-open'>{String(model.dialog !== null)}</div>
       <button type='button' onClick={model.retry}>
@@ -57,6 +62,9 @@ function instance() {
 beforeEach(() => {
   mocks.create.mockReset();
   mocks.fetch.mockReset();
+  mocks.loadRealData.mockReset();
+  mocks.setLoadState.mockReset();
+  window.history.replaceState(null, '', '/');
   mocks.fetch.mockRejectedValue(new Error('offline'));
 });
 describe('runtime retry lifecycle', () => {
@@ -110,6 +118,65 @@ describe('runtime retry lifecycle', () => {
     expect(mocks.create.mock.calls[0][0].canvas).not.toBe(mocks.create.mock.calls[1][0].canvas);
     view.unmount();
     expect(replacement.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('never fetches real-data assets in the default synthetic world', async () => {
+    mocks.create.mockImplementation((bindings: WorldBindings) => {
+      bindings.status('ready');
+      return instance();
+    });
+    render(<Harness />, { wrapper });
+    await screen.findByText('ready');
+    expect(mocks.loadRealData).not.toHaveBeenCalled();
+    expect(screen.getByTestId('real-data-state')).toHaveTextContent('not-requested');
+    expect(mocks.create.mock.calls[0][1]).toMatchObject({ terrainMode: 'synthetic', demGrid: null, gisData: null });
+  });
+
+  it('loads DEM+GIS chunks before starting the runtime when opted in', async () => {
+    window.history.replaceState(null, '', '/?terrain=dem&gis=real');
+    let resolveLoad: (value: unknown) => void = () => undefined;
+    mocks.loadRealData.mockReturnValue(
+      new Promise((resolve) => {
+        resolveLoad = resolve;
+      })
+    );
+    mocks.create.mockImplementation((bindings: WorldBindings) => {
+      bindings.status('ready');
+      return instance();
+    });
+    render(<Harness />, { wrapper });
+    expect(screen.getByTestId('real-data-state')).toHaveTextContent('loading');
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.loadRealData).toHaveBeenCalledWith({ dem: true, gis: true });
+    await act(async () => {
+      resolveLoad({ demGrid: { fake: 'dem' }, gis: { fake: 'gis' } });
+    });
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('ready'));
+    expect(screen.getByTestId('real-data-state')).toHaveTextContent('ready');
+    expect(mocks.create.mock.calls[0][1]).toMatchObject({
+      terrainMode: 'dem-pilot',
+      gisMode: 'real',
+      demGrid: { fake: 'dem' },
+      gisData: { fake: 'gis' },
+    });
+  });
+
+  it('falls back to the synthetic world with an error state when the chunk load fails, then retries', async () => {
+    window.history.replaceState(null, '', '/?terrain=dem&gis=real');
+    mocks.loadRealData.mockRejectedValueOnce(new Error('chunk fetch failed'));
+    mocks.create.mockImplementation((bindings: WorldBindings) => {
+      bindings.status('ready');
+      return instance();
+    });
+    render(<Harness />, { wrapper });
+    await waitFor(() => expect(screen.getByTestId('real-data-state')).toHaveTextContent('error'));
+    // Synthetic fallback still starts (demGrid/gisData null) — no dead page.
+    expect(mocks.create.mock.calls[0][1]).toMatchObject({ demGrid: null, gisData: null });
+    mocks.loadRealData.mockResolvedValueOnce({ demGrid: { fake: 'dem' }, gis: { fake: 'gis' } });
+    fireEvent.click(screen.getByText('Retry'));
+    await waitFor(() => expect(screen.getByTestId('real-data-state')).toHaveTextContent('ready'));
+    expect(mocks.loadRealData).toHaveBeenCalledTimes(2);
+    expect(mocks.create.mock.calls.at(-1)?.[1]).toMatchObject({ demGrid: { fake: 'dem' } });
   });
 
   it('disposes a lost runtime before rebuilding and reapplies map, weather and dialog state', async () => {

@@ -3,12 +3,22 @@ import { ResourceScope } from '@/engine/core/resources';
 import { danangDemPilotGridInput } from '@/worlds/danang/data/danang-dem-pilot';
 import { GridDemProvider } from '@/world-core/terrain/grid';
 import { buildGisLayer } from '../gis-layer';
+import { danangGisPilotAsset } from '@/worlds/danang/data/danang-gis-pilot';
+import { DANANG_BRIDGE_LAYERS, DANANG_ICONIC_BRIDGES } from '@/worlds/danang/data/danang-bridges';
+
+// Lazy-load architecture (2026-12-28): production passes loader data;
+// tests assemble the same shape from static imports.
+const gisData = {
+  asset: danangGisPilotAsset,
+  bridgeLayers: DANANG_BRIDGE_LAYERS,
+  iconicBridges: DANANG_ICONIC_BRIDGES,
+};
 
 describe('Phase 17 GIS layer', () => {
   it('builds the coverage layer on DEM terrain with no skipped features', () => {
     const scope = new ResourceScope();
     const terrain = new GridDemProvider(danangDemPilotGridInput());
-    const layer = buildGisLayer(scope, terrain);
+    const layer = buildGisLayer(scope, terrain, gisData);
     expect(layer.normalized.stats.roadRuns).toBe(3849);
     expect(layer.normalized.stats.buildings).toBe(5847);
     expect(layer.normalized.stats.junctions).toBeGreaterThan(0);

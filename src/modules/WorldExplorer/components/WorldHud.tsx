@@ -22,6 +22,7 @@ import { useGeoTelemetry } from '../hooks/useGeoTelemetry';
 import { computeMiniMapVisibleSpanMeters } from '@/engine/spatial/minimap';
 import { GAME_CONFIG } from '@/engine/core/const';
 import { danangSourceRegistry } from '@/worlds/danang/data-sources';
+import { getRealDataLoadState } from '@/worlds/danang/data-assets';
 import { DANANG_GEO_REFERENCE } from '@/worlds/danang/georeference';
 import { ImageryInspector } from './ImageryInspector';
 import {
@@ -431,9 +432,10 @@ export function InformationPanels({ model: m }: { model: WorldExplorerModel }) {
   // mounts, so the diagnostics must be keyed on the layer identity.
   const activeGisLayer = getActiveGisLayer();
   const activeGisMode = getActiveGisMode();
+  const realDataLoadState = getRealDataLoadState();
   const gisDiagnostics = useMemo(
-    () => runGisDiagnosticsSuite(activeGisLayer, activeGisMode),
-    [activeGisLayer, activeGisMode]
+    () => runGisDiagnosticsSuite(activeGisLayer, activeGisMode, realDataLoadState),
+    [activeGisLayer, activeGisMode, realDataLoadState]
   );
   const checksPassed = [...diagnostics, ...geoDiagnostics, ...terrainDiagnostics, ...gisDiagnostics].filter(
     (check) => check.passed

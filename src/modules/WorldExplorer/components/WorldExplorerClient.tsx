@@ -57,10 +57,17 @@ export default function WorldExplorerClient() {
         {model.profile.showTouchControls && <TouchControls model={model} />}
       </div>
       <Interactions model={model} />
+      {model.realDataState === 'error' && model.status === 'ready' && (
+        <div className='ds-surface-card world-real-data-notice' role='alert' data-hud-interactive='true'>
+          <p>{t('realDataError')}</p>
+          <HudButton onClick={model.retry}>{t('retry')}</HudButton>
+        </div>
+      )}
       {model.status !== 'ready' && (
         <div className='world-runtime-overlay' role={model.status === 'loading' ? 'status' : 'alert'}>
           <div className='ds-surface-card'>
             <h2>{t(model.status)}</h2>
+            {model.realDataState === 'loading' && <p aria-live='polite'>{t('realDataLoading')}</p>}
             {model.status !== 'loading' && (
               <>
                 <p>{t('recovery')}</p>

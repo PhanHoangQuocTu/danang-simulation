@@ -1,6 +1,7 @@
 import type { DiagnosticCheckResult } from '@/engine/core/type';
 import type { GisMode } from '@/worlds/danang/gis-mode';
 import type { GisLayerResult } from '@/worlds/danang/gis-layer';
+import type { RealDataLoadState } from '@/worlds/danang/data-assets';
 
 /**
  * Deterministic GIS diagnostics (Phase 17), in the same style as the
@@ -9,7 +10,11 @@ import type { GisLayerResult } from '@/worlds/danang/gis-layer';
  * pattern — so the default world never reports GIS failures for a
  * layer nobody asked for; GIS-01 always names the actual mode.
  */
-export function runGisDiagnosticsSuite(layer: GisLayerResult | null, mode: GisMode): DiagnosticCheckResult[] {
+export function runGisDiagnosticsSuite(
+  layer: GisLayerResult | null,
+  mode: GisMode,
+  loadState: RealDataLoadState = 'not-requested'
+): DiagnosticCheckResult[] {
   const results: DiagnosticCheckResult[] = [];
   const add = (id: number, passed: boolean, details: string) => {
     results.push({
@@ -26,6 +31,10 @@ export function runGisDiagnosticsSuite(layer: GisLayerResult | null, mode: GisMo
     modeDetails = 'GIS off (default — use ?gis=real with ?terrain=dem for the coverage layer)';
   } else if (layer !== null) {
     modeDetails = `GIS real — ${stats?.datasetId ?? 'unknown dataset'}`;
+  } else if (loadState === 'loading') {
+    modeDetails = 'GIS requested (?gis=real) — real-data assets still loading (lazy chunk)';
+  } else if (loadState === 'error') {
+    modeDetails = 'GIS requested (?gis=real) but the real-data assets failed to load — synthetic fallback active';
   } else {
     modeDetails = 'GIS requested (?gis=real) but the layer was not built (needs ?terrain=dem)';
   }

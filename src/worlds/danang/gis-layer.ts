@@ -17,8 +17,7 @@ import {
 } from '@/engine/gis/geometry';
 import { normalizeGisFeatures, type NormalizedGis } from '@/engine/gis/normalize';
 import type { GisBuilding } from '@/engine/gis/type';
-import { DANANG_BRIDGE_LAYERS, DANANG_ICONIC_BRIDGES } from './data/danang-bridges';
-import { danangGisPilotAsset } from './data/danang-gis-pilot';
+import type { DanangGisData } from './data-assets';
 
 /**
  * Real GIS layer for the Da Nang world (Phase 17 + bridge/building
@@ -78,15 +77,10 @@ function triangleCount(geometry: THREE.BufferGeometry): number {
   return (geometry.index?.count ?? geometry.attributes.position!.count) / 3;
 }
 
-export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider): GisLayerResult {
-  const roads = decodeGisRoads(danangGisPilotAsset);
-  const buildings = decodeGisBuildings(danangGisPilotAsset);
-  const normalized = normalizeGisFeatures(
-    danangGisPilotAsset.datasetId,
-    danangGisPilotAsset.sourceId,
-    roads,
-    buildings
-  );
+export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, data: DanangGisData): GisLayerResult {
+  const roads = decodeGisRoads(data.asset);
+  const buildings = decodeGisBuildings(data.asset);
+  const normalized = normalizeGisFeatures(data.asset.datasetId, data.asset.sourceId, roads, buildings);
 
   // GIS clip and DEM coverage share the same rectangle; clamping keeps
   // edge vertices on the edge cell instead of outside-coverage.
@@ -127,7 +121,7 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider): G
   // Iconic structures go on the longest bridge run of each named
   // bridge (parallel carriageways would otherwise double the tower).
   const iconicRunByName = new Map<string, number>();
-  for (const iconic of DANANG_ICONIC_BRIDGES) {
+  for (const iconic of data.iconicBridges) {
     let bestLength = -1;
     for (const road of normalized.roads) {
       if (!road.bridge || road.name !== iconic.name) continue;
@@ -152,7 +146,7 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider): G
       ribbonGeometries.push(ribbon);
       continue;
     }
-    const layer = DANANG_BRIDGE_LAYERS[road.osmId] ?? 1;
+    const layer = data.bridgeLayers[road.osmId] ?? 1;
     const profile = bridgeDeckProfile(road, layer, sampleElevation);
     if (profile === null) {
       skippedRoads++;
@@ -164,7 +158,7 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider): G
     const piers = buildBridgePiers(road, profile);
     bridgePiers += piers.piers;
     if (piers.geometry !== null) bridgeGeometries.push(piers.geometry);
-    const iconic = DANANG_ICONIC_BRIDGES.find(
+    const iconic = data.iconicBridges.find(
       (entry) => entry.name === road.name && iconicRunByName.get(entry.name) === road.osmId
     );
     if (iconic !== undefined) {
@@ -280,7 +274,7 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider): G
     bridgeStructureTriangles,
     bridgeRuns,
     bridgePiers,
-    iconicBridges: DANANG_ICONIC_BRIDGES.map((entry) => entry.name).filter((name) => iconicBridges.includes(name)),
+    iconicBridges: data.iconicBridges.map((entry) => entry.name).filter((name) => iconicBridges.includes(name)),
     extrudedBuildings: extrudedGeometries.length,
     footprintBuildings: footprintGeometries.length,
   };

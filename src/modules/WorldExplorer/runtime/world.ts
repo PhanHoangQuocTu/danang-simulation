@@ -12,7 +12,8 @@ import { clampMiniMapZoom, projectWorldToMiniMap } from '@/engine/spatial/minima
 import { createDaNangScene } from '@/worlds/danang/scene';
 import { createEnvironmentSystem } from '@/worlds/danang/environment/simulation';
 import { syntheticTerrainProvider } from '@/worlds/danang/zones/synthetic-terrain';
-import { danangDemPilotGridInput } from '@/worlds/danang/data/danang-dem-pilot';
+import type { DanangGisData } from '@/worlds/danang/data-assets';
+import type { GridDemInput } from '@/world-core/terrain/grid';
 import { selectTerrainProvider } from '@/world-core/terrain/selection';
 import type { TerrainMode } from '@/worlds/danang/terrain-mode';
 import type { TerrainProvider } from '@/engine/terrain/type';
@@ -97,9 +98,17 @@ export interface WorldRuntimeOptions {
    * only; an invalid DEM asset fails the runtime instead of silently
    * falling back to synthetic. */
   terrainMode?: TerrainMode;
+  /** Lazy-loaded DEM grid (see worlds/danang/data-assets.ts). Required
+   * for 'dem-pilot'; when absent (load failed / not fetched) the
+   * runtime falls back to the synthetic world and the HUD reports the
+   * load state instead of pretending the DEM is active. */
+  demGrid?: GridDemInput | null;
   /** Phase 17: 'real' opts into the OSM roads & buildings pilot layer
    * (`?gis=real`); it only builds on a geographic (DEM) terrain. */
   gisMode?: GisMode;
+  /** Lazy-loaded GIS asset + bridge overlay; required to build the
+   * layer when gisMode is 'real'. */
+  gisData?: DanangGisData | null;
 }
 
 /** The provider the most recently created runtime is using (synthetic by
@@ -154,8 +163,8 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
   // and camera. Synthetic is the default until a real DEM passes approval;
   // the DEM coverage window is an explicit opt-in (see terrain-mode.ts).
   const terrain: TerrainProvider =
-    terrainMode === 'dem-pilot'
-      ? selectTerrainProvider({ kind: 'dem', grid: danangDemPilotGridInput() }, syntheticTerrainProvider)
+    terrainMode === 'dem-pilot' && options.demGrid
+      ? selectTerrainProvider({ kind: 'dem', grid: options.demGrid }, syntheticTerrainProvider)
       : syntheticTerrainProvider;
   activeTerrainProvider = terrain;
   const isDem = terrain.metadata.isGeographic;
@@ -185,7 +194,10 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
   const releases: (() => void)[] = [];
   try {
     const renderer = scope.own(createWebGlRenderer(bindings.canvas));
-    const world = createDaNangScene(registry, scope, terrain, { gisEnabled: gisMode === 'real' });
+    const world = createDaNangScene(registry, scope, terrain, {
+      gisEnabled: gisMode === 'real',
+      gisData: options.gisData,
+    });
     activeGisLayer = world.gisLayer;
     const { scene, characterRig, dustParticles } = world;
     // Landmark markers: one merged THREE.Points draw call for every

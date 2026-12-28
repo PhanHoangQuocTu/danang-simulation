@@ -83,6 +83,7 @@ function Preview({
     cone,
     edge,
     status: 'ready',
+    realDataState: 'not-requested',
     generation: 0,
     snapshot: {
       x: 0,
