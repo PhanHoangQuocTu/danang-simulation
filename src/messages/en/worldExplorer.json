@@ -39,7 +39,7 @@
   "solarAzimuth": "Solar azimuth",
   "camera": "Camera distance",
   "synthetic": "Synthetic local meters. Not geographic coordinates.",
-  "realTerrainNote": "Real terrain (Copernicus DEM) + OpenStreetMap roads/buildings. Entry: Bach Dang promenade at Dragon Bridge. Street furniture placement and some frontage heights are visual estimates, not surveyed data.",
+  "realTerrainNote": "Real terrain (Copernicus DEM) + OpenStreetMap roads/buildings. Entry: Bach Dang brick promenade at Dragon Bridge. Bridge structures, street furniture, traffic, mountain backdrop and some frontage/east-bank heights are stylised visual estimates, not surveyed data.",
   "debugTitle": "DEBUG TELEMETRY (F3)",
   "fps": "FPS",
   "frame": "Frame avg / P95",

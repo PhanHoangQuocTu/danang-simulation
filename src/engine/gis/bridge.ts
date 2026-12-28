@@ -26,6 +26,25 @@ import type { GisPoint, GisRoad } from './type';
 /** Stylised structure families, from OSM `bridge:structure` values. */
 export type BridgeStructureKind = 'arch' | 'cable-stayed' | 'suspension';
 
+/**
+ * Recognisable-bridge styling (2026-12-28 fidelity overhaul, from real
+ * photos of the Han River bridges). The city layer names the variant;
+ * every dimension/colour below stays a visual estimate:
+ * - `dragon`: thick ribbed golden arch body with two humps, a massive
+ *   golden head at the east (sea) end, tapered tail at the west end,
+ *   green railings, red-brick side walkways, fish-shaped lamps.
+ * - `han`: blue A-frame pylon, red stay cables, crown/sail finial,
+ *   circular central pier, pale deck.
+ * - `generic`: the previous neutral treatment for every other bridge.
+ */
+export type BridgeStyleVariant = 'dragon' | 'han' | 'generic';
+
+export interface BridgeStyleOptions {
+  readonly variant?: BridgeStyleVariant;
+  /** Lateral offset of the structure from the run centreline, metres. */
+  readonly lateralOffsetMeters?: number;
+}
+
 /** Visual-estimate deck clearance above the highest terrain on the run. */
 export function bridgeClearanceMeters(lengthMeters: number, layer: number): number {
   let clearance: number;
@@ -161,8 +180,23 @@ type Rgb = readonly [number, number, number];
 const DECK_COLOR: Rgb = [0.25, 0.28, 0.34];
 const CONCRETE_COLOR: Rgb = [0.62, 0.65, 0.69];
 const PARAPET_COLOR: Rgb = [0.76, 0.79, 0.83];
-const PIER_COLOR: Rgb = [0.55, 0.58, 0.62];
+const PIER_COLOR: Rgb = [0.5, 0.52, 0.55];
 const STEEL_COLOR: Rgb = [0.72, 0.75, 0.78];
+/** Dragon Bridge photo colours (visual estimates). */
+const DRAGON_GOLD: Rgb = [0.95, 0.66, 0.1];
+const DRAGON_GOLD_DARK: Rgb = [0.78, 0.47, 0.06];
+const DRAGON_MANE: Rgb = [0.85, 0.35, 0.08];
+const DRAGON_DECK: Rgb = [0.42, 0.44, 0.47];
+const DRAGON_RAILING_GREEN: Rgb = [0.1, 0.42, 0.3];
+const BRICK_WALKWAY: Rgb = [0.62, 0.3, 0.2];
+const MARKING_WHITE: Rgb = [0.92, 0.93, 0.94];
+const TEETH_WHITE: Rgb = [0.96, 0.95, 0.9];
+const MOUTH_RED: Rgb = [0.55, 0.12, 0.1];
+const EYE_DARK: Rgb = [0.08, 0.08, 0.1];
+/** Han River Bridge photo colours (visual estimates). */
+const HAN_BLUE: Rgb = [0.05, 0.32, 0.78];
+const HAN_RED_CABLE: Rgb = [0.82, 0.12, 0.14];
+const HAN_DECK: Rgb = [0.78, 0.8, 0.82];
 
 class GeometryBuilder {
   readonly positions: number[] = [];
@@ -247,6 +281,82 @@ class GeometryBuilder {
     this.quad(a3, a0, b0, b3, color);
   }
 
+  /** Tapered box (pier shafts): wider at the base than at the top. */
+  taperedBox(
+    cx: number,
+    cz: number,
+    dx: number,
+    dz: number,
+    alongBottom: number,
+    acrossBottom: number,
+    alongTop: number,
+    acrossTop: number,
+    yBottom: number,
+    yTop: number,
+    color: Rgb
+  ): void {
+    const nx = -dz;
+    const nz = dx;
+    const corner = (along: number, across: number, y: number) =>
+      new THREE.Vector3(cx + dx * along + nx * across, y, cz + dz * along + nz * across);
+    const b0 = corner(-alongBottom / 2, -acrossBottom / 2, yBottom);
+    const b1 = corner(alongBottom / 2, -acrossBottom / 2, yBottom);
+    const b2 = corner(alongBottom / 2, acrossBottom / 2, yBottom);
+    const b3 = corner(-alongBottom / 2, acrossBottom / 2, yBottom);
+    const t0 = corner(-alongTop / 2, -acrossTop / 2, yTop);
+    const t1 = corner(alongTop / 2, -acrossTop / 2, yTop);
+    const t2 = corner(alongTop / 2, acrossTop / 2, yTop);
+    const t3 = corner(-alongTop / 2, acrossTop / 2, yTop);
+    this.quad(b0, b1, t1, t0, color);
+    this.quad(b1, b2, t2, t1, color);
+    this.quad(b2, b3, t3, t2, color);
+    this.quad(b3, b0, t0, t3, color);
+    this.quad(t0, t1, t2, t3, color);
+  }
+
+  /** Vertical cylinder (circular piers), flat-shaded segments. */
+  cylinder(cx: number, cz: number, radius: number, yBottom: number, yTop: number, color: Rgb, segments = 20): void {
+    for (let i = 0; i < segments; i++) {
+      const a0 = (i / segments) * Math.PI * 2;
+      const a1 = ((i + 1) / segments) * Math.PI * 2;
+      const p = (angle: number, y: number) =>
+        new THREE.Vector3(cx + Math.cos(angle) * radius, y, cz + Math.sin(angle) * radius);
+      this.quad(p(a0, yBottom), p(a1, yBottom), p(a1, yTop), p(a0, yTop), color);
+      const centre = new THREE.Vector3(cx, yTop, cz);
+      this.quad(centre, p(a1, yTop), p(a0, yTop), p(a0, yTop), color);
+    }
+  }
+
+  /** Pyramid / fin: rectangular base in plan, apex offset along direction. */
+  pyramid(
+    cx: number,
+    cz: number,
+    dx: number,
+    dz: number,
+    alongMeters: number,
+    acrossMeters: number,
+    yBase: number,
+    apexAlong: number,
+    yApex: number,
+    color: Rgb
+  ): void {
+    const nx = -dz;
+    const nz = dx;
+    const corner = (along: number, across: number, y: number) =>
+      new THREE.Vector3(cx + dx * along + nx * across, y, cz + dz * along + nz * across);
+    const ha = alongMeters / 2;
+    const hc = acrossMeters / 2;
+    const b0 = corner(-ha, -hc, yBase);
+    const b1 = corner(ha, -hc, yBase);
+    const b2 = corner(ha, hc, yBase);
+    const b3 = corner(-ha, hc, yBase);
+    const apex = corner(apexAlong, 0, yApex);
+    this.quad(b0, b1, apex, apex, color);
+    this.quad(b1, b2, apex, apex, color);
+    this.quad(b2, b3, apex, apex, color);
+    this.quad(b3, b0, apex, apex, color);
+  }
+
   build(): THREE.BufferGeometry | null {
     if (this.positions.length === 0) return null;
     const geometry = new THREE.BufferGeometry();
@@ -263,10 +373,23 @@ class GeometryBuilder {
  * Deck slab for one bridge run: driving surface, side fascia skirts
  * and parapet rails on both edges, all vertex-coloured.
  */
-export function buildBridgeDeckGeometry(road: GisRoad, profile: BridgeProfile): THREE.BufferGeometry | null {
+export function buildBridgeDeckGeometry(
+  road: GisRoad,
+  profile: BridgeProfile,
+  style: BridgeStyleOptions = {}
+): THREE.BufferGeometry | null {
   const builder = new GeometryBuilder();
   const half = road.widthMeters / 2;
   const parapetInset = 0.35;
+  const variant = style.variant ?? 'generic';
+  const deckColors: Record<BridgeStyleVariant, Rgb> = { dragon: DRAGON_DECK, han: HAN_DECK, generic: DECK_COLOR };
+  const parapetColors: Record<BridgeStyleVariant, Rgb> = {
+    dragon: DRAGON_RAILING_GREEN,
+    han: HAN_BLUE,
+    generic: PARAPET_COLOR,
+  };
+  const deckColor = deckColors[variant];
+  const parapetColor = parapetColors[variant];
   const points = profile.points;
   const edge = (index: number, side: 1 | -1, inset: number, yOffset: number): THREE.Vector3 => {
     const point = points[index]!;
@@ -284,7 +407,30 @@ export function buildBridgeDeckGeometry(road: GisRoad, profile: BridgeProfile): 
     const a = i - 1;
     const b = i;
     // Driving surface.
-    builder.quad(edge(a, 1, 0, 0), edge(a, -1, 0, 0), edge(b, -1, 0, 0), edge(b, 1, 0, 0), DECK_COLOR);
+    builder.quad(edge(a, 1, 0, 0), edge(a, -1, 0, 0), edge(b, -1, 0, 0), edge(b, 1, 0, 0), deckColor);
+    if (variant === 'dragon') {
+      // Red-brick pedestrian walkways inside both railings (photo
+      // feature) plus a dashed white lane line down the carriageway.
+      for (const side of [1, -1] as const) {
+        builder.quad(
+          edge(a, side, 0.4, 0.03),
+          edge(a, side, 2.6, 0.03),
+          edge(b, side, 2.6, 0.03),
+          edge(b, side, 0.4, 0.03),
+          BRICK_WALKWAY
+        );
+      }
+      const dashPhase = points[a]!.distance % 12;
+      if (dashPhase < 6) {
+        builder.quad(
+          edge(a, 1, half - 0.12, 0.03),
+          edge(a, -1, half - 0.12, 0.03),
+          edge(b, -1, half - 0.12, 0.03),
+          edge(b, 1, half - 0.12, 0.03),
+          MARKING_WHITE
+        );
+      }
+    }
     for (const side of [1, -1] as const) {
       // Fascia skirt below the deck edge.
       builder.quad(
@@ -300,21 +446,21 @@ export function buildBridgeDeckGeometry(road: GisRoad, profile: BridgeProfile): 
         edge(b, side, 0, 0),
         edge(b, side, 0, PARAPET_HEIGHT_METERS),
         edge(a, side, 0, PARAPET_HEIGHT_METERS),
-        PARAPET_COLOR
+        parapetColor
       );
       builder.quad(
         edge(a, side, 0, PARAPET_HEIGHT_METERS),
         edge(b, side, 0, PARAPET_HEIGHT_METERS),
         edge(b, side, parapetInset, PARAPET_HEIGHT_METERS),
         edge(a, side, parapetInset, PARAPET_HEIGHT_METERS),
-        PARAPET_COLOR
+        parapetColor
       );
       builder.quad(
         edge(b, side, parapetInset, 0),
         edge(a, side, parapetInset, 0),
         edge(a, side, parapetInset, PARAPET_HEIGHT_METERS),
         edge(b, side, parapetInset, PARAPET_HEIGHT_METERS),
-        PARAPET_COLOR
+        parapetColor
       );
     }
   }
@@ -327,24 +473,32 @@ export function buildBridgeDeckGeometry(road: GisRoad, profile: BridgeProfile): 
  */
 export function buildBridgePiers(
   road: GisRoad,
-  profile: BridgeProfile
+  profile: BridgeProfile,
+  style: BridgeStyleOptions = {}
 ): { geometry: THREE.BufferGeometry | null; piers: number } {
   const builder = new GeometryBuilder();
   let piers = 0;
-  const across = Math.min(road.widthMeters * 0.55, 7);
-  for (let d = PIER_SPACING_METERS / 2; d < profile.lengthMeters - 25; d += PIER_SPACING_METERS) {
+  // Modest tapered concrete piers (photo proportions): the previous
+  // wide white blocks read as giant slabs in the river. Iconic river
+  // bridges get slimmer shafts and wider spacing than generic runs.
+  const iconic = style.variant === 'dragon' || style.variant === 'han';
+  const spacing = iconic ? 72 : PIER_SPACING_METERS;
+  const acrossTop = Math.min(road.widthMeters * 0.34, 4.6);
+  for (let d = spacing / 2; d < profile.lengthMeters - 30; d += spacing) {
     const point = profileAt(profile, d);
     if (point.deckY - DECK_SKIRT_METERS - point.terrainY < 3.5) continue;
     const { dx, dz } = directionAt(profile, d);
-    builder.box(
+    builder.taperedBox(
       point.x,
       point.z,
       dx,
       dz,
-      2.2,
-      across,
-      point.terrainY - 1.5,
-      point.deckY - DECK_SKIRT_METERS,
+      3.4,
+      acrossTop + 1.6,
+      2.0,
+      acrossTop,
+      point.terrainY - 2.5,
+      point.deckY - DECK_SKIRT_METERS - 0.8,
       PIER_COLOR
     );
     builder.box(
@@ -352,9 +506,9 @@ export function buildBridgePiers(
       point.z,
       dx,
       dz,
-      3,
-      Math.min(road.widthMeters * 0.85, 11),
-      point.deckY - DECK_SKIRT_METERS - 1,
+      2.6,
+      Math.min(road.widthMeters * 0.7, 9),
+      point.deckY - DECK_SKIRT_METERS - 0.8,
       point.deckY - DECK_SKIRT_METERS,
       CONCRETE_COLOR
     );
@@ -374,6 +528,316 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /**
+ * Dragon Bridge body (photo fidelity pass): a THICK ribbed golden
+ * arch with two humps and a centre saddle, dorsal fins, hangers to
+ * both carriageways, a massive golden head with open mouth at the
+ * east end, a tapered tail at the west end, fish-shaped lamps and
+ * the median deck strip the body sits on. Silhouette-first: every
+ * dimension is a visual estimate, never surveyed.
+ */
+function buildDragonStructure(
+  builder: GeometryBuilder,
+  road: GisRoad,
+  profile: BridgeProfile,
+  lateralOffset: number
+): void {
+  const length = profile.lengthMeters;
+  const half = road.widthMeters / 2;
+  const spanStart = length * 0.09;
+  const spanEnd = length * 0.9;
+  const peak = clamp(length * 0.048, 26, 40);
+  const riseAt = (t: number): number =>
+    peak * Math.sin(Math.PI * t) ** 0.75 * (0.92 - 0.08 * Math.cos(4 * Math.PI * (t - 0.5))) + 2.2;
+  const archPoint = (t: number): THREE.Vector3 => {
+    const d = spanStart + (spanEnd - spanStart) * t;
+    return deckEdgePoint(profile, d, lateralOffset, riseAt(t));
+  };
+  // Median deck strip between the two carriageways (the dragon sits
+  // on it): lateral -2..+10 relative to the body centreline.
+  for (let i = 1; i < profile.points.length; i++) {
+    const a = profile.points[i - 1]!.distance;
+    const b = profile.points[i]!.distance;
+    builder.quad(
+      deckEdgePoint(profile, a, lateralOffset - 2, -0.06),
+      deckEdgePoint(profile, a, lateralOffset + 10, -0.06),
+      deckEdgePoint(profile, b, lateralOffset + 10, -0.06),
+      deckEdgePoint(profile, b, lateralOffset - 2, -0.06),
+      CONCRETE_COLOR
+    );
+  }
+  const segments = 46;
+  let prev: THREE.Vector3 | null = null;
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const d = spanStart + (spanEnd - spanStart) * t;
+    const point = archPoint(t);
+    const thickness = 3.3 + 2.5 * Math.sin(Math.PI * t);
+    if (prev !== null) {
+      // Ribbed body: alternating gold tones per segment, with a
+      // thicker dark collar every third joint.
+      builder.beam(prev, point, thickness, i % 2 === 0 ? DRAGON_GOLD : DRAGON_GOLD_DARK);
+      if (i % 3 === 0) {
+        const collar = prev.clone().lerp(point, 0.72);
+        builder.beam(collar, point, thickness + 0.85, DRAGON_GOLD_DARK);
+      }
+    }
+    prev = point;
+    // Dorsal fin along the spine.
+    if (i > 1 && i < segments - 1 && i % 2 === 0) {
+      const { dx, dz } = directionAt(profile, d);
+      builder.pyramid(
+        point.x,
+        point.z,
+        dx,
+        dz,
+        3.4,
+        0.9,
+        point.y + thickness * 0.32,
+        -1.6,
+        point.y + thickness * 0.32 + 3.1,
+        DRAGON_MANE
+      );
+    }
+    // Hangers down to both outer deck edges.
+    if (i > 0 && i < segments && riseAt(t) > 6 && i % 2 === 0) {
+      builder.beam(point, deckEdgePoint(profile, d, lateralOffset - half - 8, 0), 0.2, STEEL_COLOR);
+      builder.beam(point, deckEdgePoint(profile, d, lateralOffset + half + 16, 0), 0.2, STEEL_COLOR);
+    }
+    // Support legs where the body humps meet the deck.
+    if (i === Math.round(segments * 0.16) || i === Math.round(segments * 0.84)) {
+      builder.beam(point, deckEdgePoint(profile, d, lateralOffset - 6, -1), 2.6, DRAGON_GOLD_DARK);
+      builder.beam(point, deckEdgePoint(profile, d, lateralOffset + 8, -1), 2.6, DRAGON_GOLD_DARK);
+    }
+  }
+  // Fish-shaped lamps along both outer edges.
+  for (let d = 45; d < length - 30; d += 58) {
+    for (const lateral of [lateralOffset - half - 8.5, lateralOffset + half + 16.5]) {
+      const base = deckEdgePoint(profile, d, lateral, 0);
+      const { dx, dz } = directionAt(profile, d);
+      const top = base.clone();
+      top.y += 7.2;
+      builder.beam(base, top, 0.32, DRAGON_RAILING_GREEN);
+      const inward = lateral < lateralOffset ? 1 : -1;
+      const armEnd = deckEdgePoint(profile, d, lateral + inward * 2.2, 7.2);
+      builder.beam(top, armEnd, 0.26, DRAGON_RAILING_GREEN);
+      // Fish silhouette: flattened body + tail fin, gold.
+      builder.box(armEnd.x, armEnd.z, dx, dz, 4.6, 0.55, armEnd.y - 0.55, armEnd.y + 0.55, DRAGON_GOLD);
+      builder.pyramid(
+        armEnd.x - dx * 3.1,
+        armEnd.z - dz * 3.1,
+        dx,
+        dz,
+        1.8,
+        0.5,
+        armEnd.y - 1.05,
+        -1.4,
+        armEnd.y + 1.05,
+        DRAGON_GOLD_DARK
+      );
+    }
+  }
+  // ---- Head at the east end, facing along +direction (toward sea).
+  const headDistance = Math.min(length - 22, spanEnd + 26);
+  const headBase = profileAt(profile, headDistance);
+  const headDir = directionAt(profile, headDistance);
+  const headCentre = deckEdgePoint(profile, headDistance, lateralOffset, 0);
+  const deckY = headBase.deckY;
+  const P = (along: number, across: number, y: number): THREE.Vector3 =>
+    new THREE.Vector3(
+      headCentre.x + headDir.dx * along - headDir.dz * across,
+      deckY + y,
+      headCentre.z + headDir.dz * along + headDir.dx * across
+    );
+  const boxAt = (
+    along: number,
+    across: number,
+    alongSize: number,
+    acrossSize: number,
+    y0: number,
+    y1: number,
+    color: Rgb
+  ) => {
+    const c = P(along, across, 0);
+    builder.box(c.x, c.z, headDir.dx, headDir.dz, alongSize, acrossSize, deckY + y0, deckY + y1, color);
+  };
+  // Neck from the arch end into the skull.
+  builder.beam(archPoint(1), P(-9, 0, 11), 5.2, DRAGON_GOLD);
+  builder.beam(archPoint(0.985), P(-11, 0, 9), 4.4, DRAGON_GOLD_DARK);
+  // Skull, brow, snout.
+  boxAt(0, 0, 17, 8.6, 7.5, 16.5, DRAGON_GOLD);
+  boxAt(4.5, 0, 7, 9.6, 14.5, 17.6, DRAGON_GOLD_DARK);
+  {
+    const c = P(12.5, 0, 0);
+    builder.taperedBox(c.x, c.z, headDir.dx, headDir.dz, 15, 7.4, 10, 5.2, deckY + 9.8, deckY + 14.6, DRAGON_GOLD);
+  }
+  // Nose bump + nostril horns.
+  {
+    const c = P(18.5, 0, 0);
+    builder.pyramid(c.x, c.z, headDir.dx, headDir.dz, 5, 4.6, deckY + 14.2, 2.4, deckY + 18.4, DRAGON_GOLD_DARK);
+  }
+  // Open mouth: dark red interior, tongue, lower jaw dropped open.
+  boxAt(11, 0, 14, 5.6, 6.2, 9.8, MOUTH_RED);
+  boxAt(13, 0, 10, 3.2, 5.6, 6.8, DRAGON_MANE);
+  builder.beam(P(1, 0, 7.2), P(19, 0, 3.6), 3.4, DRAGON_GOLD_DARK);
+  builder.beam(P(17, 0, 3.8), P(21, 0, 5.2), 2.2, DRAGON_GOLD);
+  // Teeth: upper row hanging down, lower row standing up.
+  for (let i = 0; i < 5; i++) {
+    for (const side of [1, -1] as const) {
+      const upper = P(9 + i * 2.4, side * 2.7, 0);
+      builder.pyramid(upper.x, upper.z, headDir.dx, headDir.dz, 1.3, 1.1, deckY + 9.9, 0, deckY + 7.4, TEETH_WHITE);
+      const lower = P(10.5 + i * 2.2, side * 2.3, 0);
+      builder.pyramid(lower.x, lower.z, headDir.dx, headDir.dz, 1.1, 0.95, deckY + 5.2, 0, deckY + 7.3, TEETH_WHITE);
+    }
+  }
+  // Eyes: white balls with dark pupils, bulging from the skull sides.
+  for (const side of [1, -1] as const) {
+    boxAt(4.2, side * 4.6, 3.4, 2.2, 12.6, 15.8, TEETH_WHITE);
+    boxAt(5.2, side * 5.6, 1.7, 1.1, 13.4, 15.1, EYE_DARK);
+    // Horns sweeping back and up.
+    builder.beam(P(-3, side * 3.1, 16.2), P(-14, side * 5.6, 23.5), 1.7, DRAGON_GOLD_DARK);
+    builder.beam(P(-8.5, side * 4.4, 19.8), P(-13, side * 7.4, 24.5), 1.0, DRAGON_GOLD_DARK);
+    // Whiskers curling forward from the snout.
+    builder.beam(P(17.5, side * 3.2, 10.4), P(25, side * 9.5, 8.2), 0.38, TEETH_WHITE);
+    builder.beam(P(25, side * 9.5, 8.2), P(30, side * 14, 10.6), 0.3, TEETH_WHITE);
+    // Side fins / ears.
+    const fin = P(-5.5, side * 5.2, 0);
+    builder.pyramid(fin.x, fin.z, headDir.dx, headDir.dz, 6.5, 0.8, deckY + 9, -3.4, deckY + 16.5, DRAGON_MANE);
+  }
+  // Mane: fan of orange fins behind the skull.
+  for (let i = -2; i <= 2; i++) {
+    const c = P(-8.5, i * 2.6, 0);
+    builder.pyramid(
+      c.x,
+      c.z,
+      headDir.dx,
+      headDir.dz,
+      7,
+      1.0,
+      deckY + 8.5,
+      -4.2,
+      deckY + 19 - Math.abs(i) * 1.6,
+      DRAGON_MANE
+    );
+  }
+  // Beard under the chin.
+  builder.beam(P(15, 0, 4.2), P(18.5, 0, 0.6), 1.1, TEETH_WHITE);
+  // ---- Tail at the west end: tapering segmented sweep + fin fan.
+  const tailTipDistance = Math.max(14, spanStart - 46);
+  let tailPrev = archPoint(0);
+  const tailSegments = 7;
+  for (let i = 1; i <= tailSegments; i++) {
+    const t = i / tailSegments;
+    const d = spanStart + (tailTipDistance - spanStart) * t;
+    const point = deckEdgePoint(profile, d, lateralOffset, 2.2 + (1 - t) * 3.4 + Math.sin(t * Math.PI) * 2.4);
+    builder.beam(tailPrev, point, 3.6 * (1 - t) + 0.8, i % 2 === 0 ? DRAGON_GOLD : DRAGON_GOLD_DARK);
+    tailPrev = point;
+  }
+  {
+    const tip = profileAt(profile, tailTipDistance);
+    const { dx, dz } = directionAt(profile, tailTipDistance);
+    const centre = deckEdgePoint(profile, tailTipDistance, lateralOffset, 0);
+    for (let i = -2; i <= 2; i++) {
+      builder.pyramid(
+        centre.x - dz * i * 1.7,
+        centre.z + dx * i * 1.7,
+        dx,
+        dz,
+        6.5,
+        0.8,
+        tip.deckY + 3.4,
+        -4.4,
+        tip.deckY + 10.5 - Math.abs(i) * 1.5,
+        DRAGON_MANE
+      );
+    }
+  }
+}
+
+/**
+ * Han River Bridge (photo fidelity pass): blue A-frame pylon with
+ * cross beams, red stay cables fanning to both deck edges, a
+ * crown/sail finial, and the circular central pier in the river.
+ */
+function buildHanStructure(builder: GeometryBuilder, road: GisRoad, profile: BridgeProfile): void {
+  const length = profile.lengthMeters;
+  const half = road.widthMeters / 2;
+  const towerDistance = length / 2;
+  const towerHeight = clamp(length * 0.13, 46, 68);
+  const base = profileAt(profile, towerDistance);
+  const { dx, dz } = directionAt(profile, towerDistance);
+  const legPoint = (side: 1 | -1, fraction: number): THREE.Vector3 => {
+    const foot = deckEdgePoint(profile, towerDistance, side * (half - 0.3), -2);
+    const top = new THREE.Vector3(base.x, base.deckY + towerHeight, base.z);
+    return foot.lerp(top, fraction);
+  };
+  for (const side of [1, -1] as const) {
+    builder.beam(legPoint(side, 0), legPoint(side, 1), 3.1, HAN_BLUE);
+    // Secondary inner leg so the A reads in elevation as well.
+    const footInner = deckEdgePoint(profile, towerDistance + side * 0, side * (half - 3.4), -2);
+    builder.beam(footInner, legPoint(side, 0.62), 1.9, HAN_BLUE);
+  }
+  for (const fraction of [0.34, 0.58, 0.8]) {
+    builder.beam(legPoint(-1, fraction), legPoint(1, fraction), 1.7, HAN_BLUE);
+  }
+  // Crown / sail finial above the A apex.
+  const apex = new THREE.Vector3(base.x, base.deckY + towerHeight, base.z);
+  builder.beam(apex, new THREE.Vector3(base.x, base.deckY + towerHeight + 10, base.z), 1.5, HAN_BLUE);
+  builder.pyramid(
+    base.x,
+    base.z,
+    dx,
+    dz,
+    9,
+    0.9,
+    base.deckY + towerHeight + 1,
+    -2.5,
+    base.deckY + towerHeight + 12.5,
+    HAN_BLUE
+  );
+  builder.box(
+    base.x,
+    base.z,
+    dx,
+    dz,
+    2.6,
+    2.6,
+    base.deckY + towerHeight + 11.4,
+    base.deckY + towerHeight + 13.6,
+    HAN_RED_CABLE
+  );
+  // Red stay cables: fan from rising anchor heights to deck edges.
+  const anchors: readonly (readonly [number, number])[] = [
+    [0.42, 58],
+    [0.56, 98],
+    [0.7, 138],
+    [0.84, 178],
+    [0.97, 214],
+  ];
+  for (const [fraction, reach] of anchors) {
+    const anchor = new THREE.Vector3(base.x, base.deckY + towerHeight * fraction, base.z);
+    for (const dir of [1, -1] as const) {
+      const d = towerDistance + dir * reach;
+      if (d < 12 || d > length - 12) continue;
+      for (const side of [1, -1] as const) {
+        builder.beam(anchor, deckEdgePoint(profile, d, side * (half - 0.4), 0.4), 0.26, HAN_RED_CABLE);
+      }
+    }
+  }
+  // Circular central pier + cap + blue band, partly submerged.
+  builder.cylinder(base.x, base.z, 11.5, base.terrainY - 2.5, base.deckY - DECK_SKIRT_METERS, PIER_COLOR, 24);
+  builder.cylinder(
+    base.x,
+    base.z,
+    13.2,
+    base.deckY - DECK_SKIRT_METERS - 1.6,
+    base.deckY - DECK_SKIRT_METERS,
+    CONCRETE_COLOR,
+    24
+  );
+  builder.cylinder(base.x, base.z, 11.85, base.deckY - 6.5, base.deckY - 4.6, HAN_BLUE, 24);
+}
+
+/**
  * Stylised recognisable structure for an iconic bridge, placed on its
  * longest run. The family comes from the real OSM `bridge:structure`
  * tag; every dimension is a visual estimate (see file header).
@@ -383,11 +847,20 @@ export function buildBridgeStructure(
   kind: BridgeStructureKind,
   road: GisRoad,
   profile: BridgeProfile,
-  accent: Rgb
+  accent: Rgb,
+  style: BridgeStyleOptions = {}
 ): THREE.BufferGeometry | null {
   const builder = new GeometryBuilder();
   const length = profile.lengthMeters;
   const half = road.widthMeters / 2;
+  if (style.variant === 'dragon') {
+    buildDragonStructure(builder, road, profile, style.lateralOffsetMeters ?? 0);
+    return builder.build();
+  }
+  if (style.variant === 'han') {
+    buildHanStructure(builder, road, profile);
+    return builder.build();
+  }
   if (kind === 'arch') {
     const spanStart = length * 0.19;
     const spanEnd = length * 0.81;

@@ -182,3 +182,34 @@ info `#38bdf8` 8.49 / 6.44 / 5.98 : 1 (thứ tự: cảnh tối / trời xanh / 
   liệu OSM (ngoại lệ duy nhất của quy tắc "không rõ chiều cao thì
   phẳng", chỉ trong đoạn này, ghi trong F3 GIS-01/GIS-07 và ghi chú
   HUD song ngữ). Phần còn lại của thành phố giữ mức chi tiết cũ.
+
+## Độ giống thật Bạch Đằng / cầu Rồng / cầu Sông Hàn (2026-12-28, vòng 2)
+
+- Theo phản hồi chủ dự án ("không giống phần nào cả") + ảnh tham
+  chiếu thật: phố đi bộ **lát gạch đỏ nâu** (texture canvas
+  procedural), bồn hoa + hàng rào cây dọc lan can, hàng cây trưởng
+  thành tán dày + cọ ven sông, **cổng đèn trang trí** khung chữ nhật
+  trên phố đi bộ (dải phát sáng đọc được ban đêm), cầu gỗ cong vươn
+  trên mặt nước, vỏ sò lattice trắng công viên APEC (cách điệu),
+  xe cộ cách điệu trên lòng đường, nước sông Hàn **xanh nâu đục**.
+- **Cầu Rồng dựng lại**: thân vòm vàng **dày, có gân** (đoạn xen kẽ
+  hai tông vàng + vòng đai), hai gù + yên giữa, vây lưng, dây treo
+  hai mép cầu, **đầu rồng vàng lớn ở đầu đông** (mõm, hàm mở, răng,
+  lưỡi, mắt, sừng, bờm cam, râu), **đuôi thon + quạt vây ở đầu
+  tây**, mặt cầu pale + lan can xanh lá + vỉa hè gạch đỏ hai bên +
+  vạch làn, đèn hình cá, dải mặt cầu giữa hai chiều xe, một hàng
+  trụ thon bê tông xám (không còn khối trắng khổng lồ). Camera đầu
+  tiên nhắm về phía đầu rồng để đầu lọt khung hình.
+- **Cầu Sông Hàn dựng lại**: tháp **chữ A xanh dương**, dây văng
+  **đỏ** quạt hai phía, chóp vương miện/cánh buồm, **trụ tròn**
+  giữa sông; cấu trúc dựng trên profile gộp 3 run OSM thẳng hàng để
+  tháp đứng giữa sông. Mặt cầu pale, lan can xanh.
+- Bờ đông Trần Hưng Đạo trong hành lang nhìn: 139 footprint OSM
+  extruded (cùng ngoại lệ chiều cao ước lượng ghi rõ như mặt tiền
+  tây, GIS-07 đếm chung 151); mặt tiền tây mở rộng 15 tòa. Núi xa
+  cách điệu (Sơn Trà đông bắc, dãy Bà Nà phía tây, Ngũ Hành Sơn
+  đông nam) ngoài cửa sổ DEM, ghi rõ là backdrop cách điệu.
+- THẬT: tim đường/footprint/tên nhà OSM, vị trí cầu/sông, cao độ
+  DEM, màu/đặc điểm nhận diện từ ảnh thật. CÁCH ĐIỆU/ƯỚC LƯỢNG: mọi
+  kích thước cấu trúc cầu + đầu/đuôi rồng, vị trí cây/đèn/cổng/hoa/
+  xe, chiều cao nhà trong hành lang nhìn, vỏ APEC, núi xa, màu nước.

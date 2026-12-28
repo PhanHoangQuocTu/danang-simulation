@@ -161,7 +161,7 @@ const WALL_PALETTE: readonly Rgb[] = [
   [0.8, 0.73, 0.66],
   [0.74, 0.77, 0.74],
 ];
-const WINDOW_COLOR: Rgb = [0.23, 0.32, 0.42];
+const WINDOW_COLOR: Rgb = [0.42, 0.52, 0.62];
 
 function roofColor(building: GisBuilding): Rgb {
   switch (building.kind) {
@@ -310,8 +310,8 @@ export function buildBuildingGeometry(
         for (let band = 0; band < bands; band++) {
           const y0 = baseY + band * bandHeight;
           const y1 = y0 + bandHeight;
-          const winBottom = y0 + bandHeight * 0.28;
-          const winTop = y0 + bandHeight * 0.82;
+          const winBottom = y0 + bandHeight * 0.4;
+          const winTop = y0 + bandHeight * 0.74;
           builder.quad(a.x, a.z, b.x, b.z, y0, winBottom, wall);
           builder.quad(a.x, a.z, b.x, b.z, winBottom, winTop, WINDOW_COLOR);
           builder.quad(a.x, a.z, b.x, b.z, winTop, y1, wall);

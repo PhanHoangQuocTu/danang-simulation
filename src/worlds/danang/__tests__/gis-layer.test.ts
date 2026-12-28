@@ -25,17 +25,21 @@ describe('Phase 17 GIS layer', () => {
     expect(layer.skippedRoads).toBe(0);
     expect(layer.skippedBuildings).toBe(0);
     expect(layer.normalized.rejected).toHaveLength(0);
-    // 26 known + 156 estimated heights, plus 5 Bach Dang frontage
-    // buildings extruded at the documented visual-estimate height
-    // (the one exception to the flat unknown-height rule).
-    expect(layer.extrudedBuildings).toBe(187);
-    expect(layer.footprintBuildings).toBe(5660); // other unknown heights stay flat
+    // 26 known + 156 estimated heights, plus 151 Bach Dang frontage /
+    // east-bank view-corridor buildings extruded at the documented
+    // visual-estimate height (the one exception to the flat
+    // unknown-height rule, fidelity overhaul 2026-12-28).
+    expect(layer.extrudedBuildings).toBe(333);
+    expect(layer.footprintBuildings).toBe(5514); // other unknown heights stay flat
     expect(layer.bachDang).not.toBeNull();
-    expect(layer.bachDang!.frontageBuildings).toBe(7);
-    expect(layer.bachDang!.estimatedHeightBuildings).toBe(5);
+    expect(layer.bachDang!.frontageBuildings).toBe(15);
+    expect(layer.bachDang!.eastBankBuildings).toBe(139);
+    expect(layer.bachDang!.estimatedHeightBuildings).toBe(151);
+    expect(layer.bachDang!.lightArches).toBeGreaterThanOrEqual(6);
+    expect(layer.bachDang!.flowers).toBeGreaterThan(100);
     expect(layer.bachDang!.namedSigns).toContain('Khách sạn Green Plaza');
     expect(layer.bachDang!.trees).toBeGreaterThanOrEqual(14);
-    expect(layer.bachDang!.drawCalls).toBeLessThan(25);
+    expect(layer.bachDang!.drawCalls).toBeLessThan(40);
     // 24 kept runs carry a real OSM bridge tag and are built as bridges.
     expect(layer.bridgeRuns).toBe(24);
     expect(layer.bridgePiers).toBeGreaterThan(0);
@@ -54,8 +58,10 @@ describe('Phase 17 GIS layer', () => {
       layer.bridgeStructureTriangles +
       layer.buildingTriangles +
       layer.footprintTriangles;
-    // Readability pass budget: at most ~1.5x the 181,482-triangle baseline.
+    // Generic-layer budget (segment counted separately): bridge
+    // fidelity structures roughly offset the slimmer piers.
     expect(totalTriangles).toBeLessThan(272_000);
+    expect(layer.bachDang!.triangles).toBeLessThan(70_000);
     const names = layer.group.children.map((child) => child.name);
     expect(names).toEqual([
       'gis-roads',

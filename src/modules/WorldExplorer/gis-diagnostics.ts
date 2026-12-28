@@ -36,7 +36,9 @@ export function runGisDiagnosticsSuite(
       (segment === null
         ? '; Bach Dang entry segment MISSING (centreline absent)'
         : `; Bach Dang segment ${segment.segmentLengthMeters} m, ${segment.trees} trees / ${segment.lamps} lamps / ` +
-          `${segment.benches} benches (procedural placement), ${segment.frontageBuildings} frontage buildings`);
+          `${segment.benches} benches / ${segment.lightArches} light arches (procedural placement), ` +
+          `${segment.frontageBuildings} frontage + ${segment.eastBankBuildings} east-bank buildings, ` +
+          `brick promenade + flower beds + stylised Dragon/Han bridge structures and mountain backdrop (visual estimates)`);
   } else if (loadState === 'loading') {
     modeDetails = 'GIS requested (default entry) — real-data assets still loading (lazy chunk)';
   } else if (loadState === 'error') {
@@ -94,7 +96,7 @@ export function runGisDiagnosticsSuite(
     layer === null
       ? na
       : `Heights known ${known} / estimated ${estimated} / unknown ${unknown} (footprint-only ${layer.footprintBuildings}; ` +
-          `${segmentEstimated} Bach Dang frontage buildings at documented visual-estimate height)`
+          `${segmentEstimated} Bach Dang frontage + east-bank view-corridor buildings at documented visual-estimate height)`
   );
   const sourceWidths = stats?.roadWidthProvenance.source ?? 0;
   const estimatedWidths = stats?.roadWidthProvenance.estimated ?? 0;

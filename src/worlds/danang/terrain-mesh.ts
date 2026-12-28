@@ -54,7 +54,12 @@ export function buildTerrainMesh(
   const cGrassLush = new THREE.Color(0x3b7523);
   const cPathDirt = new THREE.Color(0x948268);
   const cRockSlope = new THREE.Color(0x64748b);
-  const cWater = new THREE.Color(0x1d6fb8);
+  // Han River / sea cells: greenish-brown murky water (photo colour),
+  // not saturated blue. DEM lowland is mostly built-up city, so its
+  // tint is muted urban grey-green rather than lush grass.
+  const cWater = new THREE.Color(0x7d9166);
+  const cUrbanLowland = new THREE.Color(0x77806a);
+  const cUrbanGreen = new THREE.Color(0x5d7350);
   const cSand = new THREE.Color(0xd9c28f);
   const tempColor = new THREE.Color();
   for (let i = 0; i < posAttr.count; i++) {
@@ -72,13 +77,13 @@ export function buildTerrainMesh(
       const t = maxY > minY ? (vy - minY) / (maxY - minY) : 0;
       const noiseMix = (Math.sin(vx * 0.14) * Math.cos(vz * 0.14) + 1) * 0.5;
       if (t < 0.4) {
-        tempColor.copy(cGrassLight).lerp(cGrassLush, t / 0.4);
+        tempColor.copy(cUrbanLowland).lerp(cUrbanGreen, t / 0.4);
       } else if (t < 0.8) {
-        tempColor.copy(cGrassLush).lerp(cRockSlope, ((t - 0.4) / 0.4) * 0.7);
+        tempColor.copy(cUrbanGreen).lerp(cRockSlope, ((t - 0.4) / 0.4) * 0.7);
       } else {
         tempColor.copy(cRockSlope);
       }
-      tempColor.lerp(cGrassLush, noiseMix * 0.12);
+      tempColor.lerp(cUrbanGreen, noiseMix * 0.12);
     } else {
       const pathCenterX = Math.sin(vz * 0.08) * 3.5;
       const distToPath = Math.abs(vx - pathCenterX);

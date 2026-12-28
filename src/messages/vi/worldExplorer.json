@@ -39,7 +39,7 @@
   "solarAzimuth": "Phương vị mặt trời",
   "camera": "Khoảng cách camera",
   "synthetic": "Mét cục bộ tổng hợp. Không phải tọa độ địa lý.",
-  "realTerrainNote": "Địa hình thật (Copernicus DEM) + đường/tòa nhà OpenStreetMap. Điểm bắt đầu: phố đi bộ Bạch Đằng chân cầu Rồng. Vị trí cây/đèn/ghế và một số chiều cao nhà mặt phố là ước lượng thị giác, không phải dữ liệu đo đạc.",
+  "realTerrainNote": "Địa hình thật (Copernicus DEM) + đường/tòa nhà OpenStreetMap. Điểm bắt đầu: phố đi bộ lát gạch Bạch Đằng chân cầu Rồng. Cấu trúc cầu, cây/đèn/ghế, xe cộ, núi xa và một số chiều cao nhà mặt phố/bờ đông là ước lượng thị giác cách điệu, không phải dữ liệu đo đạc.",
   "debugTitle": "THÔNG SỐ CHẨN ĐOÁN (F3)",
   "fps": "FPS",
   "frame": "Khung hình TB / P95",

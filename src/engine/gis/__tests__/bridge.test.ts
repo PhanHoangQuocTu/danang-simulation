@@ -90,6 +90,63 @@ describe('GIS bridges', () => {
     expect(buildBridgePiers(short, shortProfile).piers).toBe(0);
   });
 
+  it('builds the dragon variant: thick golden body, head east, tail west', () => {
+    const road = bridgeRoad(760);
+    const profile = bridgeDeckProfile(road, 1, water)!;
+    const structure = buildBridgeStructure('arch', road, profile, [0.95, 0.66, 0.1], {
+      variant: 'dragon',
+      lateralOffsetMeters: -9,
+    })!;
+    const positions = structure.attributes.position!;
+    const colors = structure.attributes.color!;
+    let maxY = Number.NEGATIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let minX = Number.POSITIVE_INFINITY;
+    let goldVertices = 0;
+    let maneVertices = 0;
+    for (let i = 0; i < positions.count; i++) {
+      maxY = Math.max(maxY, positions.getY(i));
+      maxX = Math.max(maxX, positions.getX(i));
+      minX = Math.min(minX, positions.getX(i));
+      if (colors.getX(i) > 0.9 && colors.getY(i) > 0.55 && colors.getY(i) < 0.75) goldVertices++;
+      if (colors.getX(i) > 0.8 && colors.getY(i) < 0.45) maneVertices++;
+    }
+    // Arch body rises well above the deck; head reaches near the east
+    // end, tail near the west end; gold + orange mane are present.
+    expect(maxY).toBeGreaterThan(profile.maxDeckY + 24);
+    expect(maxX).toBeGreaterThan(700);
+    expect(minX).toBeLessThan(60);
+    expect(goldVertices).toBeGreaterThan(200);
+    expect(maneVertices).toBeGreaterThan(50);
+    structure.dispose();
+  });
+
+  it('builds the han variant: blue A-pylon, red cables, circular pier', () => {
+    const road = bridgeRoad(490);
+    const profile = bridgeDeckProfile(road, 1, water)!;
+    const structure = buildBridgeStructure('cable-stayed', road, profile, [0.05, 0.32, 0.78], {
+      variant: 'han',
+    })!;
+    const positions = structure.attributes.position!;
+    const colors = structure.attributes.color!;
+    let maxY = Number.NEGATIVE_INFINITY;
+    let blueVertices = 0;
+    let redVertices = 0;
+    let minY = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < positions.count; i++) {
+      maxY = Math.max(maxY, positions.getY(i));
+      minY = Math.min(minY, positions.getY(i));
+      if (colors.getZ(i) > 0.65 && colors.getX(i) < 0.2) blueVertices++;
+      if (colors.getX(i) > 0.7 && colors.getY(i) < 0.25) redVertices++;
+    }
+    expect(maxY).toBeGreaterThan(profile.maxDeckY + 55);
+    expect(blueVertices).toBeGreaterThan(100);
+    expect(redVertices).toBeGreaterThan(50);
+    // Circular pier reaches below the waterline.
+    expect(minY).toBeLessThan(0);
+    structure.dispose();
+  });
+
   it('builds each iconic structure family above the deck', () => {
     const road = bridgeRoad(800);
     const profile = bridgeDeckProfile(road, 1, water)!;

@@ -11,6 +11,7 @@ import {
   buildBachDangSegment,
   estimateSegmentBuildingHeightMeters,
   selectBachDangFrontage,
+  selectEastBankWaterfront,
 } from '../bach-dang';
 import { danangDemPilotGridInput } from '../data/danang-dem-pilot';
 import { danangGisPilotAsset } from '../data/danang-gis-pilot';
@@ -26,9 +27,9 @@ describe('Bach Dang entry segment (2026-12-28)', () => {
     // View direction is the negation of the camera offset direction;
     // it must point east-southeast toward the bridge (dx>0, dz>0).
     const yaw = bachDangEntryCameraYaw();
-    expect(-Math.sin(yaw)).toBeGreaterThan(0.9);
-    expect(-Math.cos(yaw)).toBeGreaterThan(0.2);
-    expect(-Math.cos(yaw)).toBeLessThan(0.45);
+    expect(-Math.sin(yaw)).toBeGreaterThan(0.88);
+    expect(-Math.cos(yaw)).toBeGreaterThan(0.3);
+    expect(-Math.cos(yaw)).toBeLessThan(0.48);
   });
 
   it('uses the spawn override in the DEM provider with sampled elevation', () => {
@@ -69,7 +70,7 @@ describe('Bach Dang entry segment (2026-12-28)', () => {
       const height = estimateSegmentBuildingHeightMeters(building);
       expect(height % 3).toBe(0);
       expect(height).toBeGreaterThanOrEqual(9);
-      expect(height).toBeLessThanOrEqual(36);
+      expect(height).toBeLessThanOrEqual(57);
       expect(estimateSegmentBuildingHeightMeters(building)).toBe(height);
     }
   });
@@ -78,8 +79,9 @@ describe('Bach Dang entry segment (2026-12-28)', () => {
     const roads = decodeGisRoads(danangGisPilotAsset);
     const buildings = decodeGisBuildings(danangGisPilotAsset);
     const frontage = selectBachDangFrontage(buildings);
+    const eastBank = selectEastBankWaterfront(buildings);
     const scope = new ResourceScope();
-    const segment = buildBachDangSegment(scope, roads, frontage, () => 3);
+    const segment = buildBachDangSegment(scope, roads, frontage, eastBank, () => 3);
     expect(segment).not.toBeNull();
     expect(segment!.trees).toBeGreaterThanOrEqual(14);
     expect(segment!.lamps).toBeGreaterThanOrEqual(8);
@@ -88,8 +90,13 @@ describe('Bach Dang entry segment (2026-12-28)', () => {
     expect(segment!.frontageBuildings).toBe(frontage.length);
     expect(segment!.estimatedHeightBuildings).toBeGreaterThan(0);
     expect(segment!.namedSigns).toContain('Khách sạn Green Plaza');
-    expect(segment!.drawCalls).toBeLessThan(25);
-    expect(segment!.triangles).toBeLessThan(40_000);
+    expect(segment!.lightArches).toBeGreaterThanOrEqual(6);
+    expect(segment!.flowers).toBeGreaterThan(100);
+    expect(segment!.vehicles).toBeGreaterThanOrEqual(10);
+    expect(segment!.eastBankBuildings).toBe(eastBank.length);
+    expect(eastBank.length).toBeGreaterThan(60);
+    expect(segment!.drawCalls).toBeLessThan(40);
+    expect(segment!.triangles).toBeLessThan(160_000);
     expect(BACH_DANG_SIGN_LINES[0]).toBe('ĐƯỜNG BẠCH ĐẰNG');
     scope.dispose();
   });

@@ -1,4 +1,4 @@
-import type { BridgeStructureKind } from '@/engine/gis/bridge';
+import type { BridgeStructureKind, BridgeStyleVariant } from '@/engine/gis/bridge';
 
 /**
  * Bridge tag overlay for the Da Nang GIS coverage asset (2026-12-28).
@@ -85,11 +85,43 @@ export interface DanangIconicBridge {
   readonly outlineOsmId: number;
   /** Structure accent colour, linear-ish RGB 0..1 (visual choice). */
   readonly accent: readonly [number, number, number];
+  /**
+   * Photo-fidelity styling variant (2026-12-28): Dragon Bridge gets
+   * the ribbed golden body + head/tail; Han River Bridge gets the
+   * blue A-pylon + red cables. Others keep the generic treatment.
+   */
+  readonly style?: BridgeStyleVariant;
+  /**
+   * Lateral offset of the structure from the longest run's
+   * centreline. Dragon Bridge's body sits on the median between its
+   * two carriageways, ~9 m north of the longest (north) run.
+   */
+  readonly structureLateralOffsetMeters?: number;
+  /**
+   * Build the structure on a combined profile of all same-name
+   * bridge runs (Han River Bridge is three collinear OSM runs; the
+   * pylon must stand mid-river, not on the longest segment).
+   */
+  readonly combineRuns?: boolean;
 }
 
 export const DANANG_ICONIC_BRIDGES: readonly DanangIconicBridge[] = [
-  { name: 'Cầu Rồng', structure: 'arch', outlineOsmId: 694831926, accent: [0.85, 0.64, 0.25] },
+  {
+    name: 'Cầu Rồng',
+    structure: 'arch',
+    outlineOsmId: 694831926,
+    accent: [0.95, 0.66, 0.1],
+    style: 'dragon',
+    structureLateralOffsetMeters: -9,
+  },
   { name: 'Cầu Trần Thị Lý', structure: 'cable-stayed', outlineOsmId: 694777714, accent: [0.2, 0.55, 0.6] },
-  { name: 'Cầu Sông Hàn', structure: 'cable-stayed', outlineOsmId: 1369549706, accent: [0.35, 0.5, 0.72] },
+  {
+    name: 'Cầu Sông Hàn',
+    structure: 'cable-stayed',
+    outlineOsmId: 1369549706,
+    accent: [0.05, 0.32, 0.78],
+    style: 'han',
+    combineRuns: true,
+  },
   { name: 'Cầu Thuận Phước', structure: 'suspension', outlineOsmId: 1369549710, accent: [0.75, 0.42, 0.3] },
 ];

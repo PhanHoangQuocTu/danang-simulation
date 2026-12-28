@@ -6,6 +6,7 @@ import {
   buildBridgeDeckGeometry,
   buildBridgePiers,
   buildBridgeStructure,
+  type BridgeStyleOptions,
 } from '@/engine/gis/bridge';
 import { decodeGisBuildings, decodeGisRoads } from '@/engine/gis/decode';
 import {
@@ -17,7 +18,12 @@ import {
 } from '@/engine/gis/geometry';
 import { normalizeGisFeatures, type NormalizedGis } from '@/engine/gis/normalize';
 import type { GisBuilding } from '@/engine/gis/type';
-import { buildBachDangSegment, selectBachDangFrontage, type BachDangSegmentResult } from './bach-dang';
+import {
+  buildBachDangSegment,
+  selectBachDangFrontage,
+  selectEastBankWaterfront,
+  type BachDangSegmentResult,
+} from './bach-dang';
 import type { DanangGisData } from './data-assets';
 
 /**
@@ -169,16 +175,45 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
       continue;
     }
     bridgeRuns++;
-    const deck = buildBridgeDeckGeometry(road, profile);
+    const iconicEntry = data.iconicBridges.find((entry) => entry.name === road.name);
+    const style: BridgeStyleOptions =
+      iconicEntry?.style !== undefined
+        ? { variant: iconicEntry.style, lateralOffsetMeters: iconicEntry.structureLateralOffsetMeters ?? 0 }
+        : {};
+    const deck = buildBridgeDeckGeometry(road, profile, style);
     if (deck !== null) bridgeGeometries.push(deck);
-    const piers = buildBridgePiers(road, profile);
-    bridgePiers += piers.piers;
-    if (piers.geometry !== null) bridgeGeometries.push(piers.geometry);
-    const iconic = data.iconicBridges.find(
-      (entry) => entry.name === road.name && iconicRunByName.get(entry.name) === road.osmId
-    );
+    // Dragon Bridge has two parallel carriageway runs: one pier row
+    // under the median reads correctly; two rows read as a forest of
+    // white blocks. Other bridges keep piers on every run.
+    const skipPiers = iconicEntry?.style === 'dragon' && iconicRunByName.get(iconicEntry.name) !== road.osmId;
+    if (!skipPiers) {
+      const piers = buildBridgePiers(road, profile, style);
+      bridgePiers += piers.piers;
+      if (piers.geometry !== null) bridgeGeometries.push(piers.geometry);
+    }
+    const iconic =
+      iconicEntry !== undefined && iconicRunByName.get(iconicEntry.name) === road.osmId ? iconicEntry : undefined;
     if (iconic !== undefined) {
-      const structure = buildBridgeStructure(iconic.structure, road, profile, iconic.accent);
+      // Han River Bridge is three collinear OSM runs: build its
+      // structure on a combined profile so the A-pylon stands
+      // mid-river. Other iconic bridges use their longest run.
+      let structureRoad = road;
+      let structureProfile = profile;
+      if (iconic.combineRuns === true) {
+        const points = normalized.roads
+          .filter((candidate) => candidate.bridge && candidate.name === iconic.name)
+          .flatMap((candidate) => candidate.points)
+          .sort((a, b) => a.x - b.x)
+          .filter(
+            (point, index, all) =>
+              index === 0 || Math.hypot(point.x - all[index - 1]!.x, point.z - all[index - 1]!.z) > 4
+          );
+        if (points.length >= 2) {
+          structureRoad = { ...road, points };
+          structureProfile = bridgeDeckProfile(structureRoad, layer, sampleElevation) ?? profile;
+        }
+      }
+      const structure = buildBridgeStructure(iconic.structure, structureRoad, structureProfile, iconic.accent, style);
       if (structure !== null) {
         structureGeometries.push(structure);
         iconicBridges.push(iconic.name);
@@ -235,7 +270,8 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
   // builder (extruded, with the documented height estimate where OSM
   // has none); skip them here so they are never drawn twice.
   const frontage = selectBachDangFrontage(normalized.buildings);
-  const frontageIds = new Set(frontage.map((building) => building.osmId));
+  const eastBank = selectEastBankWaterfront(normalized.buildings);
+  const frontageIds = new Set([...frontage, ...eastBank].map((building) => building.osmId));
   let skippedBuildings = 0;
   const extrudedGeometries: THREE.BufferGeometry[] = [];
   const footprintGeometries: THREE.BufferGeometry[] = [];
@@ -283,7 +319,7 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
     group.add(lines);
   }
 
-  const bachDang = buildBachDangSegment(scope, normalized.roads, frontage, sampleElevation);
+  const bachDang = buildBachDangSegment(scope, normalized.roads, frontage, eastBank, sampleElevation);
   if (bachDang !== null) group.add(bachDang.group);
 
   return {
@@ -300,7 +336,8 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
     bridgeRuns,
     bridgePiers,
     iconicBridges: data.iconicBridges.map((entry) => entry.name).filter((name) => iconicBridges.includes(name)),
-    extrudedBuildings: extrudedGeometries.length + (bachDang?.frontageBuildings ?? 0),
+    extrudedBuildings:
+      extrudedGeometries.length + (bachDang?.frontageBuildings ?? 0) + (bachDang?.eastBankBuildings ?? 0),
     footprintBuildings: footprintGeometries.length,
     bachDang,
   };

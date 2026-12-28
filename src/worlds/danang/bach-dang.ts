@@ -38,6 +38,22 @@ import { DANANG_GEO_REFERENCE } from './georeference';
  *   flat footprints;
  * - the Han River water surface level/colour (DEM river cells are
  *   0 m; the plane sits at 0.18 m so it reads as water over them).
+ *
+ * Fidelity overhaul (2026-12-28, project-owner feedback "không giống
+ * phần nào cả" + reference photos of Bach Dang / Dragon Bridge /
+ * Han River Bridge): reddish-brown BRICK promenade paving (procedural
+ * canvas texture), flower beds along the railing, mature tree row
+ * framing the first view, decorative light arches over the walkway,
+ * a curved wooden boardwalk over the water, the white APEC-park
+ * shell pavilion (stylised), stylised traffic, greenish-brown murky
+ * river water, the east-bank Tran Hung Dao waterfront extruded in
+ * the view corridor (same documented height-estimate exception,
+ * counted in GIS-07), and hazy mountain-silhouette backdrops
+ * (Son Tra / Ba Na / Marble Mountains directions, labelled stylised
+ * — they are outside the DEM window). Photo sources consulted by the
+ * parent agent: crystalbay.com / reatimes.vn / dulichvietnam.com.vn
+ * (promenade), hasu-lab.jp / sovaba.travel / gplace.com (Dragon
+ * Bridge), trangantravel / novotel-danang / sunworld (Han Bridge).
  */
 
 /** Spawn on the Bach Dang promenade, derived from the OSM centreline. */
@@ -50,8 +66,12 @@ export const BACH_DANG_SPAWN = {
   promenadeOffsetMeters: 16,
 } as const;
 
-/** Dragon Bridge representative point (landmark catalogue, OSM way 694831926). */
-export const DRAGON_BRIDGE_VIEW_TARGET = { latitudeDeg: 16.0611682, longitudeDeg: 108.2278968 } as const;
+/**
+ * Initial view target: south-east of the arch (world ~x2900,
+ * z-652), so the first frame contains the promenade, the whole
+ * arch body AND the head clear of the weather panel.
+ */
+export const DRAGON_BRIDGE_VIEW_TARGET = { latitudeDeg: 16.06055, longitudeDeg: 108.22893 } as const;
 
 /** Segment extent in world metres (z south-positive; -1090 is the north end). */
 export const BACH_DANG_SEGMENT = {
@@ -100,19 +120,27 @@ export function estimateSegmentBuildingHeightMeters(building: GisBuilding): numb
     case 'hotel':
     case 'office':
     case 'commercial':
-      floors = 7 + (hash % 6);
+      floors = 11 + (hash % 8);
       break;
     case 'apartments':
     case 'residential':
-      floors = 4 + (hash % 4);
+      floors = 5 + (hash % 5);
       break;
     case 'house':
     case 'detached':
     case 'terrace':
-      floors = 3 + (hash % 2);
+      floors = 3 + (hash % 3);
+      break;
+    case 'church':
+    case 'cathedral':
+    case 'temple':
+    case 'shrine':
+      floors = 5;
       break;
     default:
-      floors = area > 900 ? 5 + (hash % 4) : 3 + (hash % 3);
+      if (area > 900) floors = 9 + (hash % 6);
+      else if (area > 350) floors = 6 + (hash % 5);
+      else floors = 4 + (hash % 4);
       break;
   }
   return floors * 3;
@@ -138,12 +166,34 @@ export function selectBachDangFrontage(buildings: readonly GisBuilding[]): GisBu
     cx /= building.outer.length;
     cz /= building.outer.length;
     return (
-      cz >= BACH_DANG_SEGMENT.minZMeters - 15 &&
-      cz <= BACH_DANG_SEGMENT.maxZMeters + 15 &&
-      cx >= 2235 &&
+      cz >= BACH_DANG_SEGMENT.minZMeters - 160 &&
+      cz <= BACH_DANG_SEGMENT.maxZMeters + 130 &&
+      cx >= 2170 &&
       cx < 2342 &&
-      maxX > 2260
+      maxX > 2240
     );
+  });
+}
+
+/**
+ * East-bank (Tran Hung Dao) waterfront buildings in the entry view
+ * corridor: real OSM footprints across the Han River from spawn,
+ * extruded by the segment builder under the same documented
+ * height-estimate exception as the west frontage, so the far bank
+ * reads as the dense hotel waterfront in the reference photos
+ * instead of flat footprints on green. Counted in GIS-07.
+ */
+export function selectEastBankWaterfront(buildings: readonly GisBuilding[]): GisBuilding[] {
+  return buildings.filter((building) => {
+    let cx = 0;
+    let cz = 0;
+    for (const point of building.outer) {
+      cx += point.x;
+      cz += point.z;
+    }
+    cx /= building.outer.length;
+    cz /= building.outer.length;
+    return cx >= 2870 && cx <= 3420 && cz >= -1780 && cz <= -40 && Math.abs(building.areaM2) >= 95;
   });
 }
 
@@ -155,8 +205,19 @@ export interface BachDangSegmentResult {
   readonly lamps: number;
   readonly benches: number;
   readonly bins: number;
+  /** Decorative light arches over the promenade (walking-street signature). */
+  readonly lightArches: number;
+  /** Instanced flower dots in the railing flower beds. */
+  readonly flowers: number;
+  /** Stylised traffic vehicles on Bach Dang. */
+  readonly vehicles: number;
   readonly frontageBuildings: number;
-  /** Frontage buildings extruded at the documented visual-estimate height. */
+  /** East-bank waterfront buildings extruded in the view corridor. */
+  readonly eastBankBuildings: number;
+  /**
+   * Frontage + east-bank buildings extruded at the documented
+   * visual-estimate height (the GIS-07 exception count).
+   */
   readonly estimatedHeightBuildings: number;
   readonly namedSigns: readonly string[];
   readonly segmentLengthMeters: number;
@@ -166,13 +227,16 @@ type Rgb = readonly [number, number, number];
 const ASPHALT: Rgb = [0.16, 0.17, 0.2];
 const MARKING_WHITE: Rgb = [0.92, 0.93, 0.94];
 const MARKING_YELLOW: Rgb = [0.95, 0.75, 0.2];
-const PROMENADE_PAVE: Rgb = [0.72, 0.68, 0.61];
-const PAVE_JOINT: Rgb = [0.52, 0.49, 0.44];
-const SIDEWALK: Rgb = [0.62, 0.6, 0.56];
+const PAVE_JOINT: Rgb = [0.45, 0.26, 0.19];
+const SIDEWALK: Rgb = [0.6, 0.42, 0.34];
 const KERB: Rgb = [0.78, 0.79, 0.8];
-const URBAN_GROUND: Rgb = [0.58, 0.56, 0.52];
-const EMBANKMENT: Rgb = [0.5, 0.52, 0.54];
-const RAILING: Rgb = [0.32, 0.36, 0.4];
+const URBAN_GROUND: Rgb = [0.52, 0.5, 0.46];
+const EMBANKMENT: Rgb = [0.58, 0.6, 0.56];
+const RAILING: Rgb = [0.24, 0.34, 0.32];
+const FLOWER_BED_GREEN: Rgb = [0.16, 0.42, 0.2];
+const HEDGE_GREEN: Rgb = [0.13, 0.38, 0.18];
+const BOARDWALK_WOOD: Rgb = [0.55, 0.38, 0.24];
+const BOARDWALK_WOOD_DARK: Rgb = [0.42, 0.28, 0.17];
 
 interface CentrelineSample {
   readonly x: number;
@@ -247,6 +311,7 @@ function ribbonGeometry(
 ): THREE.BufferGeometry | null {
   const positions: number[] = [];
   const normals: number[] = [];
+  const uvs: number[] = [];
   const indices: number[] = [];
   for (const sample of samples) {
     for (const offset of [offsetA, offsetB]) {
@@ -255,6 +320,9 @@ function ribbonGeometry(
       if (elevation === null) return null;
       positions.push(point.x, elevation + lift, point.z);
       normals.push(0, 1, 0);
+      // World-scale UVs (1 unit = 1 m) so the brick texture tiles at
+      // a consistent size along and across the ribbon.
+      uvs.push(offset, sample.distance);
     }
   }
   for (let i = 1; i < samples.length; i++) {
@@ -264,6 +332,7 @@ function ribbonGeometry(
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   return paintGeometry(geometry, color);
 }
@@ -346,6 +415,72 @@ function signTexture(lines: readonly string[], background: string, foreground: s
   return texture;
 }
 
+/**
+ * Procedural reddish-brown brick paving (photo feature: the Bach
+ * Dang promenade is brick, not grey concrete). One canvas tile of
+ * running-bond bricks with mortar joints and per-brick tone jitter;
+ * repeats at world scale via ribbon UVs.
+ */
+function brickTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#8a6a58';
+    ctx.fillRect(0, 0, 256, 256);
+    const brickW = 64;
+    const brickH = 32;
+    for (let row = 0; row < 256 / brickH; row++) {
+      const shift = row % 2 === 0 ? 0 : brickW / 2;
+      for (let col = -1; col < 256 / brickW + 1; col++) {
+        const jitter = ((row * 37 + col * 17) % 13) / 13;
+        const r = Math.round(148 + jitter * 42);
+        const g = Math.round(74 + jitter * 26);
+        const b = Math.round(52 + jitter * 18);
+        ctx.fillStyle = `rgb(${r},${g},${b})`;
+        ctx.fillRect(col * brickW + shift + 2, row * brickH + 2, brickW - 4, brickH - 4);
+      }
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = 8;
+  return texture;
+}
+
+/** Murky greenish-brown Han River surface streaks (photo colour). */
+function riverTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#7d9166';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 220; i++) {
+      const y = (i * 53) % 256;
+      const x = (i * 97) % 256;
+      const len = 24 + ((i * 29) % 70);
+      ctx.strokeStyle = i % 3 === 0 ? 'rgba(216,224,186,0.45)' : 'rgba(70,92,60,0.4)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + len, y + ((i % 5) - 2));
+      ctx.stroke();
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(28, 36);
+  texture.anisotropy = 8;
+  return texture;
+}
+
 function triangleCount(geometry: THREE.BufferGeometry): number {
   return (geometry.index?.count ?? geometry.attributes.position!.count) / 3;
 }
@@ -360,6 +495,7 @@ export function buildBachDangSegment(
   scope: ResourceScope,
   roads: readonly GisRoad[],
   frontage: readonly GisBuilding[],
+  eastBank: readonly GisBuilding[],
   sampleElevation: ElevationSampler
 ): BachDangSegmentResult | null {
   const samples = bachDangCentreline(roads);
@@ -397,7 +533,7 @@ export function buildBachDangSegment(
     const normals: number[] = [];
     const indices: number[] = [];
     const minX = 2262;
-    const maxX = 2382;
+    const maxX = 2354;
     const minZ = BACH_DANG_SEGMENT.minZMeters - 12;
     const maxZ = BACH_DANG_SEGMENT.maxZMeters + 55;
     const stepX = 6;
@@ -432,10 +568,21 @@ export function buildBachDangSegment(
   // through draped ribbons on the convex DSM bank slope (rendered QA
   // 2026-12-28), so segment surfaces float ~0.2 m over sampled DEM.
   pushRibbon(-7, 7, 0.22, ASPHALT);
-  pushRibbon(7, 23.5, 0.18, PROMENADE_PAVE);
   pushRibbon(-10.5, -7, 0.18, SIDEWALK);
   pushRibbon(6.7, 7.15, 0.3, KERB);
   pushRibbon(-7.15, -6.7, 0.3, KERB);
+  // Flower bed strip along the railing (photo feature) + hedge line.
+  pushRibbon(20.6, 22.9, 0.24, FLOWER_BED_GREEN);
+  pushRibbon(20.45, 20.65, 0.34, HEDGE_GREEN);
+  // Brick promenade as its own textured mesh (reddish-brown brick).
+  {
+    const brick = ribbonGeometry(samples, 7, 23.5, 0.18, [1, 1, 1], sampleElevation);
+    if (brick !== null) {
+      const texture = scope.own(brickTexture());
+      const material = scope.own(new THREE.MeshStandardMaterial({ map: texture, roughness: 0.94, metalness: 0.0 }));
+      addMesh(brick, material, 'bach-dang-brick-promenade');
+    }
+  }
 
   const quads = new QuadBuilder();
   const groundY = (x: number, z: number, lift: number): number => (sampleElevation(x, z) ?? 0) + lift;
@@ -477,21 +624,8 @@ export function buildBachDangSegment(
       );
     }
   }
-  // Promenade expansion joints every 6 m + a longitudinal joint.
-  pushRibbon(15.2, 15.35, 0.2, PAVE_JOINT);
-  for (let d = 6; d < segmentLength - 4; d += 6) {
-    const sample = sampleAtDistance(samples, d);
-    const a = offsetPoint(sample, 7.2);
-    const b = offsetPoint(sample, 23.3);
-    const along = { x: sample.dx * 0.07, z: sample.dz * 0.07 };
-    quads.quad(
-      { x: a.x - along.x, y: groundY(a.x, a.z, 0.2), z: a.z - along.z },
-      { x: b.x - along.x, y: groundY(b.x, b.z, 0.2), z: b.z - along.z },
-      { x: b.x + along.x, y: groundY(b.x, b.z, 0.2), z: b.z + along.z },
-      { x: a.x + along.x, y: groundY(a.x, a.z, 0.2), z: a.z + along.z },
-      PAVE_JOINT
-    );
-  }
+  // Drainage / pattern-break line down the brick promenade.
+  pushRibbon(15.2, 15.42, 0.2, PAVE_JOINT);
   // Embankment slope from the promenade edge down to the water: a
   // presentation surface over the DEM bank cells (which slope as
   // green DSM), flattened from the promenade edge to water level so
@@ -533,22 +667,113 @@ export function buildBachDangSegment(
     addMesh(merged, surfaceMaterial, 'bach-dang-surfaces');
   }
 
-  // Han River water: one specular, slightly transparent plane over
-  // the DEM 0 m river cells, from the embankment to the east bank.
+  // Han River water: greenish-brown murky plane (photo colour, not
+  // dark blue) with procedural current streaks, over the DEM 0 m
+  // river cells from the embankment to the east bank and beyond.
   {
-    const water = new THREE.PlaneGeometry(900, 1150, 1, 1);
+    const water = new THREE.PlaneGeometry(1100, 2400, 1, 1);
     water.rotateX(-Math.PI / 2);
-    water.translate(2812, 0.18, -850);
+    water.translate(2900, 0.18, -1050);
+    const texture = scope.own(riverTexture());
     const waterMaterial = scope.own(
       new THREE.MeshStandardMaterial({
-        color: 0x1b7fae,
-        roughness: 0.22,
-        metalness: 0.05,
+        map: texture,
+        roughness: 0.18,
+        metalness: 0.12,
         transparent: true,
-        opacity: 0.93,
+        opacity: 0.97,
       })
     );
     addMesh(water, waterMaterial, 'han-river-water');
+  }
+
+  // Curved wooden boardwalk jutting over the water south of spawn
+  // (photo feature near the APEC park section): plank deck on posts,
+  // following a shallow arc east of the railing line.
+  {
+    const boardwalk = new QuadBuilder();
+    const arcSamples = samples.filter((sample) => sample.z <= -850 && sample.z >= -924);
+    for (let i = 1; i < arcSamples.length; i++) {
+      const a = arcSamples[i - 1]!;
+      const b = arcSamples[i]!;
+      const bulge = (sample: CentrelineSample) => 23.5 + 11 * Math.sin(((-850 - sample.z) / 74) * Math.PI);
+      const aIn = offsetPoint(a, 22.6);
+      const bIn = offsetPoint(b, 22.6);
+      const aOut = offsetPoint(a, bulge(a));
+      const bOut = offsetPoint(b, bulge(b));
+      const yA = groundY(aIn.x, aIn.z, 0.32);
+      const yB = groundY(bIn.x, bIn.z, 0.32);
+      boardwalk.quad(
+        { x: aIn.x, y: yA, z: aIn.z },
+        { x: aOut.x, y: yA - 0.25, z: aOut.z },
+        { x: bOut.x, y: yB - 0.25, z: bOut.z },
+        { x: bIn.x, y: yB, z: bIn.z },
+        i % 2 === 0 ? BOARDWALK_WOOD : BOARDWALK_WOOD_DARK
+      );
+      if (i % 3 === 0) {
+        boardwalk.box(aOut.x, aOut.z, 1, 0, 0.32, 0.32, -1.2, yA - 0.25, BOARDWALK_WOOD_DARK);
+      }
+    }
+    if (boardwalk.geometries.length > 0) {
+      const merged = mergeGeometries(boardwalk.geometries);
+      for (const geometry of boardwalk.geometries) geometry.dispose();
+      addMesh(merged, surfaceMaterial, 'bach-dang-boardwalk');
+    }
+  }
+
+  // APEC park white shell/wave lattice pavilion (stylised), south of
+  // the segment across Bach Dang near the Nguyen Van Linh junction.
+  {
+    const shell = new THREE.SphereGeometry(26, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+    shell.scale(1.25, 0.62, 0.9);
+    const shellY = groundY(2286, -668, 0);
+    shell.translate(2286, shellY, -668);
+    const shellMaterial = scope.own(
+      new THREE.MeshStandardMaterial({
+        color: 0xf4f6f8,
+        roughness: 0.55,
+        metalness: 0.1,
+        transparent: true,
+        opacity: 0.82,
+        side: THREE.DoubleSide,
+      })
+    );
+    addMesh(shell, shellMaterial, 'apec-shell-pavilion', true);
+    const lattice = new THREE.SphereGeometry(26.4, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2);
+    lattice.scale(1.25, 0.62, 0.9);
+    lattice.translate(2286, shellY, -668);
+    const latticeMaterial = scope.own(
+      new THREE.MeshBasicMaterial({ color: 0xd7dee6, wireframe: true, transparent: true, opacity: 0.55 })
+    );
+    addMesh(lattice, latticeMaterial, 'apec-shell-lattice');
+  }
+
+  // Hazy mountain-silhouette backdrop (stylised, outside the DEM
+  // window): Son Tra to the north-east, Ba Na range to the west,
+  // Marble Mountains to the south-east. Fog does the hazing.
+  {
+    const ridgeMaterial = scope.own(
+      new THREE.MeshStandardMaterial({ color: 0x42635a, roughness: 1, metalness: 0, flatShading: true })
+    );
+    const ridges: readonly (readonly [number, number, number, number, number])[] = [
+      // x, z, radius, height, squash
+      [5600, -4600, 2600, 620, 0.55],
+      [4300, -5200, 1800, 430, 0.6],
+      [-4200, -1900, 3400, 780, 0.5],
+      [-3600, 600, 2600, 560, 0.55],
+      [4200, 3300, 1500, 340, 0.6],
+    ];
+    const geometries: THREE.BufferGeometry[] = [];
+    for (const [x, z, radius, height, squash] of ridges) {
+      const cone = new THREE.ConeGeometry(radius, height, 7, 1);
+      cone.scale(1, 1, squash);
+      cone.rotateY(x * 0.001);
+      cone.translate(x, height / 2 - 30, z);
+      geometries.push(cone);
+    }
+    const merged = mergeGeometries(geometries);
+    for (const geometry of geometries) geometry.dispose();
+    addMesh(merged, ridgeMaterial, 'mountain-backdrop');
   }
 
   // Frontage buildings: real OSM footprints extruded with the shared
@@ -558,7 +783,7 @@ export function buildBachDangSegment(
   const namedSigns: string[] = [];
   {
     const geometries: THREE.BufferGeometry[] = [];
-    for (const building of frontage) {
+    for (const building of [...frontage, ...eastBank]) {
       const estimated = building.heightMeters === null;
       const effective: GisBuilding = estimated
         ? { ...building, heightMeters: estimateSegmentBuildingHeightMeters(building), heightProvenance: 'estimated' }
@@ -567,7 +792,7 @@ export function buildBachDangSegment(
       if (built === null) continue;
       if (estimated) estimatedHeightBuildings++;
       geometries.push(built.geometry);
-      if (building.name !== null) {
+      if (building.name !== null && frontage.includes(building)) {
         namedSigns.push(building.name);
         let maxX = Number.NEGATIVE_INFINITY;
         let minZ = Number.POSITIVE_INFINITY;
@@ -639,29 +864,206 @@ export function buildBachDangSegment(
   };
 
   const trunkMaterial = scope.own(new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9 }));
-  const canopyMaterial = scope.own(new THREE.MeshStandardMaterial({ color: 0x2f7a3d, roughness: 0.85 }));
-  const treeSpots = placements(18, 26, 11);
-  const trunkGeometry = new THREE.CylinderGeometry(0.16, 0.24, 3.4, 7);
-  trunkGeometry.translate(0, 1.7, 0);
+  const canopyMaterial = scope.own(
+    new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.9, flatShading: true })
+  );
+  const canopyMaterialLight = scope.own(
+    new THREE.MeshStandardMaterial({ color: 0x43a047, roughness: 0.9, flatShading: true })
+  );
+  // Mature tree row between road and promenade (photo feature),
+  // dense enough to frame the first view: explicit flanking trees
+  // south and north of spawn plus the regular row.
+  const treeSpots = placements(14, 20, 10.6);
+  for (const [z, offset] of [
+    [-864, 19.5],
+    [-898, 18.6],
+  ] as const) {
+    const sample = samples.reduce((best, candidate) =>
+      Math.abs(candidate.z - z) < Math.abs(best.z - z) ? candidate : best
+    );
+    const point = offsetPoint(sample, offset);
+    treeSpots.push({ x: point.x, y: groundY(point.x, point.z, 0.18), z: point.z, dx: sample.dx, dz: sample.dz });
+  }
+  const trunkGeometry = new THREE.CylinderGeometry(0.22, 0.34, 4.6, 7);
+  trunkGeometry.translate(0, 2.3, 0);
   addInstanced(
     trunkGeometry,
     trunkMaterial,
     treeSpots,
     'bach-dang-tree-trunks',
     () => 0,
-    (i) => 0.9 + (i % 4) * 0.12
+    (i) => 0.95 + (i % 4) * 0.14
   );
-  const canopyGeometry = new THREE.IcosahedronGeometry(2.7, 1);
-  canopyGeometry.scale(1, 0.82, 1);
-  canopyGeometry.translate(0, 5.1, 0);
+  const canopyGeometry = new THREE.IcosahedronGeometry(3.7, 1);
+  canopyGeometry.scale(1, 0.78, 1);
+  canopyGeometry.translate(0, 6.6, 0);
   const trees = addInstanced(
     canopyGeometry,
     canopyMaterial,
     treeSpots,
     'bach-dang-tree-canopies',
     (spot) => Math.atan2(spot.dx, spot.dz),
-    (i) => 0.9 + (i % 4) * 0.12
+    (i) => 0.95 + (i % 4) * 0.14
   );
+  // Second, lighter canopy blob offset per tree for a fuller crown.
+  const canopyTopGeometry = new THREE.IcosahedronGeometry(2.6, 1);
+  canopyTopGeometry.scale(1, 0.8, 1);
+  canopyTopGeometry.translate(1.3, 8.3, 0.7);
+  addInstanced(
+    canopyTopGeometry,
+    canopyMaterialLight,
+    treeSpots,
+    'bach-dang-tree-canopy-tops',
+    (spot) => Math.atan2(spot.dx, spot.dz) + 0.7,
+    (i) => 0.95 + (i % 4) * 0.14
+  );
+  // Palm trees along the railing (riverfront planting in photos).
+  const palmSpots = placements(44, 66, 19.2);
+  const palmTrunkGeometry = new THREE.CylinderGeometry(0.14, 0.22, 7.5, 6);
+  palmTrunkGeometry.translate(0, 3.75, 0);
+  addInstanced(palmTrunkGeometry, trunkMaterial, palmSpots, 'bach-dang-palm-trunks');
+  const palmFrondGeometry = new THREE.ConeGeometry(2.9, 1.5, 8);
+  palmFrondGeometry.scale(1, 0.55, 1);
+  palmFrondGeometry.translate(0, 7.9, 0);
+  addInstanced(palmFrondGeometry, canopyMaterialLight, palmSpots, 'bach-dang-palm-fronds');
+
+  // Flower dots in the railing beds: instanced small spheres with
+  // per-instance colour (red / yellow / pink / white planting).
+  let flowers = 0;
+  {
+    const spots: { x: number; y: number; z: number; dx: number; dz: number }[] = [];
+    for (let d = 14; d < segmentLength - 12; d += 1.7) {
+      const sample = sampleAtDistance(samples, d);
+      if (sample.z > -782) continue;
+      const offset = 21.1 + ((Math.round(d * 10) * 37) % 15) / 10;
+      const point = offsetPoint(sample, offset);
+      spots.push({ x: point.x, y: groundY(point.x, point.z, 0.34), z: point.z, dx: sample.dx, dz: sample.dz });
+    }
+    const flowerGeometry = scope.own(new THREE.IcosahedronGeometry(0.12, 0));
+    const flowerMaterial = scope.own(new THREE.MeshStandardMaterial({ roughness: 0.8 }));
+    const instanced = scope.own(new THREE.InstancedMesh(flowerGeometry, flowerMaterial, Math.max(1, spots.length)));
+    instanced.count = spots.length;
+    const palette = [
+      new THREE.Color(0xd32f2f),
+      new THREE.Color(0xf9a825),
+      new THREE.Color(0xec407a),
+      new THREE.Color(0xff7043),
+    ];
+    spots.forEach((spot, index) => {
+      dummy.position.set(spot.x, spot.y, spot.z);
+      dummy.rotation.set(0, index * 1.7, 0);
+      const s = 0.85 + (index % 3) * 0.25;
+      dummy.scale.set(s, s * 0.8, s);
+      dummy.updateMatrix();
+      instanced.setMatrixAt(index, dummy.matrix);
+      instanced.setColorAt(index, palette[index % palette.length]!);
+    });
+    instanced.instanceMatrix.needsUpdate = true;
+    if (instanced.instanceColor !== null) instanced.instanceColor.needsUpdate = true;
+    instanced.name = 'bach-dang-flowers';
+    triangles += triangleCount(flowerGeometry) * spots.length;
+    drawCalls++;
+    group.add(instanced);
+    flowers = spots.length;
+  }
+
+  // Decorative light arches over the walkway (walking-street
+  // signature): pale rectangular frames with an emissive strip that
+  // reads lit at night.
+  const archSpots = placements(38, 34, 15.5);
+  const archBuilder = new QuadBuilder();
+  const archFrame: Rgb = [0.88, 0.9, 0.92];
+  archBuilder.box(-6.6, 0, 1, 0, 0.34, 0.34, 0, 5.6, archFrame);
+  archBuilder.box(6.6, 0, 1, 0, 0.34, 0.34, 0, 5.6, archFrame);
+  archBuilder.box(0, 0, 1, 0, 13.6, 0.4, 5.35, 5.85, archFrame);
+  archBuilder.box(-6.6, 0, 1, 0, 0.5, 0.5, 0, 0.5, archFrame);
+  archBuilder.box(6.6, 0, 1, 0, 0.5, 0.5, 0, 0.5, archFrame);
+  const archGeometry = mergeGeometries(archBuilder.geometries);
+  for (const geometry of archBuilder.geometries) geometry.dispose();
+  const archMaterial = scope.own(
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.35 })
+  );
+  const lightArches = addInstanced(archGeometry, archMaterial, archSpots, 'bach-dang-light-arches');
+  const archStripGeometry = new THREE.BoxGeometry(13.2, 0.16, 0.46);
+  archStripGeometry.translate(0, 5.28, 0);
+  const archStripMaterial = scope.own(
+    new THREE.MeshStandardMaterial({
+      color: 0xfff3d6,
+      emissive: 0xffb74d,
+      emissiveIntensity: 0.85,
+      roughness: 0.4,
+    })
+  );
+  addInstanced(archStripGeometry, archStripMaterial, archSpots, 'bach-dang-light-arch-strips');
+
+  // Stylised traffic on the one-way carriageway (photo street life):
+  // instanced cars + buses, frozen mid-flow, documented as stylised.
+  let vehicles = 0;
+  {
+    const carBuilder = new QuadBuilder();
+    const carBody: Rgb = [1, 1, 1];
+    carBuilder.box(0, 0, 0, 1, 4.4, 1.8, 0.32, 1.02, carBody);
+    carBuilder.box(-0.2, 0, 0, 1, 2.3, 1.64, 1.02, 1.62, [0.35, 0.48, 0.6]);
+    for (const wx of [-1.45, 1.45]) {
+      for (const wz of [-0.82, 0.82]) {
+        carBuilder.box(wx, wz, 0, 1, 0.68, 0.24, 0, 0.64, [0.08, 0.08, 0.09]);
+      }
+    }
+    const carGeometry = scope.own(mergeGeometries(carBuilder.geometries));
+    for (const geometry of carBuilder.geometries) geometry.dispose();
+    const carMaterial = scope.own(
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.4 })
+    );
+    const carSpots: { x: number; y: number; z: number; dx: number; dz: number }[] = [];
+    const lanes = [-3.6, 0.2, 3.8];
+    for (let i = 0; i < 14; i++) {
+      const d = 26 + i * 24 + (i % 3) * 7;
+      if (d > segmentLength - 18) break;
+      const sample = sampleAtDistance(samples, d);
+      const point = offsetPoint(sample, lanes[i % lanes.length]!);
+      carSpots.push({ x: point.x, y: groundY(point.x, point.z, 0.22), z: point.z, dx: sample.dx, dz: sample.dz });
+    }
+    const carInstanced = scope.own(new THREE.InstancedMesh(carGeometry, carMaterial, Math.max(1, carSpots.length)));
+    carInstanced.count = carSpots.length;
+    const carPalette = [0xf5f5f5, 0xc62828, 0x1565c0, 0x37474f, 0xf9a825, 0x6a1b9a, 0x00838f].map(
+      (hex) => new THREE.Color(hex)
+    );
+    carSpots.forEach((spot, index) => {
+      dummy.position.set(spot.x, spot.y, spot.z);
+      dummy.rotation.set(0, Math.atan2(-spot.dz, spot.dx), 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      carInstanced.setMatrixAt(index, dummy.matrix);
+      carInstanced.setColorAt(index, carPalette[index % carPalette.length]!);
+    });
+    carInstanced.instanceMatrix.needsUpdate = true;
+    if (carInstanced.instanceColor !== null) carInstanced.instanceColor.needsUpdate = true;
+    carInstanced.castShadow = true;
+    carInstanced.name = 'bach-dang-cars';
+    triangles += triangleCount(carGeometry) * carSpots.length;
+    drawCalls++;
+    group.add(carInstanced);
+    vehicles += carSpots.length;
+    // Two buses.
+    const busBuilder = new QuadBuilder();
+    busBuilder.box(0, 0, 0, 1, 10.5, 2.5, 0.4, 3.1, [0.15, 0.55, 0.35]);
+    busBuilder.box(0, 0, 0, 1, 10.5, 2.54, 1.7, 2.7, [0.16, 0.22, 0.3]);
+    for (const wx of [-3.6, 3.6]) {
+      for (const wz of [-1.1, 1.1]) {
+        busBuilder.box(wx, wz, 0, 1, 0.95, 0.3, 0, 0.9, [0.08, 0.08, 0.09]);
+      }
+    }
+    const busGeometry = mergeGeometries(busBuilder.geometries);
+    for (const geometry of busBuilder.geometries) geometry.dispose();
+    const busSpots = [96, 268].map((d) => {
+      const sample = sampleAtDistance(samples, d);
+      const point = offsetPoint(sample, 0.2);
+      return { x: point.x, y: groundY(point.x, point.z, 0.22), z: point.z, dx: sample.dx, dz: sample.dz };
+    });
+    vehicles += addInstanced(busGeometry, carMaterial, busSpots, 'bach-dang-buses', (spot) =>
+      Math.atan2(-spot.dz, spot.dx)
+    );
+  }
 
   const metalMaterial = scope.own(
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.55 })
@@ -740,7 +1142,11 @@ export function buildBachDangSegment(
     lamps,
     benches,
     bins,
+    lightArches,
+    flowers,
+    vehicles,
     frontageBuildings: frontage.length,
+    eastBankBuildings: eastBank.length,
     estimatedHeightBuildings,
     namedSigns,
     segmentLengthMeters: Math.round(segmentLength),
