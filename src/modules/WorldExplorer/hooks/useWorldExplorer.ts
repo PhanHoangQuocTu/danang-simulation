@@ -28,6 +28,17 @@ import {
 } from '@/worlds/danang/data-assets';
 import type { DaNangLandmark } from '@/worlds/danang/data/danang-landmarks';
 import { resolveFlyTarget, type FlyTarget } from '../landmarks';
+import {
+  copyTextToClipboard,
+  landmarkDeepLinkUrl,
+  parseLandmarkDeepLink,
+  tourReducer,
+  tourRouteLandmarks,
+  TOUR_DWELL_MS,
+  TOUR_IDLE,
+  type TourEvent,
+  type TourState,
+} from '../tour';
 
 export function useWorldExplorer() {
   const { t } = useTranslations('worldExplorer');
@@ -73,6 +84,12 @@ export function useWorldExplorer() {
   const [selectedLandmark, setSelectedLandmark] = useState<DaNangLandmark | null>(null);
   const [selectedFlyTarget, setSelectedFlyTarget] = useState<FlyTarget | null>(null);
   const [landmarkMarkersVisible, setLandmarkMarkersVisible] = useState(true);
+  const [tour, setTour] = useState<TourState>(TOUR_IDLE);
+  const tourRoute = useRef(tourRouteLandmarks()).current;
+  const tourRef = useRef(tour);
+  tourRef.current = tour;
+  const tourFlownIndex = useRef<number | null>(null);
+  const deepLinkApplied = useRef(false);
   const [dialog, setDialog] = useState<'specs' | ActiveInteractionTargetState | null>(null);
   const [feedback, setFeedback] = useState<boolean | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -92,6 +109,16 @@ export function useWorldExplorer() {
     latched: false,
     jump: false,
   });
+  const dispatchTour = useCallback(
+    (event: TourEvent) => setTour((current) => tourReducer(current, event, tourRoute.length)),
+    [tourRoute.length]
+  );
+  /** User grabbed control (movement input, joystick, canvas drag): the
+   * tour ends immediately, consistent with fly-to cancellation. */
+  const cancelTourOnTakeover = useCallback(() => {
+    const current = tourRef.current;
+    if (current.status === 'playing' || current.status === 'paused') dispatchTour({ type: 'cancel' });
+  }, [dispatchTour]);
   const pointer = useRef<number | null>(null);
   const joystickElement = useRef<HTMLElement | null>(null);
   const joystickCenter = useRef({ x: 0, y: 0 });
@@ -134,9 +161,11 @@ export function useWorldExplorer() {
       switch (command) {
         case 'escape':
           setDialog(null);
+          cancelTourOnTakeover();
           if (document.pointerLockElement) document.exitPointerLock();
           break;
         case 'reset':
+          cancelTourOnTakeover();
           runtime.current?.reset();
           resetTouch();
           break;
@@ -160,7 +189,7 @@ export function useWorldExplorer() {
           break;
       }
     },
-    [interact, toggle, resetTouch]
+    [interact, toggle, resetTouch, cancelTourOnTakeover]
   );
   const onCommandRef = useRef(onCommand);
   onCommandRef.current = onCommand;
@@ -187,6 +216,12 @@ export function useWorldExplorer() {
             edge: edge.current!,
             release: () => {
               if (active && runtimeGeneration.current === generation) resetTouch();
+            },
+            flightEnd: (cancelled) => {
+              if (!active || runtimeGeneration.current !== generation) return;
+              const current = tourRef.current;
+              if ((current.status !== 'playing' && current.status !== 'paused') || current.phase !== 'flying') return;
+              dispatchTour(cancelled ? { type: 'cancel' } : { type: 'flight-done' });
             },
             command: (command) => onCommandRef.current(command),
             device: (input) => setProfile(evaluateAdaptiveDeviceProfile(input)),
@@ -239,27 +274,126 @@ export function useWorldExplorer() {
       runtime.current = null;
       instance?.dispose();
     };
-  }, [generation, resetTouch]);
+  }, [generation, resetTouch, dispatchTour]);
   useEffect(() => {
     if (runtimeGeneration.current === generation) runtime.current?.setMap(map.zoom, map.follow);
   }, [map, generation]);
   useEffect(() => {
     if (runtimeGeneration.current === generation) runtime.current?.setLandmarksVisible(landmarkMarkersVisible);
   }, [landmarkMarkersVisible, generation]);
-  const selectLandmark = useCallback((landmark: DaNangLandmark) => {
-    const terrain = getActiveTerrainProvider();
-    const target = resolveFlyTarget(landmark, terrain.coverage, terrain.boundary);
-    setSelectedLandmark(landmark);
-    setSelectedFlyTarget(target);
-    const instant = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    runtime.current?.setSelectedLandmark(landmark.id);
-    runtime.current?.flyTo(target, instant);
+  /** Reflect the selection in `?landmark=<slug>` without reloading or
+   * adding a history entry; other parameters (terrain/gis) survive. */
+  const syncLandmarkUrl = useCallback((landmark: DaNangLandmark | null) => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.history.replaceState(null, '', landmarkDeepLinkUrl(window.location.href, landmark));
+    } catch {
+      // URL sync is best-effort; selection itself must never fail on it.
+    }
   }, []);
+  const applyLandmarkSelection = useCallback(
+    (landmark: DaNangLandmark) => {
+      const terrain = getActiveTerrainProvider();
+      const target = resolveFlyTarget(landmark, terrain.coverage, terrain.boundary);
+      setSelectedLandmark(landmark);
+      setSelectedFlyTarget(target);
+      syncLandmarkUrl(landmark);
+      const instant = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      runtime.current?.setSelectedLandmark(landmark.id);
+      runtime.current?.flyTo(target, instant);
+      return instant;
+    },
+    [syncLandmarkUrl]
+  );
+  const selectLandmark = useCallback(
+    (landmark: DaNangLandmark) => {
+      // A manual pick ends any running tour — the user chose their own stop.
+      cancelTourOnTakeover();
+      applyLandmarkSelection(landmark);
+    },
+    [applyLandmarkSelection, cancelTourOnTakeover]
+  );
   const clearLandmark = useCallback(() => {
+    cancelTourOnTakeover();
     setSelectedLandmark(null);
     setSelectedFlyTarget(null);
+    syncLandmarkUrl(null);
     runtime.current?.setSelectedLandmark(null);
+  }, [cancelTourOnTakeover, syncLandmarkUrl]);
+  const copyLandmarkLink = useCallback(async (landmark: DaNangLandmark) => {
+    if (typeof window === 'undefined') return false;
+    return copyTextToClipboard(landmarkDeepLinkUrl(window.location.href, landmark));
   }, []);
+  // Deep-link: once the runtime is ready (synthetic immediately, DEM
+  // after its lazy chunks land), a valid `?landmark=<slug>` selects and
+  // flies to that landmark exactly like a panel pick. An invalid slug
+  // parses to null and the page opens untouched.
+  useEffect(() => {
+    if (status !== 'ready' || deepLinkApplied.current) return;
+    deepLinkApplied.current = true;
+    const landmark = parseLandmarkDeepLink(window.location.search);
+    if (landmark) applyLandmarkSelection(landmark);
+  }, [status, applyLandmarkSelection]);
+  // Tour: fly to the current stop whenever the machine enters
+  // playing+flying for a stop it has not flown to yet. Reduced-motion
+  // placement is instant, so it lands straight into the dwell phase.
+  useEffect(() => {
+    if (tour.status === 'idle' || tour.status === 'finished' || tour.phase === 'dwelling') {
+      tourFlownIndex.current = null;
+      return;
+    }
+    if (tour.status !== 'playing' || tourFlownIndex.current === tour.index) return;
+    const landmark = tourRoute[tour.index];
+    if (!landmark) return;
+    tourFlownIndex.current = tour.index;
+    setLandmarkPanelOpen(false);
+    if (applyLandmarkSelection(landmark)) dispatchTour({ type: 'flight-done' });
+  }, [tour, tourRoute, applyLandmarkSelection, dispatchTour]);
+  // Tour dwell: a few seconds at each stop, then auto-advance. Pausing
+  // clears the timer; resuming restarts the full dwell.
+  useEffect(() => {
+    if (tour.status !== 'playing' || tour.phase !== 'dwelling') return;
+    const timer = setTimeout(() => dispatchTour({ type: 'dwell-done' }), TOUR_DWELL_MS);
+    return () => clearTimeout(timer);
+  }, [tour, dispatchTour]);
+  // Takeover inputs that do not cancel a flight by themselves (canvas
+  // drag, movement keys while dwelling) still end the tour at once.
+  useEffect(() => {
+    if (tour.status !== 'playing' && tour.status !== 'paused') return;
+    const movementCodes = new Set([
+      'KeyW',
+      'KeyA',
+      'KeyS',
+      'KeyD',
+      'ArrowUp',
+      'ArrowDown',
+      'ArrowLeft',
+      'ArrowRight',
+      'Space',
+    ]);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!movementCodes.has(event.code) || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target;
+      // Typing in search or activating a focused tour button is not a
+      // takeover; movement keys from the canvas/body are.
+      if (target instanceof HTMLElement && target.closest('input, textarea, select, button')) return;
+      cancelTourOnTakeover();
+    };
+    const canvasElement = canvas.current;
+    const onPointerDown = () => cancelTourOnTakeover();
+    window.addEventListener('keydown', onKeyDown);
+    canvasElement?.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      canvasElement?.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [tour.status, cancelTourOnTakeover]);
+  const startTour = useCallback(() => dispatchTour({ type: 'start' }), [dispatchTour]);
+  const pauseTour = useCallback(() => dispatchTour({ type: 'pause' }), [dispatchTour]);
+  const resumeTour = useCallback(() => dispatchTour({ type: 'resume' }), [dispatchTour]);
+  const nextTourStop = useCallback(() => dispatchTour({ type: 'next' }), [dispatchTour]);
+  const prevTourStop = useCallback(() => dispatchTour({ type: 'prev' }), [dispatchTour]);
+  const stopTour = useCallback(() => dispatchTour({ type: 'stop' }), [dispatchTour]);
   useEffect(() => {
     if (runtimeGeneration.current === generation) runtime.current?.setBlocked(dialog !== null);
     if (dialog) resetTouch();
@@ -395,6 +529,7 @@ export function useWorldExplorer() {
       };
       const direction = directions[event.code];
       if (!direction || dialog) return;
+      cancelTourOnTakeover();
       event.preventDefault();
       runtime.current?.joystick({ x: direction[0], y: direction[1], magnitude: 1, active: true });
       setTouch((current) => ({ ...current, x: direction[0] * 44, y: -direction[1] * 44, magnitude: 1, active: true }));
@@ -408,6 +543,7 @@ export function useWorldExplorer() {
       event.preventDefault();
       event.stopPropagation();
       if (dialog || pointer.current !== null) return;
+      cancelTourOnTakeover();
       pointer.current = event.pointerId;
       joystickElement.current = event.currentTarget;
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -435,6 +571,7 @@ export function useWorldExplorer() {
       event.preventDefault();
       event.stopPropagation();
       if (dialog || actionPointers.current[action] !== null) return;
+      cancelTourOnTakeover();
       actionPointers.current[action] = event.pointerId;
       event.currentTarget.setPointerCapture(event.pointerId);
       runtime.current?.action(action, true);
@@ -494,8 +631,17 @@ export function useWorldExplorer() {
     selectedFlyTarget,
     selectLandmark,
     clearLandmark,
+    copyLandmarkLink,
     landmarkMarkersVisible,
     setLandmarkMarkersVisible,
+    tour,
+    tourRoute,
+    startTour,
+    pauseTour,
+    resumeTour,
+    nextTourStop,
+    prevTourStop,
+    stopTour,
     dialog,
     setDialog,
     feedback,

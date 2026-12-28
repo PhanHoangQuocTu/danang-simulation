@@ -40,6 +40,11 @@ function panelsModel(overrides: Record<string, unknown> = {}): WorldExplorerMode
     onCommand: vi.fn(),
     zoom: vi.fn(),
     setMap: vi.fn(),
+    landmarkPanelOpen: false,
+    setLandmarkPanelOpen: vi.fn(),
+    tour: { status: 'idle', index: -1, phase: 'flying' },
+    startTour: vi.fn(),
+    stopTour: vi.fn(),
     ...overrides,
   } as unknown as WorldExplorerModel;
 }

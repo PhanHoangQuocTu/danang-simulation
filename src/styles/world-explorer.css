@@ -1432,3 +1432,45 @@
 .world-real-data-notice p {
   margin: 0;
 }
+
+/* Guided tour panel + landmark copy-link action (2026-12-28).
+   Buttons reuse .world-button (32px desktop; the mobile/touch rules
+   above raise them to the 40px touch target). Token-only colors. */
+.world-tour-panel {
+  width: 320px;
+  max-width: calc(100vw - 32px);
+  padding: var(--space-3);
+  pointer-events: auto;
+}
+.world-tour-progress {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: 650;
+  color: var(--color-text-primary);
+}
+.world-tour-note {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-2xs);
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+.world-tour-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.world-landmark-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+@media (max-width: 767px) {
+  .world-tour-panel {
+    width: min(320px, calc(100vw - 24px));
+  }
+  .world-tour-controls .world-button,
+  .world-landmark-actions .world-button {
+    min-height: 40px;
+  }
+}

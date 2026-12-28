@@ -28,6 +28,7 @@ function Preview({ variant = 'search' }: { variant?: 'search' | 'selected' }) {
       setOpen(false);
     },
     clearLandmark: () => setSelected(null),
+    copyLandmarkLink: async () => true,
     landmarkMarkersVisible: markersVisible,
     setLandmarkMarkersVisible: setMarkersVisible,
     snapshot: null,

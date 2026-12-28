@@ -137,3 +137,17 @@ info `#38bdf8` 8.49 / 6.44 / 5.98 : 1 (thứ tự: cảnh tối / trời xanh / 
   tính biến thiên theo tòa, dải cửa sổ procedural, mái phẳng màu theo
   loại nhà. Tòa nhà không rõ chiều cao giữ footprint phẳng có màu +
   viền, không bao giờ dựng khối bịa.
+
+## Tour + deep-link địa danh (2026-12-28)
+
+- Deep-link `?landmark=<slug>` (slug = id dataset không dấu, alias ngắn
+  như `my-khe` đọc được): mở trang chọn + bay tới địa danh, kết hợp
+  được với `?terrain=dem&gis=real`; slug sai bị bỏ qua an toàn. Chọn
+  địa danh cập nhật URL bằng `history.replaceState`; thẻ thông tin có
+  nút sao chép liên kết với phản hồi song ngữ.
+- Nút "Tour" trên toolbar: tour 10 điểm nổi bật trong vùng phủ, bay +
+  dừng ngắm 6 giây mỗi điểm, tiến trình "Điểm n/10" `aria-live="polite"`,
+  điều khiển tạm dừng/tiếp tục/trước/tiếp/thoát là button thật theo
+  chuẩn touch target HUD. Phím di chuyển/joystick/kéo chuột hủy tour
+  ngay. Ở synthetic panel ghi rõ vị trí chỉ tương đối + gợi ý bật
+  `?terrain=dem&gis=real`.

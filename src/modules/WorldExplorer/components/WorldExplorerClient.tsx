@@ -11,6 +11,7 @@ import {
   HudButton,
 } from './WorldHud';
 import { LandmarkPanel } from './LandmarkPanel';
+import { TourPanel } from './TourPanel';
 import '@/styles/world-explorer.css';
 
 export default function WorldExplorerClient() {
@@ -42,6 +43,7 @@ export default function WorldExplorerClient() {
       <div className='world-hud'>
         <div className='world-top-left'>
           <MiniMap model={model} />
+          <TourPanel model={model} />
           <LandmarkPanel model={model} />
           <InformationPanels model={model} />
           <div className='world-bottom-left'>

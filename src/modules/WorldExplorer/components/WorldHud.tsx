@@ -48,6 +48,7 @@ import {
   ArrowUpCircle,
   NavigationArrowIcon,
   Search,
+  Route,
 } from './Icons';
 
 type CopyKey = keyof typeof messages.en.worldExplorer;
@@ -259,6 +260,14 @@ export function MiniMap({ model: m }: { model: WorldExplorerModel }) {
         >
           <Search />
           {t('landmarks')}
+        </HudButton>
+        <HudButton
+          active={m.tour.status === 'playing' || m.tour.status === 'paused'}
+          label={t(m.tour.status === 'playing' || m.tour.status === 'paused' ? 'tourStop' : 'tourStart')}
+          onClick={() => (m.tour.status === 'playing' || m.tour.status === 'paused' ? m.stopTour() : m.startTour())}
+        >
+          <Route />
+          {t('tour')}
         </HudButton>
         <HudButton label={`${t('reset')} (R)`} onClick={() => m.onCommand('reset')}>
           <RotateCcw />

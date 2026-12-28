@@ -7,7 +7,7 @@ import { filterLandmarks, isInsideCoverage } from '../landmarks';
 import type { WorldExplorerModel } from '../hooks/useWorldExplorer';
 import { getActiveTerrainProvider } from '../runtime/world';
 import { HudButton } from './WorldHud';
-import { MapPin, Search, X } from './Icons';
+import { Link2, MapPin, Search, X } from './Icons';
 
 type CopyKey = keyof typeof messages.en.worldExplorer;
 
@@ -41,6 +41,9 @@ export function LandmarkPanel({ model: m }: { model: WorldExplorerModel }) {
   const { t, locale } = useTranslations('worldExplorer');
   const [query, setQuery] = useState('');
   const [highlighted, setHighlighted] = useState(0);
+  // Feedback is keyed by landmark id so it never leaks onto the next
+  // selection (tour stops change the card every few seconds).
+  const [copyFeedback, setCopyFeedback] = useState<{ id: string; result: 'copied' | 'failed' } | null>(null);
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const results = useMemo(() => filterLandmarks(query), [query]);
@@ -187,6 +190,24 @@ export function LandmarkPanel({ model: m }: { model: WorldExplorerModel }) {
           {m.selectedFlyTarget?.clamped && (
             <p className='world-landmark-note'>
               {t('landmarkClampedNote', { distance: String(Math.round(m.selectedFlyTarget.distanceToLandmarkMeters)) })}
+            </p>
+          )}
+          <div className='world-landmark-actions'>
+            <HudButton
+              label={t('landmarkCopyLink')}
+              onClick={() => {
+                void m
+                  .copyLandmarkLink(selected)
+                  .then((ok) => setCopyFeedback({ id: selected.id, result: ok ? 'copied' : 'failed' }));
+              }}
+            >
+              <Link2 />
+              {t('landmarkCopyLink')}
+            </HudButton>
+          </div>
+          {copyFeedback?.id === selected.id && (
+            <p className='world-landmark-note' role='status' aria-live='polite'>
+              {t(copyFeedback.result === 'copied' ? 'landmarkLinkCopied' : 'landmarkLinkCopyFailed')}
             </p>
           )}
         </section>

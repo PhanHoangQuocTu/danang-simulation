@@ -86,6 +86,13 @@ export interface WorldBindings {
   cone: HTMLDivElement;
   edge: HTMLSpanElement;
   release?(): void;
+  /**
+   * A landmark fly-to ended: `cancelled` is true when deliberate user
+   * input (movement keys, joystick, jump) or a blocked dialog took
+   * control back mid-flight. The guided tour uses this to advance on
+   * landing and to cancel itself when the user grabs control.
+   */
+  flightEnd?(cancelled: boolean): void;
   command(command: WorldCommand): void;
   device(pointer: 'mouse' | 'touch' | 'keyboard'): void;
   snapshot(snapshot: WorldSnapshot): void;
@@ -472,6 +479,7 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
                 actions.jump;
               if (userInput || blocked) {
                 flight = null;
+                bindings.flightEnd?.(true);
               } else {
                 const progress = Math.min(1, (now - flight.startedAt) / flight.durationMs);
                 const eased = easeInOutCubic(progress);
@@ -487,7 +495,10 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
                 state.isGrounded = true;
                 state.cameraYaw = interpolateYaw(flight.fromYaw, flight.target.cameraYaw, eased);
                 state.rotationY = state.cameraYaw + Math.PI;
-                if (progress >= 1) flight = null;
+                if (progress >= 1) {
+                  flight = null;
+                  bindings.flightEnd?.(false);
+                }
               }
             }
             if (!blocked && !flight) controller.update(dt, keyboard, joystick, actions);
