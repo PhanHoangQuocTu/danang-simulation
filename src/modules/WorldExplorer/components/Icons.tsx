@@ -152,6 +152,12 @@ export const AlertTriangle = createSvgIcon(
     <path d='M12 9v4M12 17h.01' />
   </>
 );
+export const Search = createSvgIcon(
+  <>
+    <circle cx='11' cy='11' r='8' />
+    <path d='m21 21-4.3-4.3' />
+  </>
+);
 export const MapPin = createSvgIcon(
   <>
     <path d='M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z' />

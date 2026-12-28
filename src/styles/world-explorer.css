@@ -1261,3 +1261,154 @@
     position: static;
   }
 }
+
+/* Landmark search panel + info card (real OSM places, fly-to). */
+.world-landmarks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 320px;
+  max-width: calc(100vw - 32px);
+}
+.world-landmark-panel,
+.world-landmark-card {
+  padding: var(--space-3);
+  pointer-events: auto;
+}
+.world-landmark-search-label {
+  display: block;
+  font-size: var(--text-2xs);
+  font-weight: 650;
+  color: var(--color-text-secondary);
+  margin-bottom: var(--space-1);
+}
+.world-explorer .world-landmark-input {
+  width: 100%;
+  min-height: 36px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-inset);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  outline: none;
+}
+.world-explorer .world-landmark-input::placeholder {
+  color: var(--color-text-muted);
+}
+.world-landmark-list {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  max-height: 264px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.world-landmark-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  color: var(--color-text-primary);
+}
+.world-explorer .world-landmark-option svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--color-info);
+}
+.world-landmark-highlighted {
+  background: var(--color-surface-elevated);
+  outline: 1px solid var(--color-border-accent);
+}
+.world-landmark-option-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.world-landmark-option-text strong {
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.world-landmark-option-text small {
+  font-size: var(--text-2xs);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.world-landmark-badge {
+  flex: none;
+  font-size: var(--text-2xs);
+  font-weight: 650;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-warning-soft);
+}
+.world-landmark-badge.world-inside {
+  color: var(--color-text-success-soft);
+}
+.world-landmark-empty {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+.world-landmark-markers-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  margin-top: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.world-landmark-markers-toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-primary);
+}
+.world-landmark-attribution {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-2xs);
+  color: var(--color-text-muted);
+}
+.world-landmark-card-meta {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+.world-landmark-note {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-inset);
+  font-size: var(--text-2xs);
+  line-height: 1.5;
+  color: var(--color-text-warning-soft);
+}
+@media (max-width: 767px) {
+  .world-landmarks {
+    width: min(320px, calc(100vw - 24px));
+  }
+  .world-explorer .world-landmark-input {
+    min-height: 44px;
+    font-size: var(--text-sm);
+  }
+  .world-landmark-option {
+    min-height: 48px;
+  }
+  .world-landmark-markers-toggle {
+    min-height: 40px;
+  }
+}

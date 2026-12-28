@@ -101,3 +101,20 @@ info `#38bdf8` 8.49 / 6.44 / 5.98 : 1 (thứ tự: cảnh tối / trời xanh / 
   song ngữ qua key `joystickValue`/`joystick*` trong messages vi/en.
 - Mọi chuỗi hiển thị qua i18n (`src/messages/{en,vi}/worldExplorer.json`),
   không hard-code trong component.
+
+## Panel địa danh (2026-12-28)
+
+- Nút "Địa danh" trên toolbar mở panel tìm kiếm (combobox + listbox,
+  lọc không dấu, mũi tên/Enter/Esc) trên dữ liệu OpenStreetMap thật
+  (`src/worlds/danang/data/danang-landmarks.ts`, attribution ODbL hiển thị
+  trong panel và thẻ thông tin).
+- Mỗi kết quả gắn badge trong/ngoài vùng pilot DEM/GIS 3 km; chọn địa danh
+  thì nhân vật bay tới điểm quan sát gần nhất tới được, thẻ thông tin ghi
+  rõ khi điểm quan sát bị giới hạn vùng chơi hoặc khi đang ở chế độ
+  synthetic (địa hình không khớp địa lý thật).
+- Marker 3D là một `THREE.Points` gộp (1 draw call) cho các địa danh nằm
+  trên địa hình hiện tại, cộng vòng nhấn cho địa danh đang chọn; tắt/bật
+  được trong panel. Ở chế độ synthetic không có marker nào vì không địa
+  danh nào nằm trên thế giới 180 m đó.
+- Bay tới tôn trọng `prefers-reduced-motion` (đặt thẳng tới điểm) và hủy
+  ngay khi người dùng nhấn phím/joystick di chuyển.

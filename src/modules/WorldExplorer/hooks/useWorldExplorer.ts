@@ -11,9 +11,17 @@ import type { NormalizedWeatherState } from '@/integrations/weather/type';
 import { isWeatherStale } from '@/integrations/weather/freshness';
 import { fetchWeather } from '@/integrations/weather/client';
 import type { HUDPanelState, PanelDisplayMode } from '../type';
-import { createWorldRuntime, type WorldRuntime, type WorldSnapshot, type RuntimeStatus } from '../runtime/world';
+import {
+  createWorldRuntime,
+  getActiveTerrainProvider,
+  type WorldRuntime,
+  type WorldSnapshot,
+  type RuntimeStatus,
+} from '../runtime/world';
 import { resolveTerrainMode } from '@/worlds/danang/terrain-mode';
 import { resolveGisMode } from '@/worlds/danang/gis-mode';
+import type { DaNangLandmark } from '@/worlds/danang/data/danang-landmarks';
+import { resolveFlyTarget, type FlyTarget } from '../landmarks';
 
 export function useWorldExplorer() {
   const { t } = useTranslations('worldExplorer');
@@ -54,6 +62,10 @@ export function useWorldExplorer() {
     };
   });
   const [map, setMap] = useState({ zoom: 1, follow: false });
+  const [landmarkPanelOpen, setLandmarkPanelOpen] = useState(false);
+  const [selectedLandmark, setSelectedLandmark] = useState<DaNangLandmark | null>(null);
+  const [selectedFlyTarget, setSelectedFlyTarget] = useState<FlyTarget | null>(null);
+  const [landmarkMarkersVisible, setLandmarkMarkersVisible] = useState(true);
   const [dialog, setDialog] = useState<'specs' | ActiveInteractionTargetState | null>(null);
   const [feedback, setFeedback] = useState<boolean | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -191,6 +203,23 @@ export function useWorldExplorer() {
   useEffect(() => {
     if (runtimeGeneration.current === generation) runtime.current?.setMap(map.zoom, map.follow);
   }, [map, generation]);
+  useEffect(() => {
+    if (runtimeGeneration.current === generation) runtime.current?.setLandmarksVisible(landmarkMarkersVisible);
+  }, [landmarkMarkersVisible, generation]);
+  const selectLandmark = useCallback((landmark: DaNangLandmark) => {
+    const terrain = getActiveTerrainProvider();
+    const target = resolveFlyTarget(landmark, terrain.coverage, terrain.boundaryRadiusMeters);
+    setSelectedLandmark(landmark);
+    setSelectedFlyTarget(target);
+    const instant = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    runtime.current?.setSelectedLandmark(landmark.id);
+    runtime.current?.flyTo(target, instant);
+  }, []);
+  const clearLandmark = useCallback(() => {
+    setSelectedLandmark(null);
+    setSelectedFlyTarget(null);
+    runtime.current?.setSelectedLandmark(null);
+  }, []);
   useEffect(() => {
     if (runtimeGeneration.current === generation) runtime.current?.setBlocked(dialog !== null);
     if (dialog) resetTouch();
@@ -418,6 +447,14 @@ export function useWorldExplorer() {
     setPanels,
     map,
     setMap,
+    landmarkPanelOpen,
+    setLandmarkPanelOpen,
+    selectedLandmark,
+    selectedFlyTarget,
+    selectLandmark,
+    clearLandmark,
+    landmarkMarkersVisible,
+    setLandmarkMarkersVisible,
     dialog,
     setDialog,
     feedback,

@@ -20,6 +20,8 @@ import { getDaNangClockData, calculateDaNangSolarData } from '@/worlds/danang/en
 import type { NormalizedWeatherState } from '@/integrations/weather/type';
 import type { GisMode } from '@/worlds/danang/gis-mode';
 import type { GisLayerResult } from '@/worlds/danang/gis-layer';
+import { DANANG_LANDMARKS } from '@/worlds/danang/data/danang-landmarks';
+import { easeInOutCubic, flyDurationMs, interpolateYaw, landmarkWorldPosition, type FlyTarget } from '../landmarks';
 
 export const idleTarget = (): ActiveInteractionTargetState => ({
   targetId: null,
@@ -72,6 +74,8 @@ export interface WorldSnapshot {
   perf: PlayerRuntimeState['perf'];
   target: ActiveInteractionTargetState;
   mapStatus: 'initializing' | 'ready' | 'unavailable';
+  /** True while a landmark fly-to is animating the character. */
+  flying: boolean;
 }
 export type RuntimeStatus = 'loading' | 'ready' | 'unsupported' | 'context-lost' | 'error';
 export interface WorldBindings {
@@ -183,6 +187,58 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
     const world = createDaNangScene(registry, scope, terrain, { gisEnabled: gisMode === 'real' });
     activeGisLayer = world.gisLayer;
     const { scene, characterRig, dustParticles } = world;
+    // Landmark markers: one merged THREE.Points draw call for every
+    // landmark whose representative point lies on the active terrain,
+    // plus one ring mesh for the selected landmark. In the synthetic
+    // world (180 m, not geographic) no landmark is on-terrain, so the
+    // points cloud is empty instead of faking geographic placement.
+    const landmarkPositions = new Map<string, { x: number; y: number; z: number }>();
+    for (const landmark of DANANG_LANDMARKS) {
+      const point = landmarkWorldPosition(landmark);
+      const sample = terrain.sampleElevation(point.x, point.z);
+      if (sample.status === 'ok' && sample.elevationMeters !== null) {
+        landmarkPositions.set(landmark.id, { x: point.x, y: sample.elevationMeters, z: point.z });
+      }
+    }
+    const markerGeometry = scope.own(new THREE.BufferGeometry());
+    markerGeometry.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute(
+        Array.from(landmarkPositions.values()).flatMap((point) => [point.x, point.y + 7, point.z]),
+        3
+      )
+    );
+    const markerMaterial = scope.own(
+      new THREE.PointsMaterial({
+        color: 0x38bdf8,
+        size: 9,
+        sizeAttenuation: false,
+        transparent: true,
+        opacity: 0.85,
+        depthTest: false,
+      })
+    );
+    const landmarkMarkers = new THREE.Points(markerGeometry, markerMaterial);
+    landmarkMarkers.renderOrder = 10;
+    landmarkMarkers.frustumCulled = false;
+    scene.add(landmarkMarkers);
+    const selectedRingGeometry = scope.own(new THREE.RingGeometry(4.2, 5.4, 40));
+    const selectedRingMaterial = scope.own(
+      new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
+    );
+    const selectedRing = new THREE.Mesh(selectedRingGeometry, selectedRingMaterial);
+    selectedRing.rotation.x = -Math.PI / 2;
+    selectedRing.visible = false;
+    scene.add(selectedRing);
+    // Landmark fly-to state. Null when the character is under user control.
+    let flight: {
+      fromX: number;
+      fromZ: number;
+      fromYaw: number;
+      target: FlyTarget;
+      startedAt: number;
+      durationMs: number;
+    } | null = null;
     const environment = createEnvironmentSystem(world);
     const camera = new THREE.PerspectiveCamera(
       GAME_CONFIG.camera.fov,
@@ -384,7 +440,38 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
               solar = calculateDaNangSolarData(getDaNangClockData());
               lastSolar = now;
             }
-            if (!blocked) controller.update(dt, keyboard, joystick, actions);
+            if (flight) {
+              // Any deliberate movement input cancels the flight and hands
+              // control straight back to the user.
+              const userInput =
+                keyboard.forward ||
+                keyboard.backward ||
+                keyboard.left ||
+                keyboard.right ||
+                keyboard.jump ||
+                joystick.active ||
+                actions.jump;
+              if (userInput || blocked) {
+                flight = null;
+              } else {
+                const progress = Math.min(1, (now - flight.startedAt) / flight.durationMs);
+                const eased = easeInOutCubic(progress);
+                state.position.x = flight.fromX + (flight.target.x - flight.fromX) * eased;
+                state.position.z = flight.fromZ + (flight.target.z - flight.fromZ) * eased;
+                const sample = terrain.sampleElevation(state.position.x, state.position.z);
+                if (sample.status === 'ok' && sample.elevationMeters !== null) {
+                  state.position.y = sample.elevationMeters;
+                  state.surfaceHeight = sample.elevationMeters;
+                }
+                state.velocity.set(0, 0, 0);
+                state.horizontalSpeed = 0;
+                state.isGrounded = true;
+                state.cameraYaw = interpolateYaw(flight.fromYaw, flight.target.cameraYaw, eased);
+                state.rotationY = state.cameraYaw + Math.PI;
+                if (progress >= 1) flight = null;
+              }
+            }
+            if (!blocked && !flight) controller.update(dt, keyboard, joystick, actions);
             updateHumanoidAnimation(characterRig, state, timers, dt);
             characterRig.root.position.copy(state.position);
             characterRig.root.rotation.y = state.rotationY;
@@ -531,6 +618,7 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
                 perf: { ...perf },
                 target: { ...target },
                 mapStatus,
+                flying: flight !== null,
               });
               lastHud = now;
             }
@@ -615,7 +703,57 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
       action(action: 'sprint' | 'sprintLatched' | 'jump', value: boolean) {
         actions[action] = value;
       },
+      /**
+       * Fly the character to a landmark viewpoint. With `instant` (the
+       * prefers-reduced-motion path) the character is placed directly;
+       * otherwise the update loop eases position + camera yaw over a
+       * distance-scaled duration. Movement input cancels mid-flight.
+       */
+      flyTo(target: FlyTarget, instant: boolean) {
+        input.release();
+        if (instant) {
+          flight = null;
+          state.position.x = target.x;
+          state.position.z = target.z;
+          const sample = terrain.sampleElevation(target.x, target.z);
+          if (sample.status === 'ok' && sample.elevationMeters !== null) {
+            state.position.y = sample.elevationMeters;
+            state.surfaceHeight = sample.elevationMeters;
+          }
+          state.velocity.set(0, 0, 0);
+          state.horizontalSpeed = 0;
+          state.isGrounded = true;
+          state.cameraYaw = target.cameraYaw;
+          state.rotationY = target.cameraYaw + Math.PI;
+          lookAt.set(target.x, state.position.y + GAME_CONFIG.camera.lookAtHeightOffset, target.z);
+          mapDirty = true;
+          return;
+        }
+        const distance = Math.hypot(target.x - state.position.x, target.z - state.position.z);
+        flight = {
+          fromX: state.position.x,
+          fromZ: state.position.z,
+          fromYaw: state.cameraYaw,
+          target,
+          startedAt: performance.now(),
+          durationMs: flyDurationMs(distance),
+        };
+      },
+      setLandmarksVisible(visible: boolean) {
+        landmarkMarkers.visible = visible;
+        if (!visible) selectedRing.visible = false;
+      },
+      setSelectedLandmark(landmarkId: string | null) {
+        const point = landmarkId ? landmarkPositions.get(landmarkId) : undefined;
+        if (!point) {
+          selectedRing.visible = false;
+          return;
+        }
+        selectedRing.position.set(point.x, point.y + 0.35, point.z);
+        selectedRing.visible = landmarkMarkers.visible;
+      },
       reset() {
+        flight = null;
         input.release();
         const { perf, isPointerLocked } = state;
         Object.assign(state, createPlayerState(terrain), { perf, isPointerLocked });

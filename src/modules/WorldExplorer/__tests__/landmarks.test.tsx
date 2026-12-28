@@ -1,0 +1,155 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { NextIntlClientProvider } from 'next-intl';
+import { messages } from '@/messages';
+import { DANANG_LANDMARKS } from '@/worlds/danang/data/danang-landmarks';
+import {
+  easeInOutCubic,
+  filterLandmarks,
+  flyDurationMs,
+  interpolateYaw,
+  isInsidePilot,
+  landmarkWorldPosition,
+  normalizeSearchText,
+  resolveFlyTarget,
+} from '../landmarks';
+import { LandmarkPanel } from '../components/LandmarkPanel';
+import type { WorldExplorerModel } from '../hooks/useWorldExplorer';
+
+vi.mock('@/hooks', async () => await import('@/hooks/useTranslations'));
+
+const byId = (id: string) => {
+  const landmark = DANANG_LANDMARKS.find((entry) => entry.id === id);
+  if (!landmark) throw new Error(`missing landmark ${id}`);
+  return landmark;
+};
+
+describe('landmark dataset', () => {
+  it('carries OSM provenance for every entry and unique ids', () => {
+    expect(DANANG_LANDMARKS.length).toBeGreaterThanOrEqual(20);
+    expect(new Set(DANANG_LANDMARKS.map((entry) => entry.id)).size).toBe(DANANG_LANDMARKS.length);
+    for (const landmark of DANANG_LANDMARKS) {
+      expect(landmark.osmId).toBeGreaterThan(0);
+      expect(['node', 'way', 'relation']).toContain(landmark.osmType);
+      expect(landmark.latitudeDeg).toBeGreaterThan(15.9);
+      expect(landmark.latitudeDeg).toBeLessThan(16.2);
+      expect(landmark.longitudeDeg).toBeGreaterThan(108.1);
+      expect(landmark.longitudeDeg).toBeLessThan(108.35);
+    }
+  });
+
+  it('derives inside-pilot from the bbox, honestly flagging famous outside landmarks', () => {
+    expect(isInsidePilot(byId('san-bay-quoc-te-da-nang'))).toBe(true);
+    expect(isInsidePilot(byId('cong-vien-29-thang-3'))).toBe(true);
+    expect(isInsidePilot(byId('cau-rong'))).toBe(false);
+    expect(isInsidePilot(byId('bai-bien-my-khe'))).toBe(false);
+    // Chợ Cồn's representative point sits just north of the pilot edge.
+    expect(isInsidePilot(byId('cho-con'))).toBe(false);
+  });
+});
+
+describe('landmark search filtering', () => {
+  it('normalizes Vietnamese diacritics and case', () => {
+    expect(normalizeSearchText('Cầu Rồng')).toBe('cau rong');
+    expect(normalizeSearchText('Đà Nẵng')).toBe('da nang');
+    expect(normalizeSearchText('  CHỢ Hàn ')).toBe('cho han');
+  });
+
+  it('matches without diacritics in both languages', () => {
+    expect(filterLandmarks('cau rong').map((entry) => entry.id)).toEqual(['cau-rong']);
+    expect(filterLandmarks('dragon').map((entry) => entry.id)).toEqual(['cau-rong']);
+    expect(filterLandmarks('CHO').length).toBeGreaterThanOrEqual(4);
+    expect(filterLandmarks('khong-ton-tai-xyz')).toEqual([]);
+    expect(filterLandmarks('')).toHaveLength(DANANG_LANDMARKS.length);
+  });
+});
+
+describe('landmark world projection and fly target', () => {
+  it('projects lat/lon through the WGS84 anchor math', () => {
+    const airport = landmarkWorldPosition(byId('san-bay-quoc-te-da-nang'));
+    // Airport is south-west of the 16.0544/108.2022 anchor.
+    expect(airport.x).toBeLessThan(0);
+    expect(airport.z).toBeGreaterThan(0);
+    const dragon = landmarkWorldPosition(byId('cau-rong'));
+    // Dragon Bridge is ~2.7 km east and ~0.75 km north of the anchor.
+    expect(dragon.x).toBeGreaterThan(2600);
+    expect(dragon.x).toBeLessThan(2900);
+    expect(dragon.z).toBeLessThan(-650);
+    expect(dragon.z).toBeGreaterThan(-850);
+  });
+
+  it('places an unclamped viewpoint 55 m from an in-pilot landmark on DEM coverage', () => {
+    const coverage = { minXMeters: -1500, maxXMeters: 1500, minZMeters: -1500, maxZMeters: 1500 };
+    const target = resolveFlyTarget(byId('san-bay-quoc-te-da-nang'), coverage, 2100);
+    expect(target.clamped).toBe(false);
+    expect(target.distanceToLandmarkMeters).toBeCloseTo(55, 0);
+  });
+
+  it('clamps the viewpoint into the synthetic world and reports it', () => {
+    const coverage = { minXMeters: -90, maxXMeters: 90, minZMeters: -90, maxZMeters: 90 };
+    const target = resolveFlyTarget(byId('cau-rong'), coverage, 68);
+    expect(target.clamped).toBe(true);
+    expect(Math.hypot(target.x, target.z)).toBeLessThanOrEqual(68.001);
+    expect(target.distanceToLandmarkMeters).toBeGreaterThan(2000);
+  });
+
+  it('bounds flight duration and eases symmetrically', () => {
+    expect(flyDurationMs(10)).toBe(650);
+    expect(flyDurationMs(100000)).toBe(4200);
+    expect(easeInOutCubic(0)).toBe(0);
+    expect(easeInOutCubic(0.5)).toBeCloseTo(0.5);
+    expect(easeInOutCubic(1)).toBe(1);
+    expect(interpolateYaw(3.1, -3.1, 0.5)).toBeCloseTo(Math.PI, 1);
+  });
+});
+
+describe('landmark panel interaction', () => {
+  const renderPanel = () => {
+    const selectLandmark = vi.fn();
+    const setLandmarkPanelOpen = vi.fn();
+    const model = {
+      t: (key: string) => key,
+      landmarkPanelOpen: true,
+      setLandmarkPanelOpen,
+      selectedLandmark: null,
+      selectedFlyTarget: null,
+      selectLandmark,
+      clearLandmark: vi.fn(),
+      landmarkMarkersVisible: true,
+      setLandmarkMarkersVisible: vi.fn(),
+      snapshot: null,
+    } as unknown as WorldExplorerModel;
+    render(
+      <NextIntlClientProvider locale='vi' messages={messages.vi}>
+        <LandmarkPanel model={model} />
+      </NextIntlClientProvider>
+    );
+    return { selectLandmark, setLandmarkPanelOpen };
+  };
+
+  it('filters by diacritic-free query and selects with Enter', () => {
+    const { selectLandmark } = renderPanel();
+    const input = screen.getByRole('combobox');
+    fireEvent.change(input, { target: { value: 'cau rong' } });
+    expect(screen.getByRole('option', { name: /Cầu Rồng/ })).toBeInTheDocument();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(selectLandmark).toHaveBeenCalledWith(expect.objectContaining({ id: 'cau-rong' }));
+  });
+
+  it('moves the highlight with arrow keys and closes with Escape', () => {
+    const { selectLandmark, setLandmarkPanelOpen } = renderPanel();
+    const input = screen.getByRole('combobox');
+    fireEvent.change(input, { target: { value: 'cho' } });
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(selectLandmark).toHaveBeenCalledOnce();
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(setLandmarkPanelOpen).toHaveBeenCalledWith(false);
+  });
+
+  it('shows an honest empty state when nothing matches', () => {
+    renderPanel();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'xyz-khong-co' } });
+    expect(screen.getByText(messages.vi.worldExplorer.landmarkNoResults)).toBeInTheDocument();
+  });
+});

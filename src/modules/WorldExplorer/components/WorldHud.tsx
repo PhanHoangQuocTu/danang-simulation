@@ -46,6 +46,7 @@ import {
   Footprints,
   ArrowUpCircle,
   NavigationArrowIcon,
+  Search,
 } from './Icons';
 
 type CopyKey = keyof typeof messages.en.worldExplorer;
@@ -249,6 +250,15 @@ export function MiniMap({ model: m }: { model: WorldExplorerModel }) {
         </div>
       </div>
       <nav className='world-toolbar' aria-label={t('controls')}>
+        <HudButton
+          active={m.landmarkPanelOpen}
+          expanded={m.landmarkPanelOpen}
+          label={t('landmarks')}
+          onClick={() => m.setLandmarkPanelOpen(!m.landmarkPanelOpen)}
+        >
+          <Search />
+          {t('landmarks')}
+        </HudButton>
         <HudButton label={`${t('reset')} (R)`} onClick={() => m.onCommand('reset')}>
           <RotateCcw />
           {t('reset')}
