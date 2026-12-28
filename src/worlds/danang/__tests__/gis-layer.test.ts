@@ -17,13 +17,36 @@ describe('Phase 17 GIS layer', () => {
     expect(layer.normalized.rejected).toHaveLength(0);
     expect(layer.extrudedBuildings).toBe(182); // 26 known + 156 estimated heights
     expect(layer.footprintBuildings).toBe(5665); // unknown heights stay flat
-    expect(layer.group.children).toHaveLength(4); // roads, junctions, buildings, footprints
+    // 24 kept runs carry a real OSM bridge tag and are built as bridges.
+    expect(layer.bridgeRuns).toBe(24);
+    expect(layer.bridgePiers).toBeGreaterThan(0);
+    expect(layer.iconicBridges).toEqual(['Cầu Rồng', 'Cầu Trần Thị Lý', 'Cầu Sông Hàn', 'Cầu Thuận Phước']);
+    expect(layer.group.children).toHaveLength(7);
     expect(layer.roadTriangles).toBeGreaterThan(0);
     expect(layer.buildingTriangles).toBeGreaterThan(0);
     expect(layer.junctionTriangles).toBeGreaterThan(0);
     expect(layer.footprintTriangles).toBeGreaterThan(0);
+    expect(layer.bridgeTriangles).toBeGreaterThan(0);
+    expect(layer.bridgeStructureTriangles).toBeGreaterThan(0);
+    const totalTriangles =
+      layer.roadTriangles +
+      layer.junctionTriangles +
+      layer.bridgeTriangles +
+      layer.bridgeStructureTriangles +
+      layer.buildingTriangles +
+      layer.footprintTriangles;
+    // Readability pass budget: at most ~1.5x the 181,482-triangle baseline.
+    expect(totalTriangles).toBeLessThan(272_000);
     const names = layer.group.children.map((child) => child.name);
-    expect(names).toEqual(['gis-roads', 'gis-junctions', 'gis-buildings', 'gis-footprints']);
+    expect(names).toEqual([
+      'gis-roads',
+      'gis-junctions',
+      'gis-bridges',
+      'gis-bridge-structures',
+      'gis-buildings',
+      'gis-footprints',
+      'gis-footprint-outlines',
+    ]);
     terrain.dispose();
     scope.dispose();
   });

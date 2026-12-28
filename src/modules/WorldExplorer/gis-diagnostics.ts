@@ -53,7 +53,9 @@ export function runGisDiagnosticsSuite(layer: GisLayerResult | null, mode: GisMo
   add(
     5,
     layer === null || layer.skippedRoads === 0,
-    layer === null ? na : `${stats!.roadRuns - layer.skippedRoads}/${stats!.roadRuns} road runs draped on terrain`
+    layer === null
+      ? na
+      : `${stats!.roadRuns - layer.skippedRoads}/${stats!.roadRuns} road runs placed (${layer.bridgeRuns} OSM bridge runs as decks on ${layer.bridgePiers} piers, clearance visual estimate; structures: ${layer.iconicBridges.join(', ') || 'none'})`
   );
   add(
     6,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildBuildingGeometry,
+  buildFootprintOutlines,
   buildJunctionDiscs,
   buildRoadRibbon,
   mergeGeometries,
@@ -129,6 +130,26 @@ describe('GIS geometry', () => {
     expect(built!.topY).toBeCloseTo(5, 9);
     const positions = built!.geometry.attributes.position!;
     for (let i = 0; i < positions.count; i++) expect(positions.getY(i)).toBeCloseTo(5.05, 5);
+    // Coloured as a pale roof plan, with a crisp outline available.
+    expect(built!.geometry.attributes.color).toBeDefined();
+    const outlines = buildFootprintOutlines([{ building: building(null, 'unknown'), baseY: 5 }]);
+    expect(outlines).not.toBeNull();
+    expect(outlines!.attributes.position!.count).toBe(8); // 4 edges x 2 endpoints
+    outlines!.dispose();
+    built!.geometry.dispose();
+  });
+
+  it('paints extruded walls with window bands and a distinct roof colour', () => {
+    const built = buildBuildingGeometry(building(12, 'known'), flat);
+    expect(built).not.toBeNull();
+    const colors = built!.geometry.attributes.color!;
+    expect(colors).toBeDefined();
+    const distinct = new Set<string>();
+    for (let i = 0; i < colors.count; i++) {
+      distinct.add(`${colors.getX(i).toFixed(2)},${colors.getY(i).toFixed(2)},${colors.getZ(i).toFixed(2)}`);
+    }
+    // Wall tones (shaded per facade), window band, roof/parapet.
+    expect(distinct.size).toBeGreaterThanOrEqual(4);
     built!.geometry.dispose();
   });
 

@@ -19,7 +19,9 @@ describe('Phase 17 GIS scene integration', () => {
     expect(registry.getAll()).toHaveLength(3);
     const gisGroup = world.scene.getObjectByName('danang-gis-pilot');
     expect(gisGroup).toBeDefined();
-    expect(gisGroup!.children).toHaveLength(4);
+    // Roads, junctions, bridge decks+piers, bridge structures,
+    // buildings, footprints, footprint outlines (2026-12-28).
+    expect(gisGroup!.children).toHaveLength(7);
     provider.dispose();
     scope.dispose();
   });

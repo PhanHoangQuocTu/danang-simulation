@@ -120,3 +120,16 @@ info `#38bdf8` 8.49 / 6.44 / 5.98 : 1 (thứ tự: cảnh tối / trời xanh / 
   danh nào nằm trên thế giới 180 m đó.
 - Bay tới tôn trọng `prefers-reduced-motion` (đặt thẳng tới điểm) và hủy
   ngay khi người dùng nhấn phím/joystick di chuyển.
+
+## Cầu và tòa nhà GIS (2026-12-28)
+
+- Đường mang tag `bridge` thật của OpenStreetMap dựng thành cầu: mặt
+  cầu nâng trên nước/đất với lan can và trụ; độ nâng là ước lượng thị
+  giác ghi rõ trong diagnostics/docs, không phải cao độ đo đạc.
+- Cầu Rồng (vòm), Trần Thị Lý + Sông Hàn (dây văng), Thuận Phước
+  (dây võng) có cấu trúc cách điệu theo tag `bridge:structure` thật;
+  màu nhấn riêng từng cầu, kích thước ước lượng thị giác.
+- Tòa nhà có chiều cao thật/ước lượng từ số tầng: tường màu trung
+  tính biến thiên theo tòa, dải cửa sổ procedural, mái phẳng màu theo
+  loại nhà. Tòa nhà không rõ chiều cao giữ footprint phẳng có màu +
+  viền, không bao giờ dựng khối bịa.
