@@ -76,9 +76,10 @@ describe('Phase 16 terrain mesh from the active provider', () => {
       if (centre.status === 'ok') expect(vertexY(mesh, centreIndex)).toBeCloseTo(centre.elevationMeters, 4);
       // No vertical exaggeration: mesh Y equals sampled elevation.
       expect(mesh.position.y).toBe(0);
-      // Water/sand tinting (fidelity v2 2026-12-28): source 0 m cells
-      // (sea + Han river) render murky green-brown like the real Han
-      // River in photos, near-zero shore cells sandy.
+      // Water tinting (fidelity v4 2026-12-29): source 0 m cells
+      // (sea + Han river) render sky-reflective water; the near-zero
+      // shore band is muted wet stone, never beach-sand tan (owner
+      // report: tan strip below the Han River read as land).
       const colors = mesh.geometry.attributes.color as unknown as {
         getX: (i: number) => number;
         getY: (i: number) => number;
@@ -94,7 +95,7 @@ describe('Phase 16 terrain mesh from the active provider', () => {
         if (r > 0.45 && g > 0.3 && r > b * 1.8) sand += 1;
       }
       expect(water).toBeGreaterThan(1000);
-      expect(sand).toBeGreaterThan(0);
+      expect(sand).toBe(0);
     } finally {
       scope.dispose();
     }

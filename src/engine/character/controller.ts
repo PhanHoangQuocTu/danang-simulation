@@ -3,10 +3,24 @@ import * as THREE from 'three';
 import { GAME_CONFIG } from '../core/const';
 import type { PlayerRuntimeState, KeyboardInputState, JoystickInput } from '../core/type';
 import type { TerrainProvider } from '../terrain/type';
+import { resolveStaticColliders, type StaticCollider } from './colliders';
 
 export interface CharacterEnvironment {
   /** Single elevation owner: mesh, grounding and collision read it, never a formula. */
   terrain: TerrainProvider;
+  /**
+   * Static XZ colliders registered by the scene builder (railings,
+   * benches, trees, walls). Ground walking only: fly-to/tour set the
+   * position directly and never reach this controller.
+   */
+  colliders?: readonly StaticCollider[];
+  /**
+   * Presentation-surface lift above raw terrain at (x, z), e.g. the
+   * Bach Dang brick promenade ribbon floats 0.18 m over the DEM so
+   * terrain triangles do not poke through; without this the feet
+   * sank that far into the paving. Zero outside detailed segments.
+   */
+  groundLiftMeters?(x: number, z: number): number;
   onLanding?(x: number, y: number, z: number): void;
 }
 
@@ -114,6 +128,11 @@ export function createCharacterController(state: PlayerRuntimeState, environment
       const resolvedXZ = environment.terrain.resolveHorizontalCollisions(nextX, nextZ, nextY, physics.playerRadius);
       nextX = resolvedXZ.x;
       nextZ = resolvedXZ.z;
+      if (environment.colliders && environment.colliders.length > 0) {
+        const resolvedStatic = resolveStaticColliders(nextX, nextZ, physics.playerRadius, environment.colliders);
+        nextX = resolvedStatic.x;
+        nextZ = resolvedStatic.z;
+      }
 
       if (boundary.kind === 'circle') {
         const distFromCenter = Math.hypot(nextX, nextZ);
@@ -133,7 +152,7 @@ export function createCharacterController(state: PlayerRuntimeState, environment
       if (support.status !== 'ok' || support.elevationMeters === null) {
         throw new Error(`No terrain support surface at (${nextX}, ${nextZ}): ${support.status}`);
       }
-      const surfaceY = support.elevationMeters;
+      const surfaceY = support.elevationMeters + (environment.groundLiftMeters?.(nextX, nextZ) ?? 0);
       const terrainY = support.terrainElevationMeters ?? surfaceY;
       state.surfaceHeight = surfaceY;
 

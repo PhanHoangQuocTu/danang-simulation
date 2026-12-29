@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { StaticCollider } from '@/engine/character/colliders';
 import type { ResourceScope } from '@/engine/core/resources';
 import { geoToWorld } from '@/engine/geospatial/core';
 import { buildBuildingGeometry, mergeGeometries, paintGeometry, type ElevationSampler } from '@/engine/gis/geometry';
@@ -38,6 +39,15 @@ import { DANANG_GEO_REFERENCE } from './georeference';
  *   flat footprints;
  * - the Han River water surface level/colour (DEM river cells are
  *   0 m; the plane sits at 0.18 m so it reads as water over them).
+ *
+ * Fidelity v4 (2026-12-29, owner-reported defects): static XZ
+ * colliders for the railing, furniture, trees, vehicles and
+ * frontage walls (the character previously walked through
+ * everything; the DEM provider has no colliders), a steep stone
+ * embankment wall meeting the water instead of a wide tan/green
+ * slope, and muted flower-bed soil. Collision scope is this
+ * segment only; generic GIS buildings elsewhere remain pass-through
+ * and the boardwalk stays visual behind the railing line.
  *
  * Fidelity v3 (2026-12-29, owner feedback: river must read as
  * water, correct colours/objects/businesses, Dragon Bridge still
@@ -107,6 +117,39 @@ export const HAN_RIVER_WATER = {
   specularHex: 0xd6ecec,
   shininess: 110,
 } as const;
+
+/**
+ * Presentation-surface lift inside the detailed segment: ribbons
+ * float 0.18 m over the DEM (see buildBachDangSegment), so the
+ * character support surface rises by the same amount or the feet
+ * sink into the brick paving. Zero outside the segment footprint.
+ */
+/**
+ * Han River channel corridor in world metres. The 30 m DEM grid
+ * interpolates the ~5 m bank down to 0 m river cells over a whole
+ * cell, so without carving, a wide green/tan terrain slope pokes
+ * through the water plane along both banks (owner-reported v4).
+ * Terrain-mesh vertices inside this corridor below bank height are
+ * depressed under the water plane; the stone embankment wall and
+ * the east-bank frontage hide the corridor edges. Edges extend
+ * under the promenade / east-bank frontage on purpose: with 30 m
+ * vertices, a corridor starting at the railing still leaves the
+ * bank-to-river triangle slope above the water plane for ~10 m
+ * (verified in the v4 screenshot iteration).
+ */
+export const HAN_RIVER_CORRIDOR = {
+  minXMeters: 2335,
+  maxXMeters: 2905,
+  minZMeters: -1400,
+  maxZMeters: -420,
+  bankHeightMeters: 7,
+} as const;
+
+export function bachDangGroundLiftMeters(x: number, z: number): number {
+  const inside =
+    x >= 2255 && x <= 2375 && z >= BACH_DANG_SEGMENT.minZMeters - 12 && z <= BACH_DANG_SEGMENT.maxZMeters + 55;
+  return inside ? 0.18 : 0;
+}
 
 /**
  * Named businesses signed in the scene. Basis for every entry: the
@@ -307,6 +350,8 @@ export interface BachDangSegmentResult {
   /** Red/green navigation buoys in the channel. */
   readonly navigationBuoys: number;
   readonly segmentLengthMeters: number;
+  /** Static XZ colliders for everything placed in the segment. */
+  readonly colliders: readonly StaticCollider[];
 }
 
 type Rgb = readonly [number, number, number];
@@ -317,12 +362,12 @@ const PAVE_JOINT: Rgb = [0.45, 0.26, 0.19];
 const SIDEWALK: Rgb = [0.6, 0.42, 0.34];
 const KERB: Rgb = [0.78, 0.79, 0.8];
 const URBAN_GROUND: Rgb = [0.52, 0.5, 0.46];
-const EMBANKMENT: Rgb = [0.58, 0.6, 0.56];
+const EMBANKMENT: Rgb = [0.34, 0.36, 0.35];
 const RAILING: Rgb = [0.24, 0.34, 0.32];
-const FLOWER_BED_GREEN: Rgb = [0.16, 0.42, 0.2];
-const HEDGE_GREEN: Rgb = [0.13, 0.38, 0.18];
-const BOARDWALK_WOOD: Rgb = [0.55, 0.38, 0.24];
-const BOARDWALK_WOOD_DARK: Rgb = [0.42, 0.28, 0.17];
+const FLOWER_BED_GREEN: Rgb = [0.3, 0.23, 0.15];
+const HEDGE_GREEN: Rgb = [0.13, 0.25, 0.13];
+const BOARDWALK_WOOD: Rgb = [0.34, 0.23, 0.14];
+const BOARDWALK_WOOD_DARK: Rgb = [0.26, 0.17, 0.1];
 
 interface CentrelineSample {
   readonly x: number;
@@ -590,6 +635,10 @@ export function buildBachDangSegment(
   const segmentLength = samples[samples.length - 1]!.distance;
   const group = new THREE.Group();
   group.name = 'bach-dang-segment';
+  const colliders: StaticCollider[] = [];
+  const addCircleColliders = (spots: readonly { x: number; z: number }[], radius: number) => {
+    for (const spot of spots) colliders.push({ kind: 'circle', x: spot.x, z: spot.z, radius });
+  };
   let triangles = 0;
   let drawCalls = 0;
   const addMesh = (geometry: THREE.BufferGeometry, material: THREE.Material, name: string, shadows = false) => {
@@ -659,7 +708,7 @@ export function buildBachDangSegment(
   pushRibbon(6.7, 7.15, 0.3, KERB);
   pushRibbon(-7.15, -6.7, 0.3, KERB);
   // Flower bed strip along the railing (photo feature) + hedge line.
-  pushRibbon(20.6, 22.9, 0.24, FLOWER_BED_GREEN);
+  pushRibbon(21.3, 22.8, 0.24, FLOWER_BED_GREEN);
   pushRibbon(20.45, 20.65, 0.34, HEDGE_GREEN);
   // Pale concrete coping at the promenade water edge (shoreline
   // contrast so the bank/water boundary reads at a glance).
@@ -716,15 +765,16 @@ export function buildBachDangSegment(
   }
   // Drainage / pattern-break line down the brick promenade.
   pushRibbon(15.2, 15.42, 0.2, PAVE_JOINT);
-  // Embankment slope from the promenade edge down to the water: a
-  // presentation surface over the DEM bank cells (which slope as
-  // green DSM), flattened from the promenade edge to water level so
-  // the bank reads as built riverfront.
+  // Steep stone embankment wall from the promenade edge down to the
+  // water (owner-reported v4: the previous 17.5 m tan slope plus
+  // bright green flower strip read as land below the river; the
+  // real Bach Dang bank is railing -> stone embankment -> water).
+  // Toe at offset 26.2 m, only ~2.7 m east of the promenade edge.
   for (let i = 1; i < samples.length; i++) {
     const a = offsetPoint(samples[i - 1]!, 23.5);
     const b = offsetPoint(samples[i]!, 23.5);
-    const aToe = offsetPoint(samples[i - 1]!, 41);
-    const bToe = offsetPoint(samples[i]!, 41);
+    const aToe = offsetPoint(samples[i - 1]!, 26.2);
+    const bToe = offsetPoint(samples[i]!, 26.2);
     quads.quad(
       { x: a.x, y: groundY(a.x, a.z, 0.18), z: a.z },
       { x: b.x, y: groundY(b.x, b.z, 0.18), z: b.z },
@@ -733,8 +783,8 @@ export function buildBachDangSegment(
       EMBANKMENT
     );
     // Pale waterline strip where the embankment meets the river.
-    const aFoam = offsetPoint(samples[i - 1]!, 39.2);
-    const bFoam = offsetPoint(samples[i]!, 39.2);
+    const aFoam = offsetPoint(samples[i - 1]!, 25.4);
+    const bFoam = offsetPoint(samples[i]!, 25.4);
     quads.quad(
       { x: aFoam.x, y: 0.24, z: aFoam.z },
       { x: bFoam.x, y: 0.24, z: bFoam.z },
@@ -759,6 +809,12 @@ export function buildBachDangSegment(
         RAILING
       );
     }
+  }
+  // Railing collision line: the character cannot cross into the river.
+  for (let i = 1; i < samples.length; i++) {
+    const a = offsetPoint(samples[i - 1]!, 23.1);
+    const b = offsetPoint(samples[i]!, 23.1);
+    colliders.push({ kind: 'segment', ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 0.16 });
   }
   surfaces.push(...quads.geometries);
   {
@@ -874,7 +930,9 @@ export function buildBachDangSegment(
 
   // Curved wooden boardwalk jutting over the water south of spawn
   // (photo feature near the APEC park section): plank deck on posts,
-  // following a shallow arc east of the railing line.
+  // following a shallow arc east of the railing line. Deck sits at
+  // pier height just above the water (v4: at promenade height the
+  // pale deck read as tan land below the river in owner screenshots).
   {
     const boardwalk = new QuadBuilder();
     const arcSamples = samples.filter((sample) => sample.z <= -850 && sample.z >= -924);
@@ -886,8 +944,8 @@ export function buildBachDangSegment(
       const bIn = offsetPoint(b, 22.6);
       const aOut = offsetPoint(a, bulge(a));
       const bOut = offsetPoint(b, bulge(b));
-      const yA = groundY(aIn.x, aIn.z, 0.32);
-      const yB = groundY(bIn.x, bIn.z, 0.32);
+      const yA = HAN_RIVER_WATER.levelMeters + 0.85;
+      const yB = HAN_RIVER_WATER.levelMeters + 0.85;
       boardwalk.quad(
         { x: aIn.x, y: yA, z: aIn.z },
         { x: aOut.x, y: yA - 0.25, z: aOut.z },
@@ -896,7 +954,7 @@ export function buildBachDangSegment(
         i % 2 === 0 ? BOARDWALK_WOOD : BOARDWALK_WOOD_DARK
       );
       if (i % 3 === 0) {
-        boardwalk.box(aOut.x, aOut.z, 1, 0, 0.32, 0.32, -1.2, yA - 0.25, BOARDWALK_WOOD_DARK);
+        boardwalk.box(aOut.x, aOut.z, 1, 0, 0.32, 0.32, -1.2, yA - 0.1, BOARDWALK_WOOD_DARK);
       }
     }
     if (boardwalk.geometries.length > 0) {
@@ -924,6 +982,7 @@ export function buildBachDangSegment(
       })
     );
     addMesh(shell, shellMaterial, 'apec-shell-pavilion', true);
+    colliders.push({ kind: 'circle', x: 2286, z: -668, radius: 24 });
     const lattice = new THREE.SphereGeometry(26.4, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2);
     lattice.scale(1.25, 0.62, 0.9);
     lattice.translate(2286, shellY, -668);
@@ -1028,6 +1087,21 @@ export function buildBachDangSegment(
         cz += point.z;
       }
       cz /= building.outer.length;
+      // Frontage wall collision: footprint bounding-box walls
+      // (approximation of the real polygon, documented in header).
+      {
+        let minX = Number.POSITIVE_INFINITY;
+        for (const point of building.outer) if (point.x < minX) minX = point.x;
+        const walls: readonly (readonly [number, number, number, number])[] = [
+          [maxX, minZ, maxX, maxZ],
+          [minX, minZ, minX, maxZ],
+          [minX, minZ, maxX, minZ],
+          [minX, maxZ, maxX, maxZ],
+        ];
+        for (const [ax, az, bx, bz] of walls) {
+          colliders.push({ kind: 'segment', ax, az, bx, bz, radius: 0.25 });
+        }
+      }
       const facadeWidth = Math.max(4, (maxZ - minZ) * 0.86);
       const centreZ = (minZ + maxZ) / 2;
       // Street-level Y for shopfronts/canopies: DSM samples west of
@@ -1195,6 +1269,7 @@ export function buildBachDangSegment(
     const point = offsetPoint(sample, offset);
     treeSpots.push({ x: point.x, y: groundY(point.x, point.z, 0.18), z: point.z, dx: sample.dx, dz: sample.dz });
   }
+  addCircleColliders(treeSpots, 0.45);
   const trunkGeometry = new THREE.CylinderGeometry(0.22, 0.34, 4.6, 7);
   trunkGeometry.translate(0, 2.3, 0);
   addInstanced(
@@ -1242,6 +1317,7 @@ export function buildBachDangSegment(
   );
   // Palm trees along the railing (riverfront planting in photos).
   const palmSpots = placements(44, 66, 19.2);
+  addCircleColliders(palmSpots, 0.35);
   const palmTrunkGeometry = new THREE.CylinderGeometry(0.14, 0.22, 7.5, 6);
   palmTrunkGeometry.translate(0, 3.75, 0);
   addInstanced(palmTrunkGeometry, trunkMaterial, palmSpots, 'bach-dang-palm-trunks');
@@ -1307,6 +1383,10 @@ export function buildBachDangSegment(
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.35 })
   );
   const lightArches = addInstanced(archGeometry, archMaterial, archSpots, 'bach-dang-light-arches');
+  for (const spot of archSpots) {
+    colliders.push({ kind: 'circle', x: spot.x - 6.6, z: spot.z, radius: 0.35 });
+    colliders.push({ kind: 'circle', x: spot.x + 6.6, z: spot.z, radius: 0.35 });
+  }
   const archStripGeometry = new THREE.BoxGeometry(13.2, 0.16, 0.46);
   archStripGeometry.translate(0, 5.28, 0);
   const archStripMaterial = scope.own(
@@ -1367,6 +1447,16 @@ export function buildBachDangSegment(
     drawCalls++;
     group.add(carInstanced);
     vehicles += carSpots.length;
+    for (const spot of carSpots) {
+      colliders.push({
+        kind: 'segment',
+        ax: spot.x - spot.dx * 1.7,
+        az: spot.z - spot.dz * 1.7,
+        bx: spot.x + spot.dx * 1.7,
+        bz: spot.z + spot.dz * 1.7,
+        radius: 1.05,
+      });
+    }
     // Two buses.
     const busBuilder = new QuadBuilder();
     busBuilder.box(0, 0, 0, 1, 10.5, 2.5, 0.4, 3.1, [0.15, 0.55, 0.35]);
@@ -1386,6 +1476,16 @@ export function buildBachDangSegment(
     vehicles += addInstanced(busGeometry, carMaterial, busSpots, 'bach-dang-buses', (spot) =>
       Math.atan2(-spot.dz, spot.dx)
     );
+    for (const spot of busSpots) {
+      colliders.push({
+        kind: 'segment',
+        ax: spot.x - spot.dx * 4.4,
+        az: spot.z - spot.dz * 4.4,
+        bx: spot.x + spot.dx * 4.4,
+        bz: spot.z + spot.dz * 4.4,
+        radius: 1.45,
+      });
+    }
   }
 
   const metalMaterial = scope.own(
@@ -1400,6 +1500,7 @@ export function buildBachDangSegment(
   for (const geometry of lampBuilder.geometries) geometry.dispose();
   const lampSpots = placements(30, 40, 21.5);
   const lamps = addInstanced(lampGeometry, metalMaterial, lampSpots, 'bach-dang-lamps');
+  addCircleColliders(lampSpots, 0.24);
   const lampHeadGeometry = new THREE.BoxGeometry(0.7, 0.08, 0.22);
   lampHeadGeometry.translate(-2.15, 6.16, 0);
   const lampHeadMaterial = scope.own(
@@ -1423,12 +1524,26 @@ export function buildBachDangSegment(
   const benchGeometry = mergeGeometries(benchBuilder.geometries);
   for (const geometry of benchBuilder.geometries) geometry.dispose();
   const benchMaterial = scope.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
-  const benches = addInstanced(benchGeometry, benchMaterial, placements(36, 58, 19.5), 'bach-dang-benches');
+  const benchSpots = placements(36, 58, 19.5);
+  const benches = addInstanced(benchGeometry, benchMaterial, benchSpots, 'bach-dang-benches');
+  for (const spot of benchSpots) {
+    // Bench length runs north-south (geometry rotated -90 degrees).
+    colliders.push({
+      kind: 'segment',
+      ax: spot.x,
+      az: spot.z - 0.8,
+      bx: spot.x,
+      bz: spot.z + 0.8,
+      radius: 0.38,
+    });
+  }
 
   const binGeometry = new THREE.CylinderGeometry(0.3, 0.26, 0.75, 10);
   binGeometry.translate(0, 0.38, 0);
   paintGeometry(binGeometry, [0.2, 0.42, 0.3]);
-  const bins = addInstanced(binGeometry, benchMaterial, placements(45, 70, 13.5), 'bach-dang-bins');
+  const binSpots = placements(45, 70, 13.5);
+  const bins = addInstanced(binGeometry, benchMaterial, binSpots, 'bach-dang-bins');
+  addCircleColliders(binSpots, 0.42);
 
   // Cafe terraces on the west sidewalk (generic eatery/cafe street
   // life, no brand names): instanced table+chairs sets with coloured
@@ -1455,6 +1570,7 @@ export function buildBachDangSegment(
     const terraceMaterial = scope.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }));
     const terraceSpots = placements(21, 30, -8.9);
     cafeTerraces = addInstanced(terraceGeometry, terraceMaterial, terraceSpots, 'bach-dang-cafe-terraces');
+    addCircleColliders(terraceSpots, 1.35);
     const umbrellaGeometry = new THREE.ConeGeometry(1.85, 0.65, 10);
     umbrellaGeometry.translate(0, 2.65, 0);
     const umbrellaMaterial = scope.own(new THREE.MeshStandardMaterial({ roughness: 0.8, flatShading: true }));
@@ -1527,6 +1643,7 @@ export function buildBachDangSegment(
     drawCalls++;
     group.add(bikes);
     parkedMotorbikes = bikeSpots.length;
+    addCircleColliders(bikeSpots, 0.85);
   }
 
   // Street-name signs: blue board, white bilingual text, on the
@@ -1546,6 +1663,7 @@ export function buildBachDangSegment(
       const point = offsetPoint(sample, 9.5);
       const y = groundY(point.x, point.z, 0.18);
       poleBuilder.box(point.x, point.z, 1, 0, 0.09, 0.09, y, y + 3.1, RAILING);
+      colliders.push({ kind: 'circle', x: point.x, z: point.z, radius: 0.22 });
       const board = new THREE.PlaneGeometry(2.6, 0.82);
       board.rotateY(facingNorth ? Math.PI : 0);
       board.translate(point.x, y + 2.75, point.z);
@@ -1578,5 +1696,6 @@ export function buildBachDangSegment(
     tourBoats,
     navigationBuoys,
     segmentLengthMeters: Math.round(segmentLength),
+    colliders,
   };
 }

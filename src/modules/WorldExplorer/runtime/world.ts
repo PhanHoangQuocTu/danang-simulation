@@ -22,7 +22,7 @@ import type { NormalizedWeatherState } from '@/integrations/weather/type';
 import type { GisMode } from '@/worlds/danang/gis-mode';
 import type { GisLayerResult } from '@/worlds/danang/gis-layer';
 import { DANANG_LANDMARKS } from '@/worlds/danang/data/danang-landmarks';
-import { bachDangEntryCameraYaw, bachDangSpawnWorld } from '@/worlds/danang/bach-dang';
+import { bachDangEntryCameraYaw, bachDangGroundLiftMeters, bachDangSpawnWorld } from '@/worlds/danang/bach-dang';
 import { easeInOutCubic, flyDurationMs, interpolateYaw, landmarkWorldPosition, type FlyTarget } from '../landmarks';
 
 export const idleTarget = (): ActiveInteractionTargetState => ({
@@ -222,6 +222,10 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
     activeGisLayer = world.gisLayer;
     const { scene, characterRig, dustParticles } = world;
     // Landmark markers: one merged THREE.Points draw call for every
+    // (v4 owner report: these rendered as stray cyan squares through
+    // the whole map because depthTest was false and size was fixed
+    // pixels; now depth-tested, world-sized and raised above roofs
+    // so they read as markers and are occluded by buildings).
     // landmark whose representative point lies on the active terrain,
     // plus one ring mesh for the selected landmark. In the synthetic
     // world (180 m, not geographic) no landmark is on-terrain, so the
@@ -238,22 +242,21 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
     markerGeometry.setAttribute(
       'position',
       new THREE.Float32BufferAttribute(
-        Array.from(landmarkPositions.values()).flatMap((point) => [point.x, point.y + 7, point.z]),
+        Array.from(landmarkPositions.values()).flatMap((point) => [point.x, point.y + 26, point.z]),
         3
       )
     );
     const markerMaterial = scope.own(
       new THREE.PointsMaterial({
         color: 0x38bdf8,
-        size: 9,
-        sizeAttenuation: false,
+        size: 7,
+        sizeAttenuation: true,
         transparent: true,
-        opacity: 0.85,
-        depthTest: false,
+        opacity: 0.9,
+        depthTest: true,
       })
     );
     const landmarkMarkers = new THREE.Points(markerGeometry, markerMaterial);
-    landmarkMarkers.renderOrder = 10;
     landmarkMarkers.frustumCulled = false;
     scene.add(landmarkMarkers);
     const selectedRingGeometry = scope.own(new THREE.RingGeometry(4.2, 5.4, 40));
@@ -331,6 +334,10 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
     const mapProjection = { u: 0, v: 0, clampedU: 0, clampedV: 0, isOutOfBounds: false, screenRotationDeg: 0 };
     const controller = createCharacterController(state, {
       terrain,
+      // Bach Dang segment colliders + presentation-surface lift
+      // (v4: no walking through railing/furniture/walls, no sunk feet).
+      colliders: world.gisLayer?.bachDang?.colliders ?? [],
+      groundLiftMeters: world.gisLayer?.bachDang ? bachDangGroundLiftMeters : undefined,
       onLanding(x, y, z) {
         dustParticles.spawnBurst(x, y, z, 6);
       },

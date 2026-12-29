@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ResourceScope } from '@/engine/core/resources';
+import { resolveStaticColliders } from '@/engine/character/colliders';
 import { decodeGisBuildings, decodeGisRoads } from '@/engine/gis/decode';
 import { GridDemProvider } from '@/world-core/terrain/grid';
 import {
@@ -9,6 +10,7 @@ import {
   HAN_RIVER_WATER,
   bachDangCentreline,
   bachDangEntryCameraYaw,
+  bachDangGroundLiftMeters,
   bachDangSpawnWorld,
   buildBachDangSegment,
   estimateSegmentBuildingHeightMeters,
@@ -147,5 +149,42 @@ describe('Bach Dang businesses + river (fidelity v3)', () => {
     expect(b).toBeGreaterThan(r);
     expect(g).toBeGreaterThan(140);
     expect(HAN_RIVER_WATER.levelMeters).toBeCloseTo(0.18, 9);
+  });
+});
+
+describe('Bach Dang collision + riverbank (fidelity v4)', () => {
+  it('registers colliders, keeps spawn free and blocks the railing line east', () => {
+    const roads = decodeGisRoads(danangGisPilotAsset);
+    const buildings = decodeGisBuildings(danangGisPilotAsset);
+    const scope = new ResourceScope();
+    const segment = buildBachDangSegment(
+      scope,
+      roads,
+      selectBachDangFrontage(buildings),
+      selectEastBankWaterfront(buildings),
+      () => 3
+    );
+    expect(segment).not.toBeNull();
+    // Railing segments + trees/lamps/benches/arches/vehicles/walls.
+    expect(segment!.colliders.length).toBeGreaterThan(150);
+    const spawn = bachDangSpawnWorld();
+    const atSpawn = resolveStaticColliders(spawn.x, spawn.z, 0.38, segment!.colliders);
+    expect(Math.hypot(atSpawn.x - spawn.x, atSpawn.z - spawn.z)).toBeLessThan(0.01);
+    // Walking east from spawn into the river is stopped at the railing
+    // (centreline x~2345.6 + 23.1 m offset at z=-880).
+    let x = spawn.x;
+    for (let step = 0; step < 60; step++) {
+      x = resolveStaticColliders(x + 0.25, spawn.z, 0.38, segment!.colliders).x;
+    }
+    expect(x).toBeLessThan(2372);
+    expect(x).toBeGreaterThan(spawn.x);
+    scope.dispose();
+  });
+
+  it('lifts the support surface over the brick ribbon only inside the segment', () => {
+    const spawn = bachDangSpawnWorld();
+    expect(bachDangGroundLiftMeters(spawn.x, spawn.z)).toBeCloseTo(0.18, 9);
+    expect(bachDangGroundLiftMeters(0, 0)).toBe(0);
+    expect(bachDangGroundLiftMeters(spawn.x + 500, spawn.z)).toBe(0);
   });
 });

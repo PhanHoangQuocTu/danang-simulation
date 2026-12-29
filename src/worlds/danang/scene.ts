@@ -12,6 +12,7 @@ import { syntheticManifest } from './zones/manifest';
 import { INITIAL_INTERACTABLE_FIXTURES } from './zones/fixtures';
 import type { TerrainProvider } from '@/engine/terrain/type';
 import { requireElevation } from '@/engine/terrain/type';
+import { HAN_RIVER_CORRIDOR } from './bach-dang';
 import { buildTerrainMesh } from './terrain-mesh';
 import { PLATFORM_COLLIDERS, TREE_COLLIDERS, syntheticTerrainProvider } from './zones/synthetic-terrain';
 import { buildGisLayer, type GisLayerResult } from './gis-layer';
@@ -260,7 +261,7 @@ export function createDaNangScene(
       metalness: 0.04,
     })
   );
-  const { mesh: terrainMesh } = buildTerrainMesh(scope, terrain, terrainMat);
+  const { mesh: terrainMesh } = buildTerrainMesh(scope, terrain, terrainMat, isDem ? HAN_RIVER_CORRIDOR : undefined);
   scene.add(terrainMesh);
 
   // 10.5 Real GIS roads & buildings (Phase 17, additive only; part of

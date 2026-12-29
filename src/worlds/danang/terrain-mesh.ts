@@ -17,10 +17,19 @@ import { SYNTHETIC_TERRAIN_SEGMENTS, SYNTHETIC_TERRAIN_SIZE_METERS } from './zon
  *
  * Vertical exaggeration is 1.0: vertex Y is the sampled elevation, unchanged.
  */
+export interface RiverCorridor {
+  readonly minXMeters: number;
+  readonly maxXMeters: number;
+  readonly minZMeters: number;
+  readonly maxZMeters: number;
+  readonly bankHeightMeters: number;
+}
+
 export function buildTerrainMesh(
   scope: ResourceScope,
   terrain: TerrainProvider,
-  material: THREE.Material
+  material: THREE.Material,
+  riverCorridor?: RiverCorridor
 ): { mesh: THREE.Mesh; sizeXMeters: number; sizeZMeters: number; segmentsX: number; segmentsZ: number } {
   const isDem = terrain.metadata.isGeographic;
   const spanX = terrain.coverage.maxXMeters - terrain.coverage.minXMeters;
@@ -44,7 +53,16 @@ export function buildTerrainMesh(
     const vz = posAttr.getZ(i) + centreZ;
     const vy = requireElevation(terrain.sampleElevation(vx, vz), vx, vz);
     heights[i] = vy;
-    posAttr.setY(i, vy);
+    // River-channel carve: depress bank-slope vertices inside the
+    // corridor under the water plane (see HAN_RIVER_CORRIDOR).
+    const inCorridor =
+      riverCorridor !== undefined &&
+      vx >= riverCorridor.minXMeters &&
+      vx <= riverCorridor.maxXMeters &&
+      vz >= riverCorridor.minZMeters &&
+      vz <= riverCorridor.maxZMeters &&
+      vy < riverCorridor.bankHeightMeters;
+    posAttr.setY(i, inCorridor ? -0.6 : vy);
     if (vy < minY) minY = vy;
     if (vy > maxY) maxY = vy;
   }
@@ -62,13 +80,23 @@ export function buildTerrainMesh(
   const cWater = new THREE.Color(0x74a39a);
   const cUrbanLowland = new THREE.Color(0x77806a);
   const cUrbanGreen = new THREE.Color(0x5d7350);
-  const cSand = new THREE.Color(0xd9c28f);
+  // Muted wet-stone, not beach sand: the <=0.6 m band is mostly
+  // riverbank/embankment in the city window (v4 owner report:
+  // tan strip below the Han River read as land in the river).
+  const cSand = new THREE.Color(0x8a8d80);
   const tempColor = new THREE.Color();
   for (let i = 0; i < posAttr.count; i++) {
     const vx = posAttr.getX(i) + centreX;
     const vz = posAttr.getZ(i) + centreZ;
     const vy = heights[i]!;
-    if (isDem && vy <= 0.05) {
+    const carved =
+      riverCorridor !== undefined &&
+      vx >= riverCorridor.minXMeters &&
+      vx <= riverCorridor.maxXMeters &&
+      vz >= riverCorridor.minZMeters &&
+      vz <= riverCorridor.maxZMeters &&
+      vy < riverCorridor.bankHeightMeters;
+    if (isDem && (carved || vy <= 0.35)) {
       // Copernicus GLO-30 marks sea/river cells as exactly 0 m: render them
       // as water instead of green plain (My Khe / Han river, QA 2026-12-28).
       tempColor.copy(cWater);
