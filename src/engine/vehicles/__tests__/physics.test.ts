@@ -1,0 +1,148 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createVehicleState,
+  MAX_LEAN_RAD,
+  speedKmh,
+  stepVehicle,
+  VEHICLE_SPECS,
+  type VehicleInput,
+  type VehicleSpec,
+  type VehicleState,
+} from '../physics';
+
+const MOTORBIKE = VEHICLE_SPECS.motorbike;
+const BICYCLE = VEHICLE_SPECS.bicycle;
+
+function input(partial: Partial<VehicleInput> = {}): VehicleInput {
+  return { throttle: 0, brake: 0, steer: 0, reverse: false, ...partial };
+}
+
+function run(state: VehicleState, vehicleInput: VehicleInput, spec: VehicleSpec, seconds: number): VehicleState {
+  let current = state;
+  const dt = 1 / 60;
+  for (let t = 0; t < seconds; t += dt) {
+    current = stepVehicle(current, vehicleInput, spec, dt);
+  }
+  return current;
+}
+
+describe('vehicle physics', () => {
+  it('builds speed progressively under throttle and travels straight', () => {
+    const after1s = run(createVehicleState(), input({ throttle: 1 }), MOTORBIKE, 1);
+    const after3s = run(createVehicleState(), input({ throttle: 1 }), MOTORBIKE, 3);
+    expect(after1s.speedMs).toBeGreaterThan(1.5);
+    expect(after1s.speedMs).toBeLessThan(MOTORBIKE.topSpeedMs);
+    expect(after3s.speedMs).toBeGreaterThan(after1s.speedMs);
+    expect(after3s.headingRad).toBeCloseTo(0, 10);
+    expect(after3s.leanRad).toBeCloseTo(0, 10);
+  });
+
+  it('accelerates less near top speed than from standstill', () => {
+    const fromStop = run(createVehicleState(), input({ throttle: 1 }), MOTORBIKE, 1);
+    const nearTopStart: VehicleState = { ...createVehicleState(), speedMs: 15 };
+    const nearTop = run(nearTopStart, input({ throttle: 1 }), MOTORBIKE, 1);
+    expect(nearTop.speedMs - 15).toBeLessThan(fromStop.speedMs);
+    expect(nearTop.speedMs - 15).toBeGreaterThan(0);
+  });
+
+  it('caps speed at 25 km/h for a bicycle and 60 km/h for a motorbike', () => {
+    const bicycle = run(createVehicleState(), input({ throttle: 1 }), BICYCLE, 30);
+    const motorbike = run(createVehicleState(), input({ throttle: 1 }), MOTORBIKE, 30);
+    expect(bicycle.speedMs).toBeLessThanOrEqual(BICYCLE.topSpeedMs);
+    expect(bicycle.speedMs).toBeGreaterThan(BICYCLE.topSpeedMs * 0.95);
+    expect(speedKmh(bicycle)).toBeCloseTo(25, 0);
+    expect(motorbike.speedMs).toBeLessThanOrEqual(MOTORBIKE.topSpeedMs);
+    expect(motorbike.speedMs).toBeGreaterThan(MOTORBIKE.topSpeedMs * 0.95);
+    expect(speedKmh(motorbike.speedMs)).toBeCloseTo(60, 0);
+  });
+
+  it('scrubs speed while turning compared with going straight', () => {
+    const start: VehicleState = { ...createVehicleState(), speedMs: 12 };
+    const straight = run(start, input({ throttle: 1, steer: 0 }), MOTORBIKE, 3);
+    const turning = run(start, input({ throttle: 1, steer: 1 }), MOTORBIKE, 3);
+    expect(turning.speedMs).toBeLessThan(straight.speedMs - 1);
+    expect(Math.abs(turning.headingRad)).toBeGreaterThan(0.3);
+  });
+
+  it('coasts down gradually after releasing the throttle at top speed', () => {
+    const start: VehicleState = { ...createVehicleState(), speedMs: MOTORBIKE.topSpeedMs };
+    const afterHalfSecond = run(start, input(), MOTORBIKE, 0.5);
+    const after3s = run(start, input(), MOTORBIKE, 3);
+    expect(afterHalfSecond.speedMs).toBeGreaterThan(MOTORBIKE.topSpeedMs * 0.85);
+    expect(after3s.speedMs).toBeGreaterThan(MOTORBIKE.topSpeedMs * 0.4);
+    expect(after3s.speedMs).toBeLessThan(MOTORBIKE.topSpeedMs * 0.85);
+  });
+
+  it('brakes much stronger than coasting and stops without rolling backwards', () => {
+    const start: VehicleState = { ...createVehicleState(), speedMs: MOTORBIKE.topSpeedMs };
+    const coasted = run(start, input(), MOTORBIKE, 1);
+    const braked = run(start, input({ brake: 1 }), MOTORBIKE, 1);
+    expect(braked.speedMs).toBeLessThan(coasted.speedMs - 2);
+    const stopped = run(start, input({ brake: 1 }), MOTORBIKE, 5);
+    expect(stopped.speedMs).toBe(0);
+  });
+
+  it('reverses a motorbike slowly but never reverses a bicycle', () => {
+    const motorbike = run(createVehicleState(), input({ reverse: true }), MOTORBIKE, 3);
+    expect(motorbike.speedMs).toBeLessThan(-1.5);
+    expect(motorbike.speedMs).toBeGreaterThanOrEqual(-2);
+    expect(speedKmh(motorbike)).toBeGreaterThanOrEqual(-7.2);
+
+    const bicycle = run(createVehicleState(), input({ reverse: true }), BICYCLE, 3);
+    expect(bicycle.speedMs).toBe(0);
+
+    // A bicycle coasting/braking to a halt clamps at zero, never negative.
+    const rolling: VehicleState = { ...createVehicleState(), speedMs: 0.5 };
+    expect(run(rolling, input({ brake: 1 }), BICYCLE, 2).speedMs).toBe(0);
+    expect(run(rolling, input(), BICYCLE, 5).speedMs).toBe(0);
+  });
+
+  it('brakes through zero into reverse on a motorbike', () => {
+    const start: VehicleState = { ...createVehicleState(), speedMs: 5 };
+    const after = run(start, input({ reverse: true }), MOTORBIKE, 4);
+    expect(after.speedMs).toBeLessThan(0);
+    expect(after.speedMs).toBeGreaterThanOrEqual(-2);
+  });
+
+  it('leans into the turn with the steer sign, capped, and returns upright', () => {
+    const start: VehicleState = { ...createVehicleState(), speedMs: 10 };
+    const left = run(start, input({ throttle: 1, steer: 1 }), MOTORBIKE, 1);
+    const right = run(start, input({ throttle: 1, steer: -1 }), MOTORBIKE, 1);
+    expect(left.leanRad).toBeGreaterThan(0.2);
+    expect(right.leanRad).toBeLessThan(-0.2);
+
+    const fastStart: VehicleState = { ...createVehicleState(), speedMs: MOTORBIKE.topSpeedMs };
+    const fullLock = run(fastStart, input({ throttle: 1, steer: 1 }), MOTORBIKE, 2);
+    expect(fullLock.leanRad).toBeLessThanOrEqual(MAX_LEAN_RAD);
+
+    const straightened = run(left, input({ throttle: 1, steer: 0 }), MOTORBIKE, 2);
+    expect(Math.abs(straightened.leanRad)).toBeLessThan(0.02);
+  });
+
+  it('does not change heading when steering at a standstill', () => {
+    const after = run(createVehicleState(0.7), input({ steer: 1 }), MOTORBIKE, 2);
+    expect(after.speedMs).toBe(0);
+    expect(after.headingRad).toBeCloseTo(0.7, 10);
+  });
+
+  it('turns sharper per metre at low speed than at high speed', () => {
+    const dt = 0.1;
+    const slowStart: VehicleState = { ...createVehicleState(), speedMs: 2 };
+    const fastStart: VehicleState = { ...createVehicleState(), speedMs: 14 };
+    const slow = stepVehicle(slowStart, input({ throttle: 1, steer: 1 }), MOTORBIKE, dt);
+    const fast = stepVehicle(fastStart, input({ throttle: 1, steer: 1 }), MOTORBIKE, dt);
+    const slowPerMetre = Math.abs(slow.headingRad) / (slow.speedMs * dt);
+    const fastPerMetre = Math.abs(fast.headingRad) / (fast.speedMs * dt);
+    expect(slowPerMetre).toBeGreaterThan(fastPerMetre);
+    expect(Math.abs(slow.steerRad)).toBeGreaterThan(Math.abs(fast.steerRad));
+  });
+
+  it('clamps dt and does not mutate the input state', () => {
+    const start = createVehicleState();
+    const hugeStep = stepVehicle(start, input({ throttle: 1 }), MOTORBIKE, 10);
+    const clampedStep = stepVehicle(start, input({ throttle: 1 }), MOTORBIKE, 0.1);
+    expect(hugeStep).toEqual(clampedStep);
+    expect(stepVehicle(start, input({ throttle: 1 }), MOTORBIKE, -1)).toEqual(start);
+    expect(start).toEqual(createVehicleState());
+  });
+});

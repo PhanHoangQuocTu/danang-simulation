@@ -145,7 +145,52 @@ export const HAN_RIVER_CORRIDOR = {
   bankHeightMeters: 7,
 } as const;
 
-export function bachDangGroundLiftMeters(x: number, z: number): number {
+/**
+ * Flattened segment corridor (2026-12-29 owner reports: wavy road,
+ * floating trees). The DEM here is a DSM: 30 m cells mix road,
+ * promenade, trees and buildings, so draped surfaces undulated like
+ * waves and prop bases hung above dips. Inside the corridor the
+ * presentation surface is one level elevation (visual level near the
+ * segment median; spawn DEM 4.93 m, road DSM up to ~6.8 m), blended
+ * back to raw DEM over 35 m at the edges. DEM outside is untouched.
+ */
+export const BACH_DANG_LEVEL_Y = 5.1;
+export const BACH_DANG_FLAT_CORRIDOR = {
+  minXMeters: 2248,
+  maxXMeters: 2382,
+  minZMeters: -1105,
+  maxZMeters: -665,
+  blendMeters: 35,
+} as const;
+/** Flower-bed strip offsets from centreline (flowers stay inside). */
+export const BACH_DANG_FLOWER_BED = { minOffsetMeters: 21.3, maxOffsetMeters: 22.8 } as const;
+
+function flatBlendFactor(x: number, z: number): number {
+  const c = BACH_DANG_FLAT_CORRIDOR;
+  const dx = Math.max(c.minXMeters - x, 0, x - c.maxXMeters);
+  const dz = Math.max(c.minZMeters - z, 0, z - c.maxZMeters);
+  const outside = Math.hypot(dx, dz);
+  if (outside <= 0) return 1;
+  if (outside >= c.blendMeters) return 0;
+  const t = 1 - outside / c.blendMeters;
+  return t * t * (3 - 2 * t);
+}
+
+/** Elevation with the segment corridor flattened to BACH_DANG_LEVEL_Y. */
+export function bachDangFlattenedElevation(x: number, z: number, terrainY: number): number {
+  const factor = flatBlendFactor(x, z);
+  return terrainY + (BACH_DANG_LEVEL_Y - terrainY) * factor;
+}
+
+/**
+ * Support lift above raw terrain so feet/wheels/props rest on the
+ * flattened presentation surface (level + 0.18 m paving) inside the
+ * corridor instead of bobbing with DSM noise.
+ */
+export function bachDangGroundLiftMeters(x: number, z: number, terrainY?: number): number {
+  if (terrainY !== undefined && flatBlendFactor(x, z) > 0) {
+    return bachDangFlattenedElevation(x, z, terrainY) + 0.18 - terrainY;
+  }
   const inside =
     x >= 2255 && x <= 2375 && z >= BACH_DANG_SEGMENT.minZMeters - 12 && z <= BACH_DANG_SEGMENT.maxZMeters + 55;
   return inside ? 0.18 : 0;
@@ -352,6 +397,12 @@ export interface BachDangSegmentResult {
   readonly segmentLengthMeters: number;
   /** Static XZ colliders for everything placed in the segment. */
   readonly colliders: readonly StaticCollider[];
+  /** Materials the runtime drives at night (water darkening, lamps). */
+  readonly nightMaterials: {
+    readonly water: THREE.MeshPhongMaterial | null;
+    readonly lampHead: THREE.MeshStandardMaterial | null;
+    readonly archStrip: THREE.MeshStandardMaterial | null;
+  };
 }
 
 type Rgb = readonly [number, number, number];
@@ -589,13 +640,13 @@ function riverTexture(): THREE.CanvasTexture {
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#74a39a';
+    ctx.fillStyle = '#5f857c';
     ctx.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 220; i++) {
       const y = (i * 53) % 256;
       const x = (i * 97) % 256;
       const len = 24 + ((i * 29) % 70);
-      const streakPalette = ['rgba(230,244,244,0.65)', 'rgba(122,148,128,0.5)', 'rgba(88,124,124,0.55)'];
+      const streakPalette = ['rgba(214,232,228,0.34)', 'rgba(110,138,120,0.34)', 'rgba(76,108,106,0.38)'];
       ctx.strokeStyle = streakPalette[i % 3]!;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
@@ -628,14 +679,23 @@ export function buildBachDangSegment(
   roads: readonly GisRoad[],
   frontage: readonly GisBuilding[],
   eastBank: readonly GisBuilding[],
-  sampleElevation: ElevationSampler
+  rawSampleElevation: ElevationSampler
 ): BachDangSegmentResult | null {
+  // All segment surfaces/props/buildings sample the flattened
+  // corridor elevation so road/promenade are level and nothing floats.
+  const sampleElevation: ElevationSampler = (x, z) => {
+    const raw = rawSampleElevation(x, z);
+    return raw === null ? null : bachDangFlattenedElevation(x, z, raw);
+  };
   const samples = bachDangCentreline(roads);
   if (samples.length < 4) return null;
   const segmentLength = samples[samples.length - 1]!.distance;
   const group = new THREE.Group();
   group.name = 'bach-dang-segment';
   const colliders: StaticCollider[] = [];
+  let waterMaterialRef: THREE.MeshPhongMaterial | null = null;
+  let lampHeadMaterialRef: THREE.MeshStandardMaterial | null = null;
+  let archStripMaterialRef: THREE.MeshStandardMaterial | null = null;
   const addCircleColliders = (spots: readonly { x: number; z: number }[], radius: number) => {
     for (const spot of spots) colliders.push({ kind: 'circle', x: spot.x, z: spot.z, radius });
   };
@@ -837,13 +897,14 @@ export function buildBachDangSegment(
     const waterMaterial = scope.own(
       new THREE.MeshPhongMaterial({
         map: texture,
-        color: 0xe8f2ee,
+        color: 0xcfe0d8,
         specular: HAN_RIVER_WATER.specularHex,
         shininess: HAN_RIVER_WATER.shininess,
         transparent: true,
         opacity: 0.96,
       })
     );
+    waterMaterialRef = waterMaterial;
     const waterMesh = addMesh(water, waterMaterial, 'han-river-water');
     // Animated ripple: drift the streak texture on each render.
     // The texture is owned by the resource scope; the hook only
@@ -1217,7 +1278,7 @@ export function buildBachDangSegment(
       const sample = sampleAtDistance(samples, d);
       if (sample.z > -782) continue; // keep the bridge junction clear
       const point = offsetPoint(sample, offset);
-      out.push({ x: point.x, y: groundY(point.x, point.z, 0.18), z: point.z, dx: sample.dx, dz: sample.dz });
+      out.push({ x: point.x, y: groundY(point.x, point.z, 0.13), z: point.z, dx: sample.dx, dz: sample.dz });
     }
     return out;
   };
@@ -1267,7 +1328,7 @@ export function buildBachDangSegment(
       Math.abs(candidate.z - z) < Math.abs(best.z - z) ? candidate : best
     );
     const point = offsetPoint(sample, offset);
-    treeSpots.push({ x: point.x, y: groundY(point.x, point.z, 0.18), z: point.z, dx: sample.dx, dz: sample.dz });
+    treeSpots.push({ x: point.x, y: groundY(point.x, point.z, 0.13), z: point.z, dx: sample.dx, dz: sample.dz });
   }
   addCircleColliders(treeSpots, 0.45);
   const trunkGeometry = new THREE.CylinderGeometry(0.22, 0.34, 4.6, 7);
@@ -1334,11 +1395,11 @@ export function buildBachDangSegment(
     for (let d = 14; d < segmentLength - 12; d += 1.7) {
       const sample = sampleAtDistance(samples, d);
       if (sample.z > -782) continue;
-      const offset = 21.1 + ((Math.round(d * 10) * 37) % 15) / 10;
+      const offset = 21.5 + ((Math.round(d * 10) * 37) % 11) / 10;
       const point = offsetPoint(sample, offset);
-      spots.push({ x: point.x, y: groundY(point.x, point.z, 0.34), z: point.z, dx: sample.dx, dz: sample.dz });
+      spots.push({ x: point.x, y: groundY(point.x, point.z, 0.36), z: point.z, dx: sample.dx, dz: sample.dz });
     }
-    const flowerGeometry = scope.own(new THREE.IcosahedronGeometry(0.12, 0));
+    const flowerGeometry = scope.own(new THREE.IcosahedronGeometry(0.09, 0));
     const flowerMaterial = scope.own(new THREE.MeshStandardMaterial({ roughness: 0.8 }));
     const instanced = scope.own(new THREE.InstancedMesh(flowerGeometry, flowerMaterial, Math.max(1, spots.length)));
     instanced.count = spots.length;
@@ -1360,6 +1421,26 @@ export function buildBachDangSegment(
     instanced.instanceMatrix.needsUpdate = true;
     if (instanced.instanceColor !== null) instanced.instanceColor.needsUpdate = true;
     instanced.name = 'bach-dang-flowers';
+    // Green foliage base under every flower so they read as planting
+    // in the bed, not loose coloured lumps on the paving.
+    const foliageGeometry = scope.own(new THREE.IcosahedronGeometry(0.17, 0));
+    const foliageMaterial = scope.own(
+      new THREE.MeshStandardMaterial({ color: 0x2f6b2f, roughness: 0.95, flatShading: true })
+    );
+    const foliage = scope.own(new THREE.InstancedMesh(foliageGeometry, foliageMaterial, Math.max(1, spots.length)));
+    foliage.count = spots.length;
+    spots.forEach((spot, index) => {
+      dummy.position.set(spot.x, spot.y - 0.09, spot.z);
+      dummy.rotation.set(0, index * 2.3, 0);
+      dummy.scale.set(1.25, 0.55, 1.25);
+      dummy.updateMatrix();
+      foliage.setMatrixAt(index, dummy.matrix);
+    });
+    foliage.instanceMatrix.needsUpdate = true;
+    foliage.name = 'bach-dang-flower-foliage';
+    triangles += triangleCount(foliageGeometry) * spots.length;
+    drawCalls++;
+    group.add(foliage);
     triangles += triangleCount(flowerGeometry) * spots.length;
     drawCalls++;
     group.add(instanced);
@@ -1397,96 +1478,14 @@ export function buildBachDangSegment(
       roughness: 0.4,
     })
   );
+  archStripMaterialRef = archStripMaterial;
   addInstanced(archStripGeometry, archStripMaterial, archSpots, 'bach-dang-light-arch-strips');
 
-  // Stylised traffic on the one-way carriageway (photo street life):
-  // instanced cars + buses, frozen mid-flow, documented as stylised.
-  let vehicles = 0;
-  {
-    const carBuilder = new QuadBuilder();
-    const carBody: Rgb = [1, 1, 1];
-    carBuilder.box(0, 0, 0, 1, 4.4, 1.8, 0.32, 1.02, carBody);
-    carBuilder.box(-0.2, 0, 0, 1, 2.3, 1.64, 1.02, 1.62, [0.35, 0.48, 0.6]);
-    for (const wx of [-1.45, 1.45]) {
-      for (const wz of [-0.82, 0.82]) {
-        carBuilder.box(wx, wz, 0, 1, 0.68, 0.24, 0, 0.64, [0.08, 0.08, 0.09]);
-      }
-    }
-    const carGeometry = scope.own(mergeGeometries(carBuilder.geometries));
-    for (const geometry of carBuilder.geometries) geometry.dispose();
-    const carMaterial = scope.own(
-      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.4 })
-    );
-    const carSpots: { x: number; y: number; z: number; dx: number; dz: number }[] = [];
-    const lanes = [-3.6, 0.2, 3.8];
-    for (let i = 0; i < 14; i++) {
-      const d = 26 + i * 24 + (i % 3) * 7;
-      if (d > segmentLength - 18) break;
-      const sample = sampleAtDistance(samples, d);
-      const point = offsetPoint(sample, lanes[i % lanes.length]!);
-      carSpots.push({ x: point.x, y: groundY(point.x, point.z, 0.22), z: point.z, dx: sample.dx, dz: sample.dz });
-    }
-    const carInstanced = scope.own(new THREE.InstancedMesh(carGeometry, carMaterial, Math.max(1, carSpots.length)));
-    carInstanced.count = carSpots.length;
-    const carPalette = [0xf5f5f5, 0xc62828, 0x1565c0, 0x37474f, 0xf9a825, 0x6a1b9a, 0x00838f].map(
-      (hex) => new THREE.Color(hex)
-    );
-    carSpots.forEach((spot, index) => {
-      dummy.position.set(spot.x, spot.y, spot.z);
-      dummy.rotation.set(0, Math.atan2(-spot.dz, spot.dx), 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      carInstanced.setMatrixAt(index, dummy.matrix);
-      carInstanced.setColorAt(index, carPalette[index % carPalette.length]!);
-    });
-    carInstanced.instanceMatrix.needsUpdate = true;
-    if (carInstanced.instanceColor !== null) carInstanced.instanceColor.needsUpdate = true;
-    carInstanced.castShadow = true;
-    carInstanced.name = 'bach-dang-cars';
-    triangles += triangleCount(carGeometry) * carSpots.length;
-    drawCalls++;
-    group.add(carInstanced);
-    vehicles += carSpots.length;
-    for (const spot of carSpots) {
-      colliders.push({
-        kind: 'segment',
-        ax: spot.x - spot.dx * 1.7,
-        az: spot.z - spot.dz * 1.7,
-        bx: spot.x + spot.dx * 1.7,
-        bz: spot.z + spot.dz * 1.7,
-        radius: 1.05,
-      });
-    }
-    // Two buses.
-    const busBuilder = new QuadBuilder();
-    busBuilder.box(0, 0, 0, 1, 10.5, 2.5, 0.4, 3.1, [0.15, 0.55, 0.35]);
-    busBuilder.box(0, 0, 0, 1, 10.5, 2.54, 1.7, 2.7, [0.16, 0.22, 0.3]);
-    for (const wx of [-3.6, 3.6]) {
-      for (const wz of [-1.1, 1.1]) {
-        busBuilder.box(wx, wz, 0, 1, 0.95, 0.3, 0, 0.9, [0.08, 0.08, 0.09]);
-      }
-    }
-    const busGeometry = mergeGeometries(busBuilder.geometries);
-    for (const geometry of busBuilder.geometries) geometry.dispose();
-    const busSpots = [96, 268].map((d) => {
-      const sample = sampleAtDistance(samples, d);
-      const point = offsetPoint(sample, 0.2);
-      return { x: point.x, y: groundY(point.x, point.z, 0.22), z: point.z, dx: sample.dx, dz: sample.dz };
-    });
-    vehicles += addInstanced(busGeometry, carMaterial, busSpots, 'bach-dang-buses', (spot) =>
-      Math.atan2(-spot.dz, spot.dx)
-    );
-    for (const spot of busSpots) {
-      colliders.push({
-        kind: 'segment',
-        ax: spot.x - spot.dx * 4.4,
-        az: spot.z - spot.dz * 4.4,
-        bx: spot.x + spot.dx * 4.4,
-        bz: spot.z + spot.dz * 4.4,
-        radius: 1.45,
-      });
-    }
-  }
+  // Moving traffic lives in traffic-scene.ts (2026-12-29): the
+  // frozen instanced cars/buses that stood mid-carriageway were
+  // removed so every vehicle on the road actually drives. Parked
+  // motorbike rows on the sidewalk remain parked, separately.
+  const vehicles = 0;
 
   const metalMaterial = scope.own(
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.55 })
@@ -1506,6 +1505,7 @@ export function buildBachDangSegment(
   const lampHeadMaterial = scope.own(
     new THREE.MeshStandardMaterial({ color: 0xfff2c4, emissive: 0xf5c542, emissiveIntensity: 0.35, roughness: 0.3 })
   );
+  lampHeadMaterialRef = lampHeadMaterial;
   addInstanced(lampHeadGeometry, lampHeadMaterial, lampSpots, 'bach-dang-lamp-heads');
 
   // Railing posts every 4 m along the water edge.
@@ -1697,5 +1697,6 @@ export function buildBachDangSegment(
     navigationBuoys,
     segmentLengthMeters: Math.round(segmentLength),
     colliders,
+    nightMaterials: { water: waterMaterialRef, lampHead: lampHeadMaterialRef, archStrip: archStripMaterialRef },
   };
 }

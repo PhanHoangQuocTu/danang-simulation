@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { PlayerRuntimeState } from '@/engine/core/type';
 import type { SolarAstronomicalData } from '@/worlds/danang/environment/type';
 import type { NormalizedWeatherState, WeatherEffectConfig } from '@/integrations/weather/type';
+import { resolveSkyMapping } from '@/worlds/danang/environment/sky-mapping';
 import type { createDaNangScene } from '@/worlds/danang/scene';
 
 export function createEnvironmentSystem(world: ReturnType<typeof createDaNangScene>) {
@@ -40,26 +41,16 @@ export function createEnvironmentSystem(world: ReturnType<typeof createDaNangSce
   const targetFogColor = new THREE.Color();
   const targetCloudColor = new THREE.Color();
 
-  const colorNightTop = new THREE.Color(0x090d16);
-  const colorNightHorizon = new THREE.Color(0x1e293b);
-  const colorDayTop = new THREE.Color(0x1d4ed8);
-  const colorDayHorizon = new THREE.Color(0xbae6fd);
-  const colorTwilightTop = new THREE.Color(0x312e81);
-  const colorTwilightHorizon = new THREE.Color(0xf97316);
-  const colorOvercastGray = new THREE.Color(0x64748b);
-  const colorStormSlate = new THREE.Color(0x1e293b);
-
+  // Sky/fog/cloud colours and light intensities come from the pure
+  // resolveSkyMapping (sky-mapping.ts): bright tropical day, light
+  // grey-blue overcast dome, dark night. Only light *tints* that the
+  // mapping does not own stay here.
   const colorMoonlight = new THREE.Color(0x93c5fd);
   const colorNoonSun = new THREE.Color(0xfffbeb);
   const colorGoldenSun = new THREE.Color(0xfdba74);
-  const colorHemiNightSky = new THREE.Color(0x1e293b);
-  const colorHemiDaySky = new THREE.Color(0xdbeafe);
-  const colorHemiTwilightSky = new THREE.Color(0xfed7aa);
   const colorHemiNightGround = new THREE.Color(0x0f172a);
   const colorHemiDayGround = new THREE.Color(0x4d7c0f);
   const colorLightningFlash = new THREE.Color(0xe0f2fe);
-  const colorCloudWhite = new THREE.Color(0xffffff);
-  const colorCloudDark = new THREE.Color(0x475569);
 
   const neutralUnavailableEffects: WeatherEffectConfig = {
     cloudCoverFloor: 42,
@@ -102,19 +93,17 @@ export function createEnvironmentSystem(world: ReturnType<typeof createDaNangSce
       const effectiveCloudPct = Math.max(rawCloudCover, fx.cloudCoverFloor);
       const cloudRatio = THREE.MathUtils.clamp(effectiveCloudPct / 100, 0, 1);
 
-      targetTopColor
-        .copy(colorNightTop)
-        .lerp(colorDayTop, dayFactor)
-        .lerp(colorTwilightTop, twilight * 0.55)
-        .lerp(colorOvercastGray, cloudRatio * dayFactor * 0.65)
-        .lerp(colorStormSlate, fx.cloudDarkness * 0.6);
+      const sky = resolveSkyMapping({
+        daylightFactor: dayFactor,
+        twilightFactor: twilight,
+        cloudCoverPct: effectiveCloudPct,
+        cloudDarkness: fx.cloudDarkness,
+        sunAttenuation: fx.sunAttenuation,
+        altitudeDeg: solar.altitudeDeg,
+      });
 
-      targetHorizonColor
-        .copy(colorNightHorizon)
-        .lerp(colorDayHorizon, dayFactor)
-        .lerp(colorTwilightHorizon, twilight * 0.72)
-        .lerp(colorOvercastGray, cloudRatio * dayFactor * 0.7)
-        .lerp(colorStormSlate, fx.cloudDarkness * 0.55);
+      targetTopColor.setHex(sky.topHex);
+      targetHorizonColor.setHex(sky.horizonHex);
 
       targetSunGlowColor.setHex(solar.phase === 'DAWN' ? 0xfdba74 : 0xf97316);
 
@@ -187,10 +176,8 @@ export function createEnvironmentSystem(world: ReturnType<typeof createDaNangSce
         lightningFlashIntensity = Math.max(0, lightningFlashIntensity - dt * 11.0);
       }
 
-      const baseDayIntensity = (0.35 + 1.95 * dayFactor) * fx.sunAttenuation * (1.0 - cloudRatio * 0.35);
-      const nightMoonIntensity = 0.42 * (1.0 - fx.cloudDarkness * 0.5);
-      const targetDirIntensity =
-        THREE.MathUtils.lerp(nightMoonIntensity, baseDayIntensity, dayFactor) + lightningFlashIntensity;
+      // Lightning flashes add on top of the mapped daylight, never replace it.
+      const targetDirIntensity = sky.dirIntensity + lightningFlashIntensity;
 
       mainDirLight.intensity = THREE.MathUtils.lerp(mainDirLight.intensity, targetDirIntensity, envLerp);
 
@@ -200,24 +187,22 @@ export function createEnvironmentSystem(world: ReturnType<typeof createDaNangSce
         .lerp(colorGoldenSun, twilight * 0.75);
       mainDirLight.color.lerp(targetSunLightColor, envLerp);
 
-      targetHemiSkyColor
-        .copy(colorHemiNightSky)
-        .lerp(colorHemiDaySky, dayFactor)
-        .lerp(colorHemiTwilightSky, twilight * 0.5)
-        .lerp(colorOvercastGray, cloudRatio * 0.5);
+      // Hemisphere sky tint follows the mapped horizon (pale blue clear,
+      // light grey-blue overcast, warm twilight, dark night).
+      targetHemiSkyColor.setHex(sky.horizonHex);
       targetHemiGroundColor.copy(colorHemiNightGround).lerp(colorHemiDayGround, dayFactor);
 
       hemiLight.color.lerp(targetHemiSkyColor, envLerp);
       hemiLight.groundColor.lerp(targetHemiGroundColor, envLerp);
-      hemiLight.intensity = THREE.MathUtils.lerp(hemiLight.intensity, 0.38 + 0.45 * dayFactor, envLerp);
+      hemiLight.intensity = THREE.MathUtils.lerp(hemiLight.intensity, sky.hemiIntensity, envLerp);
 
       ambientLight.intensity = THREE.MathUtils.lerp(
         ambientLight.intensity,
-        0.25 + 0.22 * dayFactor + lightningFlashIntensity * 0.4,
+        sky.ambientIntensity + lightningFlashIntensity * 0.4,
         envLerp
       );
 
-      targetFogColor.copy(skyUniforms.uHorizonColor.value);
+      targetFogColor.setHex(sky.fogHex);
       if (lightningFlashIntensity > 0.2) {
         targetFogColor.lerp(colorLightningFlash, 0.5);
       }
@@ -227,7 +212,9 @@ export function createEnvironmentSystem(world: ReturnType<typeof createDaNangSce
       const targetFogDensity = baseFogDensity * fx.fogMultiplier;
       fog.density = THREE.MathUtils.lerp(fog.density, targetFogDensity, envLerp);
 
-      const lanternActiveFactor = 1.0 - THREE.MathUtils.smoothstep(solar.altitudeDeg, -2.0, 6.0);
+      // Same curve as the old 1 - smoothstep(altitude, -2, 6), now shared
+      // with the bridge night palette via sky.nightFactor.
+      const lanternActiveFactor = sky.nightFactor;
       lanternBulbMat.emissiveIntensity = THREE.MathUtils.lerp(
         lanternBulbMat.emissiveIntensity,
         lanternActiveFactor * 2.4,
@@ -254,14 +241,10 @@ export function createEnvironmentSystem(world: ReturnType<typeof createDaNangSce
       const windDirZ = -Math.cos(windTravelRad);
       const windSpeedMs = windSpeedKmh / 3.6;
 
-      targetCloudColor
-        .copy(colorCloudWhite)
-        .lerp(colorCloudDark, fx.cloudDarkness)
-        .multiplyScalar(0.35 + 0.65 * dayFactor);
+      targetCloudColor.setHex(sky.cloudHex);
       cloudMat.color.lerp(targetCloudColor, envLerp);
 
-      const targetCloudOpacity = THREE.MathUtils.lerp(0.18, 0.92, cloudRatio);
-      cloudMat.opacity = THREE.MathUtils.lerp(cloudMat.opacity, targetCloudOpacity, envLerp);
+      cloudMat.opacity = THREE.MathUtils.lerp(cloudMat.opacity, sky.cloudOpacity, envLerp);
 
       const cloudDriftSpeed = Math.max(0.45, windSpeedMs * 0.45);
       const cloudScaleMultiplier = THREE.MathUtils.lerp(0.65, 1.35, cloudRatio);

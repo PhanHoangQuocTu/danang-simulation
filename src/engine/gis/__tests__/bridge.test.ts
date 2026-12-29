@@ -192,7 +192,8 @@ describe('Dragon Bridge published spec (fidelity v3)', () => {
   it('undulates: dips at span supports, 38 m peak over the main span', () => {
     const fractions = dragonSpanSupportFractions();
     for (const fraction of fractions) {
-      expect(dragonBodyRiseAt(fraction)).toBeLessThan(3);
+      // Continuous body: never dips to deck (inchworm fix).
+      expect(dragonBodyRiseAt(fraction)).toBeGreaterThan(6);
     }
     const mainMid = (fractions[2]! + fractions[3]!) / 2;
     expect(dragonBodyRiseAt(mainMid)).toBeCloseTo(DRAGON_BRIDGE_SPEC.bodyPeakAboveDeckMeters, 5);

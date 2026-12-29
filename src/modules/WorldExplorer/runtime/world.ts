@@ -24,6 +24,11 @@ import type { GisLayerResult } from '@/worlds/danang/gis-layer';
 import { DANANG_LANDMARKS } from '@/worlds/danang/data/danang-landmarks';
 import { bachDangEntryCameraYaw, bachDangGroundLiftMeters, bachDangSpawnWorld } from '@/worlds/danang/bach-dang';
 import { easeInOutCubic, flyDurationMs, interpolateYaw, landmarkWorldPosition, type FlyTarget } from '../landmarks';
+import { stepVehicle, VEHICLE_SPECS, type VehicleKind, type VehicleState } from '@/engine/vehicles/physics';
+import { resolveStaticColliders } from '@/engine/character/colliders';
+import { buildRideables, type RideableVehicle } from '@/worlds/danang/rideables';
+import { bridgeNightColorHex, nightFactorFromAltitude } from '@/worlds/danang/environment/sky-mapping';
+import { dragonShowPhaseAt, type DragonShowPhase } from '@/worlds/danang/dragon-show';
 
 export const idleTarget = (): ActiveInteractionTargetState => ({
   targetId: null,
@@ -84,6 +89,14 @@ export interface WorldSnapshot {
   mapStatus: 'initializing' | 'ready' | 'unavailable';
   /** True while a landmark fly-to is animating the character. */
   flying: boolean;
+  /** Drivable bicycle/motorbike state for the HUD prompt + speed. */
+  vehicle: {
+    riding: VehicleKind | null;
+    near: VehicleKind | null;
+    speedKmh: number;
+  };
+  /** Dragon Bridge fire/water show phase for the HUD notice. */
+  showPhase: DragonShowPhase;
 }
 export type RuntimeStatus = 'loading' | 'ready' | 'unsupported' | 'context-lost' | 'error';
 export interface WorldBindings {
@@ -123,6 +136,13 @@ export interface WorldRuntimeOptions {
   /** Lazy-loaded GIS asset + bridge overlay; required to build the
    * layer when gisMode is 'real'. */
   gisData?: DanangGisData | null;
+  /** QA override `?time=HH:MM`: pin solar clock (fractional hours). */
+  timeOverrideHours?: number | null;
+  /** QA override `?weather=clear|...`: pin weather mapping. */
+  weatherOverride?: NormalizedWeatherState | null;
+  /** QA overrides ?show=fire|water and ?day=fri for the dragon show. */
+  showOverride?: 'fire' | 'water' | null;
+  dayOverride?: number | null;
 }
 
 /** The provider the most recently created runtime is using (synthetic
@@ -336,12 +356,92 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
       terrain,
       // Bach Dang segment colliders + presentation-surface lift
       // (v4: no walking through railing/furniture/walls, no sunk feet).
-      colliders: world.gisLayer?.bachDang?.colliders ?? [],
-      groundLiftMeters: world.gisLayer?.bachDang ? bachDangGroundLiftMeters : undefined,
+      colliders: [...(world.gisLayer?.bachDang?.colliders ?? []), ...(world.gisLayer?.underpassColliders ?? [])],
+      groundLiftMeters: world.gisLayer?.bachDang
+        ? (x: number, z: number) => {
+            const sample = terrain.sampleElevation(x, z);
+            return bachDangGroundLiftMeters(
+              x,
+              z,
+              sample.status === 'ok' && sample.elevationMeters !== null ? sample.elevationMeters : undefined
+            );
+          }
+        : undefined,
       onLanding(x, y, z) {
         dustParticles.spawnBurst(x, y, z, 6);
       },
     });
+    // Drivable bicycle + motorbike by the spawn (geographic entry
+    // only; synthetic world keeps its fixtures). Riding state is
+    // runtime-owned; physics is the pure model in engine/vehicles.
+    const rideables: readonly RideableVehicle[] = isDem
+      ? buildRideables(scope, (x, z) => {
+          const sample = terrain.sampleElevation(x, z);
+          const base =
+            sample.status === 'ok' && sample.elevationMeters !== null ? sample.elevationMeters : state.position.y;
+          return base + bachDangGroundLiftMeters(x, z, base);
+        })
+      : [];
+    for (const rideable of rideables) scene.add(rideable.group);
+    let riding: { vehicle: RideableVehicle; physics: VehicleState; wheelSpin: number } | null = null;
+    const nearRideable = (): RideableVehicle | null => {
+      let best: RideableVehicle | null = null;
+      let bestDistance = 5.0;
+      for (const rideable of rideables) {
+        const distance = Math.hypot(
+          rideable.group.position.x - state.position.x,
+          rideable.group.position.z - state.position.z
+        );
+        if (distance < bestDistance) {
+          best = rideable;
+          bestDistance = distance;
+        }
+      }
+      return best;
+    };
+    const dismount = () => {
+      if (!riding) return;
+      const { vehicle } = riding;
+      riding = null;
+      // Step off to the left side of the vehicle.
+      const heading = vehicle.group.rotation.y;
+      state.position.x = vehicle.group.position.x + Math.cos(heading) * 0.9;
+      state.position.z = vehicle.group.position.z - Math.sin(heading) * 0.9;
+      const sample = terrain.sampleElevation(state.position.x, state.position.z);
+      if (sample.status === 'ok' && sample.elevationMeters !== null) {
+        state.position.y =
+          sample.elevationMeters + bachDangGroundLiftMeters(state.position.x, state.position.z, sample.elevationMeters);
+        state.surfaceHeight = state.position.y;
+      }
+      state.velocity.set(0, 0, 0);
+      state.horizontalSpeed = 0;
+      state.isGrounded = true;
+    };
+    // Dragon fire/water show particles: one pooled Points cloud.
+    const SHOW_PARTICLES = 700;
+    const showPositions = new Float32Array(SHOW_PARTICLES * 3);
+    const showColors = new Float32Array(SHOW_PARTICLES * 3);
+    const showVelocities = new Float32Array(SHOW_PARTICLES * 3);
+    const showLife = new Float32Array(SHOW_PARTICLES);
+    const showGeometry = scope.own(new THREE.BufferGeometry());
+    showGeometry.setAttribute('position', new THREE.BufferAttribute(showPositions, 3));
+    showGeometry.setAttribute('color', new THREE.BufferAttribute(showColors, 3));
+    const showMaterial = scope.own(
+      new THREE.PointsMaterial({
+        size: 2.6,
+        sizeAttenuation: true,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+      })
+    );
+    const showPoints = new THREE.Points(showGeometry, showMaterial);
+    showPoints.frustumCulled = false;
+    showPoints.visible = false;
+    scene.add(showPoints);
+    let showPhase: DragonShowPhase = 'none';
+    let showCursor = 0;
     const timers = { cyclePhase: 0, idleTime: 0 };
     const frames = new Float32Array(60);
     const sorted = new Float32Array(60);
@@ -353,7 +453,19 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
     let lastRay = Number.NEGATIVE_INFINITY;
     let lastMap = Number.NEGATIVE_INFINITY;
     let dustTimer = 0;
-    let solar = calculateDaNangSolarData(getDaNangClockData());
+    const clockNow = () => {
+      const clock = getDaNangClockData();
+      if (options.timeOverrideHours === null || options.timeOverrideHours === undefined) return clock;
+      const hours = options.timeOverrideHours;
+      return {
+        ...clock,
+        hour: Math.floor(hours),
+        minute: Math.floor((hours % 1) * 60),
+        second: 0,
+        fractionalHours: hours,
+      };
+    };
+    let solar = calculateDaNangSolarData(clockNow());
     let qualityCooldown = 0;
     let rainQuality = 1;
     let contextLost = false;
@@ -495,7 +607,7 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
               frameCount = Math.min(60, frameCount + 1);
             }
             if (now - lastSolar >= 1000) {
-              solar = calculateDaNangSolarData(getDaNangClockData());
+              solar = calculateDaNangSolarData(clockNow());
               lastSolar = now;
             }
             if (flight) {
@@ -533,10 +645,179 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
                 }
               }
             }
-            if (!blocked && !flight) controller.update(dt, keyboard, joystick, actions);
+            if (!blocked && !flight && riding) {
+              // Riding: W/joystick-up throttle, S/joystick-down
+              // brake then reverse (motorbike), A/D or joystick-x
+              // steer, Space brake. Physics: progressive accel,
+              // turn scrub, gradual coast-down (engine/vehicles).
+              const joyThrottle = joystick.active ? Math.max(0, joystick.y) : 0;
+              const joyBrake = joystick.active ? Math.max(0, -joystick.y) : 0;
+              const throttle = keyboard.forward ? 1 : joyThrottle;
+              const brakeInput = keyboard.jump || actions.jump ? 1 : joyBrake;
+              // Physics steer: positive = left (heading increases).
+              const steer = (keyboard.left ? 1 : 0) + (keyboard.right ? -1 : 0) - (joystick.active ? joystick.x : 0);
+              const reverse = keyboard.backward || joyBrake > 0.55;
+              const spec = VEHICLE_SPECS[riding.vehicle.kind];
+              riding.physics = stepVehicle(
+                riding.physics,
+                {
+                  throttle,
+                  brake: keyboard.backward && riding.physics.speedMs > 0.4 ? 1 : brakeInput,
+                  steer: THREE.MathUtils.clamp(steer, -1, 1),
+                  reverse: reverse && riding.physics.speedMs <= 0.4,
+                },
+                spec,
+                dt
+              );
+              const physics = riding.physics;
+              const dirX = Math.sin(physics.headingRad);
+              const dirZ = Math.cos(physics.headingRad);
+              let nextX = state.position.x + dirX * physics.speedMs * dt;
+              let nextZ = state.position.z + dirZ * physics.speedMs * dt;
+              const colliders = [
+                ...(world.gisLayer?.bachDang?.colliders ?? []),
+                ...(world.gisLayer?.underpassColliders ?? []),
+              ];
+              if (colliders.length > 0) {
+                const resolved = resolveStaticColliders(nextX, nextZ, 0.55, colliders);
+                if (Math.hypot(resolved.x - nextX, resolved.z - nextZ) > 0.02) {
+                  // Hit something solid: stop, do not tunnel through.
+                  physics.speedMs = 0;
+                }
+                nextX = resolved.x;
+                nextZ = resolved.z;
+              }
+              // Ambient traffic: slow/stop instead of passing through.
+              for (const other of world.gisLayer?.traffic?.positions() ?? []) {
+                const distance = Math.hypot(other.x - nextX, other.z - nextZ);
+                if (distance < other.radius + 0.7) {
+                  physics.speedMs = Math.min(physics.speedMs, 1.2);
+                  break;
+                }
+              }
+              state.position.x = nextX;
+              state.position.z = nextZ;
+              const sample = terrain.sampleElevation(nextX, nextZ);
+              if (sample.status === 'ok' && sample.elevationMeters !== null) {
+                state.position.y =
+                  sample.elevationMeters + bachDangGroundLiftMeters(nextX, nextZ, sample.elevationMeters);
+                state.surfaceHeight = state.position.y;
+              }
+              state.velocity.set(dirX * physics.speedMs, 0, dirZ * physics.speedMs);
+              state.horizontalSpeed = Math.abs(physics.speedMs);
+              state.isGrounded = true;
+              state.animationState = 'IDLE';
+              state.rotationY = physics.headingRad;
+              // Camera eases behind the vehicle while riding.
+              state.cameraYaw +=
+                (((physics.headingRad + Math.PI - state.cameraYaw + Math.PI) % (Math.PI * 2)) - Math.PI) *
+                Math.min(1, dt * 1.6);
+              riding.wheelSpin =
+                (riding.wheelSpin + (physics.speedMs * dt) / (riding.vehicle.kind === 'bicycle' ? 0.34 : 0.31)) %
+                (Math.PI * 2);
+              riding.vehicle.setWheelSpin(riding.wheelSpin);
+              riding.vehicle.group.position.set(state.position.x, state.position.y, state.position.z);
+              riding.vehicle.group.rotation.set(0, physics.headingRad, physics.leanRad, 'YXZ');
+            } else if (!blocked && !flight) {
+              controller.update(dt, keyboard, joystick, actions);
+            }
             updateHumanoidAnimation(characterRig, state, timers, dt);
             characterRig.root.position.copy(state.position);
+            if (riding) {
+              // Seated approximation: hips raised to saddle height.
+              characterRig.root.position.y += riding.vehicle.kind === 'bicycle' ? 0.52 : 0.42;
+            }
             characterRig.root.rotation.y = state.rotationY;
+            // Ambient traffic + night bridge LEDs.
+            const nightFactor = nightFactorFromAltitude(solar.altitudeDeg);
+            const clock = clockNow();
+            const dayOfWeek =
+              options.dayOverride ?? new Date(Date.UTC(clock.year, clock.month - 1, clock.day)).getUTCDay();
+            showPhase = dragonShowPhaseAt(dayOfWeek, clock.fractionalHours, options.showOverride ?? null);
+            world.gisLayer?.traffic?.update(dt, nightFactor, showPhase !== 'none');
+            // Fire/water particle simulation from the dragon mouth.
+            const head = world.gisLayer?.bridgeNight.dragonHead;
+            showPoints.visible = (showPhase === 'fire' || showPhase === 'water') && head !== null;
+            if (showPoints.visible && head) {
+              const spawnCount = Math.min(
+                SHOW_PARTICLES,
+                Math.max(24, Math.ceil(dt * (showPhase === 'fire' ? 420 : 520)))
+              );
+              for (let n = 0; n < spawnCount; n++) {
+                const i = showCursor;
+                showCursor = (showCursor + 1) % SHOW_PARTICLES;
+                showPositions[i * 3] = head.x;
+                showPositions[i * 3 + 1] = head.y;
+                showPositions[i * 3 + 2] = head.z;
+                const spread = () => (Math.random() - 0.5) * 2;
+                if (showPhase === 'fire') {
+                  showVelocities[i * 3] = 13 + Math.random() * 7;
+                  showVelocities[i * 3 + 1] = 3.5 + Math.random() * 4;
+                  showVelocities[i * 3 + 2] = spread() * 2.2;
+                  const heat = Math.random();
+                  showColors[i * 3] = 1;
+                  showColors[i * 3 + 1] = 0.35 + heat * 0.5;
+                  showColors[i * 3 + 2] = heat * 0.18;
+                  showLife[i] = 0.7 + Math.random() * 0.7;
+                } else {
+                  showVelocities[i * 3] = 10 + Math.random() * 5;
+                  showVelocities[i * 3 + 1] = 6 + Math.random() * 4;
+                  showVelocities[i * 3 + 2] = spread() * 3;
+                  showColors[i * 3] = 0.55;
+                  showColors[i * 3 + 1] = 0.8;
+                  showColors[i * 3 + 2] = 1;
+                  showLife[i] = 1.4 + Math.random() * 0.8;
+                }
+              }
+              for (let i = 0; i < SHOW_PARTICLES; i++) {
+                if (showLife[i]! <= 0) {
+                  showPositions[i * 3 + 1] = -50;
+                  continue;
+                }
+                showLife[i] -= dt;
+                showVelocities[i * 3 + 1] -= (showPhase === 'fire' ? 2.2 : 9.8) * dt;
+                showPositions[i * 3] += showVelocities[i * 3]! * dt;
+                showPositions[i * 3 + 1] += showVelocities[i * 3 + 1]! * dt;
+                showPositions[i * 3 + 2] += showVelocities[i * 3 + 2]! * dt;
+              }
+              showGeometry.attributes.position!.needsUpdate = true;
+              showGeometry.attributes.color!.needsUpdate = true;
+            }
+            // Segment/east-bank night materials.
+            const segmentNight = world.gisLayer?.bachDang?.nightMaterials;
+            if (segmentNight?.water) {
+              segmentNight.water.color.setHex(0xcfe0d8).lerp(new THREE.Color(0x274b52), nightFactor);
+            }
+            if (segmentNight?.lampHead) segmentNight.lampHead.emissiveIntensity = 0.35 + nightFactor * 2.4;
+            if (segmentNight?.archStrip) segmentNight.archStrip.emissiveIntensity = 0.85 + nightFactor * 1.8;
+            const eastBank = world.gisLayer?.eastBank;
+            if (eastBank) {
+              eastBank.heartMaterial.emissiveIntensity = 0.25 + nightFactor * 2.6;
+              eastBank.shipWindowMaterial.emissiveIntensity = 0.15 + nightFactor * 2.2;
+            }
+            const bridgeNight = world.gisLayer?.bridgeNight;
+            if (bridgeNight) {
+              const elapsed = now / 1000;
+              if (bridgeNight.dragonMaterial) {
+                bridgeNight.dragonMaterial.emissive.setHex(bridgeNightColorHex(elapsed, 0));
+                bridgeNight.dragonMaterial.emissiveIntensity = nightFactor * 0.85;
+              }
+              if (bridgeNight.hanMaterial) {
+                bridgeNight.hanMaterial.emissive.setHex(bridgeNightColorHex(elapsed, 13));
+                bridgeNight.hanMaterial.emissiveIntensity = nightFactor * 1.0;
+              }
+              if (bridgeNight.dragonReflection) {
+                bridgeNight.dragonReflection.color.setHex(bridgeNightColorHex(elapsed, 0));
+                bridgeNight.dragonReflection.opacity = nightFactor * 0.34;
+              }
+              if (bridgeNight.hanReflection) {
+                bridgeNight.hanReflection.color.setHex(bridgeNightColorHex(elapsed, 13));
+                bridgeNight.hanReflection.opacity = nightFactor * 0.3;
+              }
+            }
+            for (const rideable of rideables) {
+              rideable.headlightMaterial.emissiveIntensity = 0.1 + nightFactor * 2.2;
+            }
             if (!blocked && state.isGrounded && state.horizontalSpeed > 2.2) {
               dustTimer += dt * (state.animationState === 'RUN' ? 2.2 : 1.2);
               if (dustTimer >= 0.36) {
@@ -585,7 +866,7 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
               camera.position.lerp(cameraPosition, smoothing);
             }
             camera.lookAt(lookAt);
-            environment.update(dt, now, state, solar, weather, rainQuality);
+            environment.update(dt, now, state, solar, options.weatherOverride ?? weather, rainQuality);
             // The sky dome is centred on the camera itself, so it can
             // never appear as a disc silhouette however far the camera
             // is from the character (QA rendered 2026-12-28, P1-1).
@@ -696,6 +977,12 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
                 target: { ...target },
                 mapStatus,
                 flying: flight !== null,
+                vehicle: {
+                  riding: riding?.vehicle.kind ?? null,
+                  near: riding ? null : (nearRideable()?.kind ?? null),
+                  speedKmh: riding ? Math.abs(riding.physics.speedMs) * 3.6 : 0,
+                },
+                showPhase,
               });
               lastHud = now;
             }
@@ -787,6 +1074,7 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
        * distance-scaled duration. Movement input cancels mid-flight.
        */
       flyTo(target: FlyTarget, instant: boolean) {
+        dismount();
         input.release();
         // Category presentation framing (landmarks.ts): pull the camera
         // back and raise its pitch so bridges/beaches/airport fill the
@@ -837,6 +1125,19 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
       },
       reset() {
         flight = null;
+        riding = null;
+        for (const rideable of rideables) {
+          const sample = terrain.sampleElevation(rideable.home.x, rideable.home.z);
+          const y =
+            (sample.status === 'ok' && sample.elevationMeters !== null ? sample.elevationMeters : state.position.y) +
+            bachDangGroundLiftMeters(
+              rideable.home.x,
+              rideable.home.z,
+              sample.status === 'ok' && sample.elevationMeters !== null ? sample.elevationMeters : undefined
+            );
+          rideable.group.position.set(rideable.home.x, y, rideable.home.z);
+          rideable.group.rotation.set(0, rideable.home.headingRad, 0);
+        }
         input.release();
         const { perf, isPointerLocked } = state;
         Object.assign(state, createPlayerState(terrain), { perf, isPointerLocked });
@@ -852,6 +1153,26 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
       },
       interact() {
         if (blocked) return { status: 'rejected' as const, reason: 'blocked' as const };
+        // E mounts/dismounts a nearby bicycle/motorbike first.
+        if (riding) {
+          const kind = riding.vehicle.kind;
+          dismount();
+          return { status: 'vehicle' as const, kind, riding: false };
+        }
+        const near = nearRideable();
+        if (near) {
+          riding = {
+            vehicle: near,
+            physics: { speedMs: 0, headingRad: near.group.rotation.y, leanRad: 0, steerRad: 0 },
+            wheelSpin: 0,
+          };
+          state.position.x = near.group.position.x;
+          state.position.z = near.group.position.z;
+          state.position.y = near.group.position.y;
+          state.rotationY = near.group.rotation.y;
+          targetDistance = Math.max(targetDistance, 8);
+          return { status: 'vehicle' as const, kind: near.kind, riding: true };
+        }
         selectTarget();
         const now = performance.now();
         if (!target.targetId) return { status: 'no-target' as const };

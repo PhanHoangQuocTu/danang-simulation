@@ -46,7 +46,8 @@ describe('Phase 17 GIS layer', () => {
     expect(layer.bridgeRuns).toBe(24);
     expect(layer.bridgePiers).toBeGreaterThan(0);
     expect(layer.iconicBridges).toEqual(['Cầu Rồng', 'Cầu Trần Thị Lý', 'Cầu Sông Hàn', 'Cầu Thuận Phước']);
-    expect(layer.group.children).toHaveLength(8);
+    // 8 GIS groups + traffic + east bank + underpass + reflections etc. (v5)
+    expect(layer.group.children).toHaveLength(16);
     expect(layer.roadTriangles).toBeGreaterThan(0);
     expect(layer.buildingTriangles).toBeGreaterThan(0);
     expect(layer.junctionTriangles).toBeGreaterThan(0);
@@ -69,11 +70,19 @@ describe('Phase 17 GIS layer', () => {
       'gis-roads',
       'gis-junctions',
       'gis-bridges',
-      'gis-bridge-structures',
+      'gis-bridge-structure-generic',
+      'gis-bridge-structure-dragon',
+      'gis-bridge-structure-generic',
+      'gis-bridge-structure-han',
+      'night-reflection-Cầu Rồng',
+      'night-reflection-Cầu Sông Hàn',
       'gis-buildings',
       'gis-footprints',
       'gis-footprint-outlines',
       'bach-dang-segment',
+      'danang-traffic',
+      'east-bank-landmarks',
+      'bach-dang-underpass',
     ]);
     terrain.dispose();
     scope.dispose();

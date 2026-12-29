@@ -19,6 +19,8 @@ import {
   type RuntimeStatus,
 } from '../runtime/world';
 import { resolveTerrainMode } from '@/worlds/danang/terrain-mode';
+import { parseEnvironmentOverrides } from '@/worlds/danang/environment/overrides';
+import { parseShowOverride } from '@/worlds/danang/dragon-show';
 import { resolveGisMode } from '@/worlds/danang/gis-mode';
 import {
   loadDanangRealData,
@@ -104,9 +106,29 @@ export function useWorldExplorer() {
   const [feedback, setFeedback] = useState<boolean | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState(false);
-  const [clock, setClock] = useState(() => getDaNangClockData());
+  // QA ?time=HH:MM pins the HUD clock too, so panel and scene agree.
+  const [clock, setClock] = useState(() => {
+    const base = getDaNangClockData();
+    if (typeof window === 'undefined') return base;
+    const { timeHours } = parseEnvironmentOverrides(window.location.search);
+    if (timeHours === null) return base;
+    const hour = Math.floor(timeHours);
+    const minute = Math.floor((timeHours - hour) * 60);
+    const pad = (value: number) => String(value).padStart(2, '0');
+    return {
+      ...base,
+      hour,
+      minute,
+      second: 0,
+      fractionalHours: timeHours,
+      timeString: `${pad(hour)}:${pad(minute)}:00`,
+      timeShortString: `${pad(hour)}:${pad(minute)}`,
+    };
+  });
   const solar = calculateDaNangSolarData(clock);
-  const [weather, setWeather] = useState<NormalizedWeatherState | null>(null);
+  const [weather, setWeather] = useState<NormalizedWeatherState | null>(() =>
+    typeof window === 'undefined' ? null : parseEnvironmentOverrides(window.location.search).weather
+  );
   const [weatherStatus, setWeatherStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const weatherRef = useRef<NormalizedWeatherState | null>(null);
   const weatherRequest = useRef<AbortController | null>(null);
@@ -158,6 +180,7 @@ export function useWorldExplorer() {
   }, []);
   const interact = useCallback(() => {
     const result = runtime.current?.interact();
+    if (result?.status === 'vehicle') return;
     if (result?.status === 'no-target') {
       toggle('environmentPanel');
       return;
@@ -242,7 +265,17 @@ export function useWorldExplorer() {
               if (active && runtimeGeneration.current === generation) setStatus(value);
             },
           },
-          { terrainMode, gisMode, demGrid: data?.demGrid ?? null, gisData: data?.gis ?? null }
+          {
+            terrainMode,
+            gisMode,
+            demGrid: data?.demGrid ?? null,
+            gisData: data?.gis ?? null,
+            // QA overrides ?time=21:00&weather=clear (default live).
+            timeOverrideHours: parseEnvironmentOverrides(window.location.search).timeHours,
+            weatherOverride: parseEnvironmentOverrides(window.location.search).weather,
+            showOverride: parseShowOverride(window.location.search).show,
+            dayOverride: parseShowOverride(window.location.search).dayOfWeek,
+          }
         );
         runtime.current = instance;
         // Reapply HUD state that may have changed while the real-data
@@ -252,6 +285,37 @@ export function useWorldExplorer() {
         instance.setLandmarksVisible(landmarkMarkersVisibleRef.current);
         instance.setBlocked(dialogRef.current !== null);
         if (weatherRef.current) instance.setWeather(weatherRef.current);
+        // QA viewpoints (?view=...): documented screenshot positions.
+        const qaView = new URLSearchParams(window.location.search).get('view');
+        const qaViews: Record<
+          string,
+          { x: number; z: number; cameraYaw: number; cameraDistanceMeters: number; cameraPitchRadians: number }
+        > = {
+          'west-road': {
+            x: 2361.6,
+            z: -880,
+            cameraYaw: Math.PI / 2,
+            cameraDistanceMeters: 14,
+            cameraPitchRadians: 0.32,
+          },
+          underpass: { x: 2360, z: -835, cameraYaw: Math.PI, cameraDistanceMeters: 16, cameraPitchRadians: 0.3 },
+          'east-bank': {
+            x: 2800,
+            z: -930,
+            cameraYaw: -Math.PI / 2,
+            cameraDistanceMeters: 26,
+            cameraPitchRadians: 0.34,
+          },
+          'dragon-head': {
+            x: 2620,
+            z: -640,
+            cameraYaw: -Math.PI / 2,
+            cameraDistanceMeters: 30,
+            cameraPitchRadians: 0.18,
+          },
+        };
+        if (qaView && qaViews[qaView])
+          instance.flyTo({ ...qaViews[qaView]!, clamped: false, distanceToLandmarkMeters: 0 }, true);
       } catch (error) {
         runtimeGeneration.current = null;
         setStatus(error instanceof Error && /WebGL|context|renderer/i.test(error.message) ? 'unsupported' : 'error');
@@ -419,7 +483,11 @@ export function useWorldExplorer() {
     if (runtimeGeneration.current === generation) runtime.current?.setWeather(weather);
   }, [weather, generation]);
   useEffect(() => {
-    const update = () => setClock(getDaNangClockData());
+    const pinned =
+      typeof window !== 'undefined' && parseEnvironmentOverrides(window.location.search).timeHours !== null;
+    const update = () => {
+      if (!pinned) setClock(getDaNangClockData());
+    };
     update();
     const timer = setInterval(update, 1000);
     const visible = () => {

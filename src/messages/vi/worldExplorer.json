@@ -310,5 +310,16 @@
   "tourSyntheticNote": "Đang ở chế độ synthetic: tour vẫn chạy nhưng vị trí chỉ tương đối. Bỏ ?terrain=synthetic khỏi địa chỉ để tham quan trên địa hình và công trình thật.",
   "tourFinished": "Đã hoàn thành tour tham quan.",
   "tourFinishedHint": "Giờ bạn có thể khám phá tự do, hoặc tìm địa danh khác trong panel Địa danh.",
-  "tourDismiss": "Đóng thông báo tour"
+  "tourDismiss": "Đóng thông báo tour",
+  "vehicleBicycle": "Xe đạp",
+  "vehicleMotorbike": "Xe máy",
+  "vehicleMount": "Lên {vehicle}",
+  "vehicleDismount": "Xuống {vehicle}",
+  "vehicleSpeedKmh": "{value} km/h",
+  "vehicleControls": "W ga · S phanh/lùi · A/D lái · E xuống xe. Thả W xe giảm tốc dần đều.",
+  "vehicleControlsTouch": "Joystick lên ga, xuống phanh, trái/phải lái. Chạm nút để xuống xe.",
+  "vehicleNearHint": "{vehicle} ở gần — nhấn E để lên xe",
+  "dragonShowFire": "Cầu Rồng phun lửa",
+  "dragonShowWater": "Cầu Rồng phun nước",
+  "dragonShowClosed": "Cầu Rồng đóng đường phục vụ phun lửa/nước (T6–CN 21:00)"
 }

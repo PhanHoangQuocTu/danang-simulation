@@ -28,6 +28,10 @@ import {
   type BachDangSegmentResult,
 } from './bach-dang';
 import type { DanangGisData } from './data-assets';
+import { buildTrafficSystem, type TrafficSystem } from './traffic-scene';
+import { buildEastBank } from './east-bank';
+import { bachDangCentreline, BACH_DANG_LEVEL_Y } from './bach-dang';
+import type { StaticCollider } from '@/engine/character/colliders';
 
 /**
  * Real GIS layer for the Da Nang world (Phase 17 + bridge/building
@@ -96,6 +100,26 @@ export interface GisLayerResult {
    * unknown-height rule.
    */
   readonly bachDang: BachDangSegmentResult | null;
+  /** Moving ambient traffic on real centrelines, or null without routes. */
+  readonly traffic: TrafficSystem | null;
+  /**
+   * Night LED materials (2026-12-29): Dragon Bridge body and Han
+   * River Bridge pylon/cables get their own emissive materials so
+   * the runtime can cycle colours after dark like the real ~2,500
+   * LED installation; reflection streaks tint the river below.
+   */
+  readonly bridgeNight: {
+    readonly dragonMaterial: THREE.MeshStandardMaterial | null;
+    readonly hanMaterial: THREE.MeshStandardMaterial | null;
+    readonly dragonReflection: THREE.MeshBasicMaterial | null;
+    readonly hanReflection: THREE.MeshBasicMaterial | null;
+    /** Dragon head mouth world position (fire/water show origin). */
+    readonly dragonHead: { x: number; y: number; z: number } | null;
+  };
+  /** East-bank Love Bridge / Marina ship / carp-dragon statue. */
+  readonly eastBank: import('./east-bank').EastBankResult | null;
+  /** Bach Dang underpass (ham chui) wall colliders. */
+  readonly underpassColliders: readonly import('@/engine/character/colliders').StaticCollider[];
 }
 
 function triangleCount(geometry: THREE.BufferGeometry): number {
@@ -140,7 +164,7 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
   let bridgePiers = 0;
   const ribbonGeometries: THREE.BufferGeometry[] = [];
   const bridgeGeometries: THREE.BufferGeometry[] = [];
-  const structureGeometries: THREE.BufferGeometry[] = [];
+  const structureGeometries: { geometry: THREE.BufferGeometry; style: string | undefined }[] = [];
   const iconicBridges: string[] = [];
 
   // Iconic structures go on the longest bridge run of each named
@@ -228,7 +252,7 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
       }
       const structure = buildBridgeStructure(iconic.structure, structureRoad, structureProfile, iconic.accent, style);
       if (structure !== null) {
-        structureGeometries.push(structure);
+        structureGeometries.push({ geometry: structure, style: iconic.style });
         iconicBridges.push(iconic.name);
       }
     }
@@ -269,15 +293,75 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
   }
 
   let bridgeStructureTriangles = 0;
-  if (structureGeometries.length > 0) {
-    const merged = scope.own(mergeGeometries(structureGeometries));
-    for (const geometry of structureGeometries) geometry.dispose();
-    bridgeStructureTriangles = triangleCount(merged);
-    const mesh = new THREE.Mesh(merged, bridgeMaterial);
+  // Dragon / Han structures get dedicated emissive materials for the
+  // night LED colour cycle; other iconic bridges keep the shared one.
+  const dragonMaterial = scope.own(
+    new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.5,
+      metalness: 0.25,
+      emissive: 0xf5b921,
+      emissiveIntensity: 0,
+    })
+  );
+  const hanMaterial = scope.own(
+    new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.5,
+      metalness: 0.25,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0,
+    })
+  );
+  let hasDragon = false;
+  let hasHan = false;
+  for (const entry of structureGeometries) {
+    bridgeStructureTriangles += triangleCount(entry.geometry);
+    const owned = scope.own(entry.geometry);
+    let material = bridgeMaterial;
+    if (entry.style === 'dragon') material = dragonMaterial;
+    else if (entry.style === 'han') material = hanMaterial;
+    if (entry.style === 'dragon') hasDragon = true;
+    if (entry.style === 'han') hasHan = true;
+    const mesh = new THREE.Mesh(owned, material);
     mesh.castShadow = true;
-    mesh.name = 'gis-bridge-structures';
+    mesh.name = `gis-bridge-structure-${entry.style ?? 'generic'}`;
     group.add(mesh);
   }
+  // Night reflection streaks on the river under each lit bridge:
+  // additive translucent planes just above the water surface, colour
+  // synced to the bridge LED cycle by the runtime (opacity 0 by day).
+  const reflectionMaterial = () =>
+    scope.own(
+      new THREE.MeshBasicMaterial({
+        color: 0xf5b921,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+  const dragonReflection = hasDragon ? reflectionMaterial() : null;
+  const hanReflection = hasHan ? reflectionMaterial() : null;
+  const addReflection = (name: string, material: THREE.MeshBasicMaterial | null, width: number) => {
+    if (!material) return;
+    const runs = normalized.roads.filter((road) => road.bridge && road.name === name);
+    const points = runs.flatMap((road) => road.points);
+    if (points.length === 0) return;
+    const xs = points.map((point) => point.x);
+    const zs = points.map((point) => point.z);
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const midZ = zs.reduce((sum, z) => sum + z, 0) / zs.length;
+    const geometry = scope.own(new THREE.PlaneGeometry(Math.max(60, maxX - minX), width));
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set((minX + maxX) / 2, HAN_RIVER_WATER.levelMeters + 0.12, midZ);
+    mesh.name = `night-reflection-${name}`;
+    group.add(mesh);
+  };
+  addReflection('Cầu Rồng', dragonReflection, 46);
+  addReflection('Cầu Sông Hàn', hanReflection, 38);
 
   // Bach Dang frontage buildings are built by the detailed segment
   // builder (extruded, with the documented height estimate where OSM
@@ -345,6 +429,96 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
   const bachDang = buildBachDangSegment(scope, normalized.roads, frontage, eastBank, sampleElevation);
   if (bachDang !== null) group.add(bachDang.group);
 
+  const traffic = buildTrafficSystem(scope, normalized.roads, sampleElevation);
+  if (traffic !== null) group.add(traffic.group);
+
+  const eastBankScene = buildEastBank(scope, sampleElevation);
+  group.add(eastBankScene.group);
+
+  // Bach Dang underpass (ham chui) under the Dragon Bridge west
+  // approach: Bach Dang road + promenade pass beneath the approach
+  // deck. Concrete portal + dark interior + sign + interior lights;
+  // position from the OSM Bach Dang centreline at the bridge
+  // junction, dimensions approximate/documented.
+  const underpassColliders: StaticCollider[] = [];
+  {
+    const centreline = bachDangCentreline(normalized.roads);
+    const junction = centreline.reduce(
+      (best, sample) => (Math.abs(sample.z + 752) < Math.abs(best.z + 752) ? sample : best),
+      centreline[0] ?? { x: 2346, z: -752, dx: 0, dz: -1, distance: 0 }
+    );
+    const concrete = scope.own(new THREE.MeshStandardMaterial({ color: 0x9aa0a3, roughness: 0.9 }));
+    const dark = scope.own(new THREE.MeshStandardMaterial({ color: 0x14171a, roughness: 1 }));
+    const baseY = BACH_DANG_LEVEL_Y + 0.18;
+    const portal = new THREE.Group();
+    portal.name = 'bach-dang-underpass';
+    const addBox = (w: number, h: number, d: number, x: number, y: number, z: number, material: THREE.Material) => {
+      const mesh = new THREE.Mesh(scope.own(new THREE.BoxGeometry(w, h, d)), material);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      portal.add(mesh);
+      return mesh;
+    };
+    // Side walls (west of road, east of promenade) + lintel slab the
+    // approach deck rests on; opening spans road + promenade.
+    addBox(2.2, 6.4, 26, junction.x - 13.5, baseY + 3.2, junction.z, concrete);
+    addBox(2.2, 6.4, 26, junction.x + 25.5, baseY + 3.2, junction.z, concrete);
+    addBox(42, 2.6, 26, junction.x + 6, baseY + 7.6, junction.z, concrete);
+    // Dark tunnel interior back/side shading + ceiling lights.
+    addBox(38, 6.2, 0.4, junction.x + 6, baseY + 3.1, junction.z - 12.6, dark);
+    const lightMaterial = scope.own(
+      new THREE.MeshStandardMaterial({ color: 0xfff2c4, emissive: 0xffd27a, emissiveIntensity: 1.6 })
+    );
+    for (let i = 0; i < 5; i++) {
+      addBox(1.6, 0.12, 0.5, junction.x - 6 + i * 6, baseY + 6.25, junction.z, lightMaterial);
+    }
+    // Portal sign.
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 96;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#0b4ea2';
+      ctx.fillRect(0, 0, 512, 96);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 44px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('HẦM ĐI BỘ BẠCH ĐẰNG', 256, 62);
+    }
+    const signTexture = scope.own(new THREE.CanvasTexture(canvas));
+    const sign = new THREE.Mesh(
+      scope.own(new THREE.PlaneGeometry(11, 2.05)),
+      scope.own(new THREE.MeshStandardMaterial({ map: signTexture, roughness: 0.6 }))
+    );
+    sign.position.set(junction.x + 6, baseY + 7.6, junction.z + 13.15);
+    portal.add(sign);
+    group.add(portal);
+    underpassColliders.push(
+      {
+        kind: 'segment',
+        ax: junction.x - 13.5,
+        az: junction.z - 13,
+        bx: junction.x - 13.5,
+        bz: junction.z + 13,
+        radius: 1.1,
+      },
+      {
+        kind: 'segment',
+        ax: junction.x + 25.5,
+        az: junction.z - 13,
+        bx: junction.x + 25.5,
+        bz: junction.z + 13,
+        radius: 1.1,
+      }
+    );
+  }
+  const dragonPoints = normalized.roads
+    .filter((road) => road.bridge && road.name === 'Cầu Rồng')
+    .flatMap((road) => road.points);
+  const dragonHeadPoint =
+    dragonPoints.length > 0 ? dragonPoints.reduce((best, point) => (point.x > best.x ? point : best)) : null;
+
   return {
     group,
     normalized,
@@ -363,5 +537,17 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
       extrudedGeometries.length + (bachDang?.frontageBuildings ?? 0) + (bachDang?.eastBankBuildings ?? 0),
     footprintBuildings: footprintGeometries.length,
     bachDang,
+    traffic,
+    bridgeNight: {
+      dragonMaterial: hasDragon ? dragonMaterial : null,
+      hanMaterial: hasHan ? hanMaterial : null,
+      dragonReflection,
+      hanReflection,
+      dragonHead: dragonHeadPoint
+        ? { x: dragonHeadPoint.x, y: HAN_RIVER_WATER.levelMeters + 7 + 11, z: dragonHeadPoint.z }
+        : null,
+    },
+    eastBank: eastBankScene,
+    underpassColliders,
   };
 }

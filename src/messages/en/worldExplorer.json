@@ -310,5 +310,16 @@
   "tourSyntheticNote": "Synthetic mode: the tour still runs but positions are only relative. Remove ?terrain=synthetic from the address to tour on real terrain and buildings.",
   "tourFinished": "Guided tour complete.",
   "tourFinishedHint": "You can now explore freely, or find another landmark in the Landmarks panel.",
-  "tourDismiss": "Dismiss tour notice"
+  "tourDismiss": "Dismiss tour notice",
+  "vehicleBicycle": "Bicycle",
+  "vehicleMotorbike": "Motorbike",
+  "vehicleMount": "Ride {vehicle}",
+  "vehicleDismount": "Get off {vehicle}",
+  "vehicleSpeedKmh": "{value} km/h",
+  "vehicleControls": "W throttle · S brake/reverse · A/D steer · E get off. Release W to coast down gradually.",
+  "vehicleControlsTouch": "Joystick up throttle, down brake, left/right steer. Tap the prompt to get off.",
+  "vehicleNearHint": "{vehicle} nearby — press E to ride",
+  "dragonShowFire": "Dragon Bridge fire show",
+  "dragonShowWater": "Dragon Bridge water spray",
+  "dragonShowClosed": "Dragon Bridge closed for the fire/water show (Fri–Sun 21:00)"
 }

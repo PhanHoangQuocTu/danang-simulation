@@ -5,6 +5,9 @@ import { decodeGisBuildings, decodeGisRoads } from '@/engine/gis/decode';
 import { GridDemProvider } from '@/world-core/terrain/grid';
 import {
   BACH_DANG_BUSINESS_SIGNS,
+  BACH_DANG_FLOWER_BED,
+  BACH_DANG_LEVEL_Y,
+  bachDangFlattenedElevation,
   BACH_DANG_SIGN_LINES,
   BACH_DANG_SPAWN,
   HAN_RIVER_WATER,
@@ -104,7 +107,9 @@ describe('Bach Dang entry segment (2026-12-28)', () => {
     expect(segment!.navigationBuoys).toBeGreaterThanOrEqual(5);
     expect(segment!.lightArches).toBeGreaterThanOrEqual(6);
     expect(segment!.flowers).toBeGreaterThan(100);
-    expect(segment!.vehicles).toBeGreaterThanOrEqual(10);
+    // Frozen road vehicles removed 2026-12-29: traffic now drives
+    // (traffic-scene.ts); the segment itself places none.
+    expect(segment!.vehicles).toBe(0);
     expect(segment!.eastBankBuildings).toBe(eastBank.length);
     expect(eastBank.length).toBeGreaterThan(60);
     expect(segment!.drawCalls).toBeLessThan(48);
@@ -179,6 +184,28 @@ describe('Bach Dang collision + riverbank (fidelity v4)', () => {
     expect(x).toBeLessThan(2372);
     expect(x).toBeGreaterThan(spawn.x);
     scope.dispose();
+  });
+
+  it('flattens the corridor: level road/promenade, blended edges, DEM untouched outside', () => {
+    const spawn = bachDangSpawnWorld();
+    // Wavy DSM inputs inside the corridor all map to the level.
+    for (const terrainY of [3.2, 4.93, 6.8, 9.5]) {
+      expect(bachDangFlattenedElevation(spawn.x, spawn.z, terrainY)).toBeCloseTo(BACH_DANG_LEVEL_Y, 9);
+      expect(bachDangFlattenedElevation(2345, -1000, terrainY)).toBeCloseTo(BACH_DANG_LEVEL_Y, 9);
+    }
+    // Ground height variance along the promenade is zero in-corridor.
+    const heights = [-1050, -950, -880, -800, -720].map((z) =>
+      bachDangFlattenedElevation(spawn.x, z, 4 + (Math.abs(z) % 7))
+    );
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(0.05);
+    // Support surface = level + paving regardless of DSM noise.
+    expect(6.8 + bachDangGroundLiftMeters(spawn.x, spawn.z, 6.8)).toBeCloseTo(BACH_DANG_LEVEL_Y + 0.18, 9);
+    // Outside the corridor + blend, DEM passes through untouched.
+    expect(bachDangFlattenedElevation(2000, -880, 6.8)).toBe(6.8);
+    expect(bachDangFlattenedElevation(spawn.x, -400, 6.8)).toBe(6.8);
+    // Flower offsets stay inside the bed strip.
+    expect(BACH_DANG_FLOWER_BED.minOffsetMeters).toBeLessThan(21.5);
+    expect(BACH_DANG_FLOWER_BED.maxOffsetMeters).toBeGreaterThan(22.6);
   });
 
   it('lifts the support surface over the brick ribbon only inside the segment', () => {

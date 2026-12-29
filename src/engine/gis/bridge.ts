@@ -89,25 +89,25 @@ export function dragonSpanSupportFractions(): number[] {
 
 /**
  * Dragon body centreline rise above deck at spanned-length fraction
- * t (0 = tail end of the spans, 1 = head end): an undulating profile
- * that dips to near deck level at every span support and peaks per
- * span — low over the tail/head spans, mid over the 128 m side
- * spans, full 38 m peak over the 200 m main span.
+ * t (0 = tail west, 1 = head east). Photo shape (2026-12-29 owner
+ * correction): ONE main high arch over the 200 m main span with
+ * gentle secondary humps — a continuous body that never dips to the
+ * deck like an inchworm. Sum of broad gaussians on a 6.5 m base:
+ * tail rises to ~11 m, side humps ~19 m, main peak 38 m at centre,
+ * head end ~13 m into the raised head. Minimum rise stays > 6 m.
  */
 export function dragonBodyRiseAt(t: number): number {
-  const fractions = dragonSpanSupportFractions();
-  const peaks = [9, 23, DRAGON_BRIDGE_SPEC.bodyPeakAboveDeckMeters, 23, 11];
   const clamped = Math.min(1, Math.max(0, t));
-  for (let span = 0; span < peaks.length; span++) {
-    const start = fractions[span]!;
-    const end = fractions[span + 1]!;
-    if (clamped <= end || span === peaks.length - 1) {
-      const local = end === start ? 0 : (clamped - start) / (end - start);
-      const dip = 2.6;
-      return dip + (peaks[span]! - dip) * Math.sin(Math.PI * Math.min(1, Math.max(0, local))) ** 0.85;
-    }
-  }
-  return 2.6;
+  const gauss = (centre: number, width: number, height: number) =>
+    height * Math.exp(-((clamped - centre) ** 2) / (2 * width * width));
+  const rise =
+    6.5 +
+    gauss(0.5, 0.16, DRAGON_BRIDGE_SPEC.bodyPeakAboveDeckMeters - 6.5) +
+    gauss(0.2, 0.1, 9) +
+    gauss(0.8, 0.1, 9) +
+    gauss(0.02, 0.07, 4.5) +
+    gauss(0.98, 0.07, 6.5);
+  return Math.min(rise, DRAGON_BRIDGE_SPEC.bodyPeakAboveDeckMeters);
 }
 
 /** Visual-estimate deck clearance above the highest terrain on the run. */
@@ -727,9 +727,9 @@ function buildDragonStructure(
     });
     const spine = archPoint(t, 0, 0.65);
     // Dorsal fin along the spine (Ly-dragon silhouette).
-    if (i > 1 && i < segments - 1 && i % 2 === 0) {
+    if (i > 1 && i < segments - 1 && i % 3 === 0) {
       const { dx, dz } = directionAt(profile, d);
-      builder.pyramid(spine.x, spine.z, dx, dz, 3.2, 0.8, spine.y + 0.5, -1.5, spine.y + 3.4, DRAGON_MANE);
+      builder.pyramid(spine.x, spine.z, dx, dz, 2.6, 0.55, spine.y + 0.4, -1.1, spine.y + 1.9, DRAGON_MANE);
     }
     // Short struts from the bundle down to the median where the
     // body dips toward the deck (span supports), plus diagonal

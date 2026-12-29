@@ -892,9 +892,40 @@ export function Interactions({ model: m }: { model: WorldExplorerModel }) {
   const { t } = m;
   const target = m.snapshot?.target;
   const name = (id: string) => t(id as CopyKey);
+  const vehicle = m.snapshot?.vehicle;
+  const vehicleKind = vehicle?.riding ?? vehicle?.near ?? null;
   return (
     <>
       <div className={`world-reticle ${target?.status === 'eligible' ? 'world-eligible' : ''}`} aria-hidden='true' />
+      {m.snapshot && m.snapshot.showPhase !== 'none' && (
+        <div
+          className='pointer-events-none absolute bottom-40 left-1/2 z-20 -translate-x-1/2 rounded-2xl border border-orange-300/50 bg-slate-950/85 px-4 py-2 text-center font-semibold text-orange-200 text-sm shadow-xl'
+          data-testid='dragon-show-notice'
+          role='status'
+        >
+          {t(
+            { fire: 'dragonShowFire', water: 'dragonShowWater', closed: 'dragonShowClosed', none: 'dragonShowClosed' }[
+              m.snapshot.showPhase
+            ] as CopyKey
+          )}
+        </div>
+      )}
+      {vehicleKind && !m.dialog && (
+        <div className='ds-surface-card world-interaction-prompt world-eligible' data-testid='vehicle-prompt'>
+          <button type='button' onClick={() => m.onCommand('interact')}>
+            <kbd>{m.profile.showTouchControls ? t('interact') : 'E'}</kbd>
+            <div>
+              <strong>
+                {t(vehicle?.riding ? 'vehicleDismount' : 'vehicleMount', {
+                  vehicle: t(vehicleKind === 'bicycle' ? 'vehicleBicycle' : 'vehicleMotorbike'),
+                })}
+                {vehicle?.riding ? ` · ${t('vehicleSpeedKmh', { value: Math.round(vehicle.speedKmh) })}` : ''}
+              </strong>
+              <small>{t(m.profile.showTouchControls ? 'vehicleControlsTouch' : 'vehicleControls')}</small>
+            </div>
+          </button>
+        </div>
+      )}
       {target?.definition && target.status !== 'idle' && target.status !== 'disabled' && !m.dialog && (
         <div
           className={`ds-surface-card world-interaction-prompt world-${target.status}`}

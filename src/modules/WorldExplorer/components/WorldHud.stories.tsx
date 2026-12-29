@@ -100,6 +100,8 @@ function Preview({
       target: variant === 'interaction' ? target : idleTarget(),
       mapStatus: 'unavailable',
       flying: false,
+      vehicle: { riding: null, near: null, speedKmh: 0 },
+      showPhase: 'none',
     },
     profile: {
       formFactor: variant === 'touch' ? 'mobile' : 'desktop',
