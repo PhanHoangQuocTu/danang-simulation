@@ -84,6 +84,8 @@ export interface FlyTarget {
   readonly cameraDistanceMeters: number;
   /** Presentation framing: camera pitch (radians, positive looks down). */
   readonly cameraPitchRadians: number;
+  /** Bridge landmark: runtime snaps the viewpoint onto the deck sidewalk. */
+  readonly snapToBridgeDeck?: boolean;
 }
 
 /**
@@ -122,9 +124,12 @@ const FRAMING_BY_CATEGORY: Record<DaNangLandmark['category'], LandmarkFraming> =
     offsetDirection: 'toward-origin',
   },
   bridge: {
-    viewDistanceMeters: 170,
-    cameraDistanceMeters: 11,
-    cameraPitchRadians: 0.34,
+    // Owner report 2026-12-29: teleporting to a bridge must land ON
+    // the deck sidewalk (offset south of the centreline point),
+    // facing along the bridge — never in/under the river.
+    viewDistanceMeters: 14,
+    cameraDistanceMeters: 18,
+    cameraPitchRadians: 0.18,
     offsetDirection: 'perpendicular-south',
   },
   cinema: {
@@ -182,10 +187,12 @@ const FRAMING_BY_CATEGORY: Record<DaNangLandmark['category'], LandmarkFraming> =
     offsetDirection: 'toward-origin',
   },
   river: {
-    viewDistanceMeters: 170,
+    // Stand on the west-bank promenade looking across the river,
+    // not mid-river (owner report 2026-12-29).
+    viewDistanceMeters: 320,
     cameraDistanceMeters: 11,
-    cameraPitchRadians: 0.34,
-    offsetDirection: 'perpendicular-south',
+    cameraPitchRadians: 0.3,
+    offsetDirection: 'toward-origin',
   },
   stadium: {
     viewDistanceMeters: 180,
@@ -246,8 +253,10 @@ export function resolveFlyTarget(
   if (framing.offsetDirection === 'away-from-origin') {
     offset = { x: -towardOrigin.x, z: -towardOrigin.z };
   } else if (framing.offsetDirection === 'perpendicular-south') {
-    offset = { x: towardOrigin.z, z: -towardOrigin.x };
-    if (offset.z < 0) offset = { x: -offset.x, z: -offset.z };
+    // Bridges run east-west: pure south offset lands on the south
+    // sidewalk of the deck (grounding raises the character to deck
+    // height via the bridge deck surfaces).
+    offset = { x: 0, z: 1 };
   }
   let x = point.x + offset.x * viewDistanceMeters;
   let z = point.z + offset.z * viewDistanceMeters;
@@ -278,7 +287,9 @@ export function resolveFlyTarget(
   // camera at lookAt + (sin yaw, cos yaw) * distance.
   const offsetX = x - point.x;
   const offsetZ = z - point.z;
-  const cameraYaw = Math.atan2(offsetX, offsetZ);
+  // Bridges run east-west: stand on the south sidewalk facing east
+  // along the deck toward the head/pylon (camera behind, west).
+  const cameraYaw = landmark.category === 'bridge' && !clamped ? -Math.PI / 2 : Math.atan2(offsetX, offsetZ);
   return {
     x,
     z,
@@ -287,6 +298,7 @@ export function resolveFlyTarget(
     distanceToLandmarkMeters: Math.hypot(offsetX, offsetZ),
     cameraDistanceMeters: framing.cameraDistanceMeters,
     cameraPitchRadians: framing.cameraPitchRadians,
+    snapToBridgeDeck: landmark.category === 'bridge' && !clamped,
   };
 }
 

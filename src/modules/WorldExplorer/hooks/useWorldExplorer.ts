@@ -315,10 +315,10 @@ export function useWorldExplorer() {
           },
           'dragon-profile': {
             x: 2750,
-            z: -685,
+            z: -671,
             cameraYaw: 0,
-            cameraDistanceMeters: 175,
-            cameraPitchRadians: 0.32,
+            cameraDistanceMeters: 330,
+            cameraPitchRadians: 0.1,
           },
           'dragon-deck': {
             x: 2720,
@@ -337,11 +337,11 @@ export function useWorldExplorer() {
             cameraPitchRadians: 0.48,
           },
           'han-profile': {
-            x: 2550,
-            z: -1863,
+            x: 2720,
+            z: -1985,
             cameraYaw: 0,
-            cameraDistanceMeters: 210,
-            cameraPitchRadians: 0.3,
+            cameraDistanceMeters: 330,
+            cameraPitchRadians: 0.1,
           },
         };
         if (qaView && qaViews[qaView])

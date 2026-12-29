@@ -29,6 +29,7 @@ import { resolveStaticColliders } from '@/engine/character/colliders';
 import { buildRideables, type RideableVehicle } from '@/worlds/danang/rideables';
 import { bridgeNightColorHex, nightFactorFromAltitude } from '@/worlds/danang/environment/sky-mapping';
 import { dragonShowPhaseAt, hanSwingAngleAt, type DragonShowPhase } from '@/worlds/danang/dragon-show';
+import { bridgeDeckHeightAt, bridgeDeckSnap } from '@/engine/gis/bridge';
 
 export const idleTarget = (): ActiveInteractionTargetState => ({
   targetId: null,
@@ -241,6 +242,18 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
     });
     activeGisLayer = world.gisLayer;
     const { scene, characterRig, dustParticles } = world;
+    // Walkable surface height: terrain + Bach Dang presentation lift,
+    // raised to bridge deck height on a deck footprint so landmark
+    // teleports and walking a bridge stand ON the deck, never in the
+    // river below (owner report 2026-12-29).
+    const surfaceHeightAt = (x: number, z: number): number | null => {
+      const sample = terrain.sampleElevation(x, z);
+      if (sample.status !== 'ok' || sample.elevationMeters === null) return null;
+      let surface = sample.elevationMeters + bachDangGroundLiftMeters(x, z, sample.elevationMeters);
+      const deckY = world.gisLayer ? bridgeDeckHeightAt(world.gisLayer.bridgeDeckSurfaces, x, z) : null;
+      if (deckY !== null) surface = Math.max(surface, deckY);
+      return surface;
+    };
     // Landmark markers: one merged THREE.Points draw call for every
     // (v4 owner report: these rendered as stray cyan squares through
     // the whole map because depthTest was false and size was fixed
@@ -357,14 +370,12 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
       // Bach Dang segment colliders + presentation-surface lift
       // (v4: no walking through railing/furniture/walls, no sunk feet).
       colliders: [...(world.gisLayer?.bachDang?.colliders ?? []), ...(world.gisLayer?.underpassColliders ?? [])],
-      groundLiftMeters: world.gisLayer?.bachDang
+      groundLiftMeters: world.gisLayer
         ? (x: number, z: number) => {
             const sample = terrain.sampleElevation(x, z);
-            return bachDangGroundLiftMeters(
-              x,
-              z,
-              sample.status === 'ok' && sample.elevationMeters !== null ? sample.elevationMeters : undefined
-            );
+            if (sample.status !== 'ok' || sample.elevationMeters === null) return 0;
+            const surface = surfaceHeightAt(x, z);
+            return surface === null ? 0 : surface - sample.elevationMeters;
           }
         : undefined,
       onLanding(x, y, z) {
@@ -408,11 +419,10 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
       const heading = vehicle.group.rotation.y;
       state.position.x = vehicle.group.position.x + Math.cos(heading) * 0.9;
       state.position.z = vehicle.group.position.z - Math.sin(heading) * 0.9;
-      const sample = terrain.sampleElevation(state.position.x, state.position.z);
-      if (sample.status === 'ok' && sample.elevationMeters !== null) {
-        state.position.y =
-          sample.elevationMeters + bachDangGroundLiftMeters(state.position.x, state.position.z, sample.elevationMeters);
-        state.surfaceHeight = state.position.y;
+      const surface = surfaceHeightAt(state.position.x, state.position.z);
+      if (surface !== null) {
+        state.position.y = surface;
+        state.surfaceHeight = surface;
       }
       state.velocity.set(0, 0, 0);
       state.horizontalSpeed = 0;
@@ -630,10 +640,10 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
                 const eased = easeInOutCubic(progress);
                 state.position.x = flight.fromX + (flight.target.x - flight.fromX) * eased;
                 state.position.z = flight.fromZ + (flight.target.z - flight.fromZ) * eased;
-                const sample = terrain.sampleElevation(state.position.x, state.position.z);
-                if (sample.status === 'ok' && sample.elevationMeters !== null) {
-                  state.position.y = sample.elevationMeters;
-                  state.surfaceHeight = sample.elevationMeters;
+                const surface = surfaceHeightAt(state.position.x, state.position.z);
+                if (surface !== null) {
+                  state.position.y = surface;
+                  state.surfaceHeight = surface;
                 }
                 state.velocity.set(0, 0, 0);
                 state.horizontalSpeed = 0;
@@ -698,11 +708,10 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
               }
               state.position.x = nextX;
               state.position.z = nextZ;
-              const sample = terrain.sampleElevation(nextX, nextZ);
-              if (sample.status === 'ok' && sample.elevationMeters !== null) {
-                state.position.y =
-                  sample.elevationMeters + bachDangGroundLiftMeters(nextX, nextZ, sample.elevationMeters);
-                state.surfaceHeight = state.position.y;
+              const surface = surfaceHeightAt(nextX, nextZ);
+              if (surface !== null) {
+                state.position.y = surface;
+                state.surfaceHeight = surface;
               }
               state.velocity.set(dirX * physics.speedMs, 0, dirZ * physics.speedMs);
               state.horizontalSpeed = Math.abs(physics.speedMs);
@@ -1095,8 +1104,16 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
        * otherwise the update loop eases position + camera yaw over a
        * distance-scaled duration. Movement input cancels mid-flight.
        */
-      flyTo(target: FlyTarget, instant: boolean) {
+      flyTo(rawTarget: FlyTarget, instant: boolean) {
         dismount();
+        // Bridge landmarks snap onto the nearest deck sidewalk: the
+        // representative point can be off-centreline, and a fixed
+        // offset landed under the Han Bridge deck (2026-12-29).
+        let target = rawTarget;
+        if (rawTarget.snapToBridgeDeck && world.gisLayer) {
+          const snapped = bridgeDeckSnap(world.gisLayer.bridgeDeckSurfaces, rawTarget.x, rawTarget.z - 14);
+          if (snapped) target = { ...rawTarget, x: snapped.x, z: snapped.z };
+        }
         input.release();
         // Category presentation framing (landmarks.ts): pull the camera
         // back and raise its pitch so bridges/beaches/airport fill the
@@ -1107,10 +1124,10 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
           flight = null;
           state.position.x = target.x;
           state.position.z = target.z;
-          const sample = terrain.sampleElevation(target.x, target.z);
-          if (sample.status === 'ok' && sample.elevationMeters !== null) {
-            state.position.y = sample.elevationMeters;
-            state.surfaceHeight = sample.elevationMeters;
+          const surface = surfaceHeightAt(target.x, target.z);
+          if (surface !== null) {
+            state.position.y = surface;
+            state.surfaceHeight = surface;
           }
           state.velocity.set(0, 0, 0);
           state.horizontalSpeed = 0;

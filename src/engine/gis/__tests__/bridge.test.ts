@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   bridgeClearanceMeters,
+  bridgeDeckHeightAt,
+  bridgeDeckSnap,
   bridgeDeckProfile,
   buildBridgeDeckGeometry,
   buildBridgePiers,
@@ -190,25 +192,47 @@ describe('Dragon Bridge published spec (fidelity v3)', () => {
     expect(Math.max(...gaps)).toBeCloseTo(200 / 592.15, 6);
   });
 
-  it('photo profile: head > eastern hump > western hump > tail, dip near deck', () => {
-    const easternHump = dragonBodyRiseAt(0.88);
-    const westernHump = dragonBodyRiseAt(0.6);
-    const tailHump = dragonBodyRiseAt(0.05);
-    const dip = dragonBodyRiseAt(0.965);
-    expect(DRAGON_BRIDGE_SPEC.headCrownAboveDeckMeters).toBeGreaterThan(easternHump);
-    expect(easternHump).toBeCloseTo(DRAGON_BRIDGE_SPEC.bodyPeakAboveDeckMeters, 5);
-    expect(easternHump).toBeGreaterThan(westernHump);
-    expect(westernHump).toBeCloseTo(DRAGON_BRIDGE_SPEC.bodySecondHumpAboveDeckMeters, 5);
-    expect(westernHump).toBeGreaterThan(tailHump);
-    // Pronounced dip where the neck plunges to near the deck.
-    expect(dip).toBeLessThan(4);
-    expect(dip).toBeLessThan(tailHump);
-    // Long low western run stays low (no sine-wave humps).
-    for (const t of [0.11, 0.22, 0.34, 0.44]) {
-      expect(dragonBodyRiseAt(t)).toBeLessThan(9);
+  it('sine profile: clear undulation, peaks 25-32 m, troughs near deck', () => {
+    const peaks = [dragonBodyRiseAt(0.07), dragonBodyRiseAt(0.29), dragonBodyRiseAt(0.56), dragonBodyRiseAt(0.8)];
+    const troughs = [dragonBodyRiseAt(0.15), dragonBodyRiseAt(0.42), dragonBodyRiseAt(0.68), dragonBodyRiseAt(0.9)];
+    expect(DRAGON_BRIDGE_SPEC.headCrownAboveDeckMeters).toBeGreaterThan(Math.max(...peaks));
+    expect(Math.max(...peaks)).toBeCloseTo(DRAGON_BRIDGE_SPEC.bodyPeakAboveDeckMeters, 5);
+    for (const peak of peaks.slice(1)) expect(peak).toBeGreaterThanOrEqual(25);
+    for (const trough of troughs) {
+      expect(trough).toBeGreaterThanOrEqual(2);
+      expect(trough).toBeLessThanOrEqual(4);
     }
-    // Saddle between the two humps.
-    expect(dragonBodyRiseAt(0.75)).toBeLessThan(westernHump - 8);
+    // Amplitude between every adjacent peak/trough is unmistakable.
+    for (let i = 0; i < peaks.length; i++) {
+      expect(peaks[i]! - troughs[i]!).toBeGreaterThan(10);
+    }
+    // Smooth sine-like curve: sampled rises/falls alternate.
+    const samples = Array.from({ length: 101 }, (_, i) => dragonBodyRiseAt(i / 100));
+    let directionChanges = 0;
+    for (let i = 2; i < samples.length; i++) {
+      const d1 = samples[i - 1]! - samples[i - 2]!;
+      const d2 = samples[i]! - samples[i - 1]!;
+      if (Math.abs(d1) > 0.01 && Math.abs(d2) > 0.01 && Math.sign(d1) !== Math.sign(d2)) directionChanges++;
+    }
+    expect(directionChanges).toBeGreaterThanOrEqual(6);
+  });
+
+  it('flat iconic deck ignores mid-span terrain bumps; deck height grounds on deck', () => {
+    const bumpy = (x: number) => (x < 60 || x > 740 ? 6 : 3 + 4 * Math.abs(Math.sin(x / 37)));
+    const profile = bridgeDeckProfile(bridgeRoad(800), 1, bumpy, { targetDeckYMeters: 8.68, flatDeck: true })!;
+    for (const d of [200, 300, 400, 500, 600]) {
+      expect(profileAt(profile, d).deckY).toBeCloseTo(8.68, 5);
+    }
+    const surfaces = [{ points: profile.points, halfWidthMeters: 7 }];
+    expect(bridgeDeckHeightAt(surfaces, 400, 5)).toBeCloseTo(8.68, 5);
+    expect(bridgeDeckHeightAt(surfaces, 400, 40)).toBeNull();
+    // Off-centreline landmark point snaps onto the south sidewalk.
+    const snapped = bridgeDeckSnap(surfaces, 400, -55)!;
+    expect(snapped).not.toBeNull();
+    expect(snapped.z).toBeCloseTo(5.8, 5);
+    expect(snapped.deckY).toBeCloseTo(8.68, 5);
+    expect(bridgeDeckHeightAt(surfaces, snapped.x, snapped.z)).toBeCloseTo(8.68, 5);
+    expect(bridgeDeckSnap(surfaces, 400, -500)).toBeNull();
   });
 
   it('body is a thin central rib: width about 1/10 of deck width', () => {

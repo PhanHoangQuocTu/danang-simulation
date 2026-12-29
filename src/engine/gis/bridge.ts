@@ -43,6 +43,12 @@ export interface BridgeStyleOptions {
   readonly variant?: BridgeStyleVariant;
   /** Lateral offset of the structure from the run centreline, metres. */
   readonly lateralOffsetMeters?: number;
+  /**
+   * World-space box where static deck segments are omitted (Han
+   * Bridge swing span: the rotating span fills the gap, so the
+   * closed state is one flush deck, never a double deck).
+   */
+  readonly deckSkipBox?: { readonly minX: number; readonly maxX: number; readonly minZ: number; readonly maxZ: number };
 }
 
 /**
@@ -72,9 +78,9 @@ export const DRAGON_BRIDGE_SPEC = {
   headHeightAboveDeckMeters: 18,
   tailLengthMeters: 19.37,
   /** Eastern (taller, narrower) hump peak above deck, photo profile. */
-  bodyPeakAboveDeckMeters: 30,
+  bodyPeakAboveDeckMeters: 32,
   /** Western (broader, lower) hump peak above deck, photo profile. */
-  bodySecondHumpAboveDeckMeters: 25,
+  bodySecondHumpAboveDeckMeters: 29,
   /** Head crown above deck: disproportionately large, above both humps. */
   headCrownAboveDeckMeters: 34,
   /** Thin central arch-rib width across the median (~1/10 deck width). */
@@ -97,30 +103,27 @@ export function dragonSpanSupportFractions(): number[] {
 
 /**
  * Dragon body centreline rise above deck at spanned-length fraction
- * t (0 = tail west, 1 = head east), keyed to the real-photo profile
- * (owner Google Images study, 2026-12-29). East→west silhouette:
- * huge head on a steep neck, neck plunges to a pronounced dip near
- * the deck, TWO tall smooth semicircular humps (eastern taller and
- * narrower, western broader and lower), a long low gently
- * undulating run, and a small low tail hump. Smoothstep interpolation
- * between keys gives flat-crested semicircular humps, not a sine wave.
+ * t (0 = tail west, 1 = head east). Owner correction 2026-12-29:
+ * the body undulates up and down like a sine wave with CLEAR
+ * amplitude — peaks 25–32 m above deck, troughs 3–4 m above deck
+ * where the rib nearly touches the median (yellow segments also
+ * pass below the deck edge between piers at the troughs), four
+ * visible rises/falls along the span, then the neck dip before the
+ * huge head. Cosine interpolation between keys gives the smooth
+ * sine-like curve.
  */
 export const DRAGON_PROFILE_KEYS: readonly (readonly [number, number])[] = [
-  [0, 3.5], // tail base, low in the median
-  [0.05, 7], // small low tail hump
-  [0.11, 4.8],
-  [0.22, 6.2], // long low undulating run
-  [0.34, 5.2],
-  [0.44, 7.5],
-  [0.52, 14],
-  [0.6, DRAGON_BRIDGE_SPEC.bodySecondHumpAboveDeckMeters], // western hump, broad
-  [0.69, 13],
-  [0.75, 11.5], // saddle between the humps
-  [0.82, 19],
-  [0.88, DRAGON_BRIDGE_SPEC.bodyPeakAboveDeckMeters], // eastern hump, tall/narrow
-  [0.93, 12],
-  [0.965, 2.8], // pronounced dip: neck plunges to near the deck
-  [1, 3.4], // neck base under the head struts
+  [0, 3], // tail base, low in the median
+  [0.07, 15], // first rise behind the tail fin cluster
+  [0.15, 3.2], // trough: body dives to near the deck
+  [0.29, 25], // second hump
+  [0.42, 3.4], // trough
+  [0.56, DRAGON_BRIDGE_SPEC.bodySecondHumpAboveDeckMeters], // third hump
+  [0.68, 3.6], // trough
+  [0.8, DRAGON_BRIDGE_SPEC.bodyPeakAboveDeckMeters], // eastern hump, tallest
+  [0.9, 3], // neck dip: plunges to near the deck before the head
+  [0.96, 9], // neck sweeping up into the head struts
+  [1, 12], // neck base under the head
 ];
 
 export function dragonBodyRiseAt(t: number): number {
@@ -130,7 +133,7 @@ export function dragonBodyRiseAt(t: number): number {
     if (clamped <= t1) {
       const [t0, y0] = DRAGON_PROFILE_KEYS[i - 1]!;
       const span = t1 - t0;
-      const k = span === 0 ? 0 : smoothstep((clamped - t0) / span);
+      const k = span === 0 ? 0 : (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, (clamped - t0) / span)))) / 2;
       return y0 + (y1 - y0) * k;
     }
   }
@@ -207,6 +210,12 @@ export interface BridgeProfileOptions {
    * the deck never drops below the draped-road surface.
    */
   readonly targetDeckYMeters?: number;
+  /**
+   * Flat iconic deck (Dragon / Han River bridges): deck elevation is
+   * a constant target with gentle approach ramps only, ignoring DEM
+   * bumps under the span (owner report 2026-12-29: Han deck wavy).
+   */
+  readonly flatDeck?: boolean;
 }
 
 export function bridgeDeckProfile(
@@ -230,7 +239,7 @@ export function bridgeDeckProfile(
   if (length === 0) return null;
   const clearance = options.clearanceMeters ?? bridgeClearanceMeters(length, layer);
   const targetY = options.targetDeckYMeters ?? Math.max(...terrain) + clearance;
-  const rampMeters = Math.min(length * 0.35, 180);
+  const rampMeters = options.flatDeck ? Math.min(length * 0.16, 110) : Math.min(length * 0.35, 180);
   const startY = terrain[0]! + ROAD_LIFT_METERS;
   const endY = terrain[terrain.length - 1]! + ROAD_LIFT_METERS;
   const profilePoints: BridgeProfilePoint[] = points.map((point, i) => {
@@ -240,7 +249,8 @@ export function bridgeDeckProfile(
     const raised = Math.min(startY + (targetY - startY) * rampIn, endY + (targetY - endY) * rampOut, targetY);
     // Never below the draped-road surface: on a bank higher than the
     // target the deck simply follows the terrain like a normal road.
-    const deckY = Math.max(terrain[i]! + ROAD_LIFT_METERS, raised);
+    // Flat iconic decks ignore mid-span terrain bumps entirely.
+    const deckY = options.flatDeck ? raised : Math.max(terrain[i]! + ROAD_LIFT_METERS, raised);
     return { x: point.x, z: point.z, terrainY: terrain[i]!, deckY, distance: d };
   });
   return {
@@ -268,6 +278,97 @@ export function profileAt(profile: BridgeProfile, distance: number): BridgeProfi
     deckY: a.deckY + (b.deckY - a.deckY) * t,
     distance: d,
   };
+}
+
+/** Walkable bridge deck surface for character grounding. */
+export interface BridgeDeckSurface {
+  readonly points: readonly BridgeProfilePoint[];
+  readonly halfWidthMeters: number;
+}
+
+/**
+ * Deck elevation at a world position, or null off-deck. Nearest
+ * centreline segment within the deck half width (plus a small
+ * median/sidewalk tolerance) wins; used so landmark teleports and
+ * walking on a bridge stand ON the deck, never in the river below
+ * (owner report 2026-12-29).
+ */
+export function bridgeDeckHeightAt(surfaces: readonly BridgeDeckSurface[], x: number, z: number): number | null {
+  let best: number | null = null;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const surface of surfaces) {
+    const limit = surface.halfWidthMeters + 3;
+    const points = surface.points;
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1]!;
+      const b = points[i]!;
+      const abx = b.x - a.x;
+      const abz = b.z - a.z;
+      const lengthSq = abx * abx + abz * abz;
+      const t = lengthSq === 0 ? 0 : Math.min(1, Math.max(0, ((x - a.x) * abx + (z - a.z) * abz) / lengthSq));
+      const px = a.x + abx * t;
+      const pz = a.z + abz * t;
+      const distance = Math.hypot(x - px, z - pz);
+      if (distance <= limit && distance < bestDistance) {
+        bestDistance = distance;
+        best = a.deckY + (b.deckY - a.deckY) * t;
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * Snap a bridge-landmark viewpoint onto the nearest deck sidewalk:
+ * landmark representative points can sit tens of metres off the
+ * carriageway centreline (Han Bridge point is east of mid-span), so
+ * a fixed offset from the point can land under the deck. Returns
+ * null when no deck segment is within maxDistanceMeters.
+ */
+export function bridgeDeckSnap(
+  surfaces: readonly BridgeDeckSurface[],
+  x: number,
+  z: number,
+  maxDistanceMeters = 160
+): { x: number; z: number; deckY: number } | null {
+  let best: { x: number; z: number; deckY: number } | null = null;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const surface of surfaces) {
+    const points = surface.points;
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1]!;
+      const b = points[i]!;
+      const abx = b.x - a.x;
+      const abz = b.z - a.z;
+      const lengthSq = abx * abx + abz * abz;
+      const t = lengthSq === 0 ? 0 : Math.min(1, Math.max(0, ((x - a.x) * abx + (z - a.z) * abz) / lengthSq));
+      const px = a.x + abx * t;
+      const pz = a.z + abz * t;
+      const centreDistance = Math.hypot(x - px, z - pz);
+      if (centreDistance > maxDistanceMeters) continue;
+      // South sidewalk: normal with positive z, inset from the edge.
+      const length = Math.sqrt(lengthSq) || 1;
+      let nx = -abz / length;
+      let nz = abx / length;
+      if (nz < 0) {
+        nx = -nx;
+        nz = -nz;
+      }
+      const offset = Math.max(0, surface.halfWidthMeters - 1.2);
+      const snappedX = px + nx * offset;
+      const snappedZ = pz + nz * offset;
+      // Score by snapped-point distance: parallel carriageways
+      // (Dragon Bridge) must not snap across the median gap.
+      // Prefer a deck section standing clear of the terrain (over
+      // water): approach sections can be buried in DSM bank terrain.
+      const clearance = a.deckY + (b.deckY - a.deckY) * t - (a.terrainY + (b.terrainY - a.terrainY) * t);
+      const distance = Math.hypot(x - snappedX, z - snappedZ) + (clearance < 8 ? 500 : 0);
+      if (distance >= bestDistance) continue;
+      bestDistance = distance;
+      best = { x: snappedX, z: snappedZ, deckY: a.deckY + (b.deckY - a.deckY) * t };
+    }
+  }
+  return best;
 }
 
 /** Unit direction (dx, dz) of the centreline at an arc-length distance. */
@@ -548,6 +649,12 @@ export function buildBridgeDeckGeometry(
   for (let i = 1; i < points.length; i++) {
     const a = i - 1;
     const b = i;
+    const skip = style.deckSkipBox;
+    if (skip) {
+      const midX = (points[a]!.x + points[b]!.x) / 2;
+      const midZ = (points[a]!.z + points[b]!.z) / 2;
+      if (midX >= skip.minX && midX <= skip.maxX && midZ >= skip.minZ && midZ <= skip.maxZ) continue;
+    }
     // Driving surface.
     builder.quad(edge(a, 1, 0, 0), edge(a, -1, 0, 0), edge(b, -1, 0, 0), edge(b, 1, 0, 0), deckColor);
     if (variant === 'dragon') {
@@ -878,9 +985,10 @@ function buildDragonStructure(
       builder.beam(spine, deckEdgePoint(profile, d, lateralOffset, 0), 1.1, DRAGON_GOLD_DARK);
     }
   }
-  // Yellow body segments BELOW the deck edge between piers on the
-  // low western run: the body weaves over and under the deck.
-  for (let i = 4; i < 62; i += 6) {
+  // Yellow body segments BELOW the deck edge between piers at each
+  // sine trough: the body weaves over and under the deck.
+  for (let i = 4; i < segments - 4; i += 6) {
+    if (dragonBodyRiseAt((i + 2) / segments) > 6) continue;
     const t0 = i / segments;
     const t1 = (i + 4) / segments;
     const d0 = spanStart + (spanEnd - spanStart) * t0;

@@ -85,7 +85,7 @@ describe('landmark world projection and fly target', () => {
     expect(dragon.z).toBeGreaterThan(-850);
   });
 
-  it('places an unclamped bridge viewpoint at the category framing distance on DEM coverage', () => {
+  it('teleports a bridge landmark onto the deck sidewalk facing along the bridge', () => {
     const coverage = { minXMeters: -1500, maxXMeters: 5700, minZMeters: -5100, maxZMeters: 2100 };
     const boundary = {
       kind: 'rect',
@@ -94,17 +94,22 @@ describe('landmark world projection and fly target', () => {
       minZMeters: -5070,
       maxZMeters: 2070,
     } as const;
-    const target = resolveFlyTarget(byId('cau-rong'), coverage, boundary);
-    expect(target.clamped).toBe(false);
-    // Bridge framing (QA rendered 2026-12-28): 170 m viewpoint so the
-    // span fills the frame instead of sitting small at water level.
-    expect(target.distanceToLandmarkMeters).toBeCloseTo(170, 0);
-    expect(target.cameraDistanceMeters).toBe(11);
-    expect(target.cameraPitchRadians).toBeCloseTo(0.34);
-    // Perpendicular-south offset: viewpoint south of the bridge axis so
-    // the arch reads as a side elevation, not from under the deck.
-    const bridgePoint = landmarkWorldPosition(byId('cau-rong'));
-    expect(target.z).toBeGreaterThan(bridgePoint.z + 100);
+    for (const id of ['cau-rong', 'cau-song-han', 'cau-tran-thi-ly', 'cau-thuan-phuoc']) {
+      const target = resolveFlyTarget(byId(id), coverage, boundary);
+      const point = landmarkWorldPosition(byId(id));
+      expect(target.clamped).toBe(false);
+      // On the deck: 14 m south of the centreline point (south
+      // sidewalk), not 170 m away in the river.
+      expect(target.distanceToLandmarkMeters).toBeCloseTo(14, 0);
+      expect(target.z).toBeGreaterThan(point.z + 10);
+      expect(Math.abs(target.x - point.x)).toBeLessThan(6);
+      // Facing east along the deck (camera behind to the west).
+      expect(target.cameraYaw).toBeCloseTo(-Math.PI / 2, 5);
+    }
+    // River landmark stands on the west bank, not mid-river.
+    const river = resolveFlyTarget(byId('song-han'), coverage, boundary);
+    const riverPoint = landmarkWorldPosition(byId('song-han'));
+    expect(river.x).toBeLessThan(riverPoint.x - 150);
   });
 
   it('frames beach and airport viewpoints by category', () => {
