@@ -45,9 +45,13 @@ export function createDaNangScene(
   const fog = new THREE.FogExp2(0xbae6fd, isDem ? 0.00025 : 0.0055);
   scene.fog = fog;
   // 4. Dynamic Atmospheric Sky Dome
+  // Initial uniforms match the bright clear-day palette (sky-mapping.ts),
+  // never navy: the environment system lerps from these, so a dark seed
+  // showed as a dark steel-blue upper sky for the first seconds / after
+  // reload at midday (live defect 2026-12-29 13:12, 100% overcast).
   const skyUniforms = {
-    uTopColor: { value: new THREE.Color(0x1d4ed8) },
-    uHorizonColor: { value: new THREE.Color(0xbae6fd) },
+    uTopColor: { value: new THREE.Color(0x4f9be0) },
+    uHorizonColor: { value: new THREE.Color(0xd9f0fb) },
     uSunGlowColor: { value: new THREE.Color(0xfde047) },
     uSunDirection: { value: new THREE.Vector3(0.4, 0.8, 0.3).normalize() },
     uTwilightWeight: { value: 0.0 },
@@ -59,6 +63,14 @@ export function createDaNangScene(
       uniforms: skyUniforms,
       side: THREE.BackSide,
       depthWrite: false,
+      // Palette hexes are authored as final sRGB sky colours (asserted by
+      // luminance in sky-mapping tests), so skip ACES tone mapping; the
+      // colorspace_fragment include below still converts the linear
+      // working-space uniform values back to sRGB for display. Without
+      // that include the raw linear values hit the framebuffer and a
+      // light grey-blue overcast top (0x93aec2) rendered as dark steel
+      // blue (~0x4d6e8c) — the 2026-12-29 midday defect.
+      toneMapped: false,
       vertexShader: `
         varying vec3 vWorldDirection;
         void main() {
@@ -83,6 +95,8 @@ export function createDaNangScene(
           float horizonBand = pow(1.0 - h, 4.0) * max(sunCos, 0.15) * uTwilightWeight * 0.65;
           vec3 finalColor = baseSky + uSunGlowColor * (halo + horizonBand);
           gl_FragColor = vec4(finalColor, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }
       `,
     })

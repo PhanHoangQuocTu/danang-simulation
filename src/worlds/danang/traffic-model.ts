@@ -191,10 +191,19 @@ function minSpacingMeters(a: TrafficVehicle, b: TrafficVehicle): number {
  * toward the minimum spacing. A final positional pass guarantees queued
  * vehicles never overlap, even if braking alone could not stop in time.
  */
+export interface TrafficStopLine {
+  readonly routeId: string;
+  /** Distance along the route of the stop line, metres. */
+  readonly distanceMeters: number;
+  /** When true (red/yellow light, closure), traffic stops before it. */
+  readonly active: boolean;
+}
+
 export function stepTraffic(
   vehicles: TrafficVehicle[],
   routesById: TrafficRoutesById,
-  dtSeconds: number
+  dtSeconds: number,
+  stopLines: readonly TrafficStopLine[] = []
 ): TrafficVehicle[] {
   const dt = clamp(dtSeconds, 0, MAX_TRAFFIC_STEP_SECONDS);
   const next = vehicles.map((vehicle) => ({ ...vehicle }));
@@ -205,6 +214,20 @@ export function stepTraffic(
     if (!route || routeLength(route) <= 0) continue;
 
     let targetSpeedMs = clamp(vehicle.cruiseSpeedMs, 0, TRAFFIC_CRUISE_MS[vehicle.kind].max);
+
+    // Active stop lines (red light / closure): brake to a halt with
+    // the front bumper at the line; target speed scales with the
+    // remaining gap so vehicles queue instead of overshooting.
+    for (const line of stopLines) {
+      if (!line.active || line.routeId !== vehicle.routeId) continue;
+      const delta = aheadDelta(route, vehicle.distanceMeters, line.distanceMeters);
+      const stopGap = vehicle.lengthMeters / 2 + 0.8;
+      if (delta > 0 && delta < 60) {
+        const openness = clamp((delta - stopGap) / 40, 0, 1);
+        targetSpeedMs = Math.min(targetSpeedMs, vehicle.cruiseSpeedMs * openness);
+        if (delta <= stopGap + 0.05) targetSpeedMs = 0;
+      }
+    }
 
     // Nearest vehicle ahead in the same lane.
     let ahead: TrafficVehicle | undefined;
@@ -235,6 +258,16 @@ export function stepTraffic(
 
     let distanceMeters = vehicle.distanceMeters + speedMs * dt;
     let finalSpeedMs = speedMs;
+    for (const line of stopLines) {
+      if (!line.active || line.routeId !== vehicle.routeId) continue;
+      const before = aheadDelta(route, vehicle.distanceMeters, line.distanceMeters);
+      const after = aheadDelta(route, distanceMeters, line.distanceMeters);
+      const stopGap = vehicle.lengthMeters / 2 + 0.8;
+      if (before > stopGap && after < stopGap && before < 60) {
+        distanceMeters = vehicle.distanceMeters + (before - stopGap);
+        finalSpeedMs = 0;
+      }
+    }
     if (route.loop) {
       distanceMeters = normalizeDistance(route, distanceMeters);
     } else if (distanceMeters >= routeLength(route)) {

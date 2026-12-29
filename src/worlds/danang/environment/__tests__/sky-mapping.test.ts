@@ -103,6 +103,66 @@ describe('resolveSkyMapping daytime realism', () => {
     expect(storm.nightFactor).toBe(0);
   });
 
+  // Live defect 2026-12-29 13:12: 100% cloud overcast, upper sky rendered
+  // dark steel/navy-blue in the spawn view instead of bright grey-blue
+  // daylight. Bounds below pin every daytime weather at high sun.
+  it('100% overcast at 13:12 (altitude 45°) is bright grey-blue daylight', () => {
+    const sky = resolveSkyMapping({
+      daylightFactor: 1,
+      twilightFactor: 0,
+      cloudCoverPct: 100,
+      cloudDarkness: 0.38,
+      sunAttenuation: 0.56,
+      altitudeDeg: 45,
+    });
+    expect(luminance(sky.topHex)).toBeGreaterThan(0.6);
+    expect(luminance(sky.horizonHex)).toBeGreaterThan(0.75);
+    expect(luminance(sky.fogHex)).toBeGreaterThan(0.7);
+    const top = channels(sky.topHex);
+    expect(top.r).toBeGreaterThanOrEqual(0x80);
+    expect(top.b - top.r).toBeLessThan(0x50);
+    expect(sky.nightFactor).toBe(0);
+    expect(sky.dirIntensity).toBeGreaterThanOrEqual(0.9);
+  });
+
+  it('noon rain (WMO 63, 100% cover) stays daylight-bright, never navy', () => {
+    const sky = resolveSkyMapping({
+      daylightFactor: 1,
+      twilightFactor: 0,
+      cloudCoverPct: 100,
+      cloudDarkness: 0.48,
+      sunAttenuation: 0.45,
+      altitudeDeg: 48,
+    });
+    expect(luminance(sky.topHex)).toBeGreaterThan(0.55);
+    expect(luminance(sky.horizonHex)).toBeGreaterThan(0.7);
+    expect(channels(sky.topHex).r).toBeGreaterThanOrEqual(0x70);
+    expect(sky.nightFactor).toBe(0);
+  });
+
+  it('high sun overrides a stale zero daylightFactor (reload/weather race)', () => {
+    const sky = resolveSkyMapping({ ...overcastNoon, daylightFactor: 0, twilightFactor: 1, altitudeDeg: 45 });
+    expect(luminance(sky.topHex)).toBeGreaterThan(0.6);
+    expect(luminance(sky.horizonHex)).toBeGreaterThan(0.75);
+    expect(sky.nightFactor).toBe(0);
+  });
+
+  it('every daytime weather at altitude > 20° has a bright top and horizon', () => {
+    const weathers = [
+      { cloudCoverPct: 4, cloudDarkness: 0, sunAttenuation: 1 },
+      { cloudCoverPct: 42, cloudDarkness: 0.14, sunAttenuation: 0.84 },
+      { cloudCoverPct: 100, cloudDarkness: 0.38, sunAttenuation: 0.56 },
+      { cloudCoverPct: 100, cloudDarkness: 0.48, sunAttenuation: 0.45 },
+      { cloudCoverPct: 98, cloudDarkness: 0.78, sunAttenuation: 0.24 },
+    ];
+    for (const weather of weathers) {
+      const sky = resolveSkyMapping({ daylightFactor: 1, twilightFactor: 0, altitudeDeg: 30, ...weather });
+      expect(luminance(sky.topHex)).toBeGreaterThan(0.45);
+      expect(luminance(sky.horizonHex)).toBeGreaterThan(0.65);
+      expect(sky.nightFactor).toBe(0);
+    }
+  });
+
   it('partly cloudy noon keeps a blue sky', () => {
     const sky = resolveSkyMapping({
       daylightFactor: 1,
@@ -131,6 +191,22 @@ describe('resolveSkyMapping night and twilight', () => {
     const sky = resolveSkyMapping({ ...night, cloudCoverPct: 95, cloudDarkness: 0.5, sunAttenuation: 0.4 });
     expect(luminance(sky.topHex)).toBeLessThan(0.1);
     expect(sky.nightFactor).toBe(1);
+  });
+
+  it('dawn (altitude 1.5°) is dimmer than noon but brighter than night', () => {
+    const dawn = resolveSkyMapping({
+      daylightFactor: 0.28,
+      twilightFactor: 1,
+      cloudCoverPct: 20,
+      cloudDarkness: 0.05,
+      sunAttenuation: 0.9,
+      altitudeDeg: 1.5,
+    });
+    expect(luminance(dawn.topHex)).toBeGreaterThan(luminance(resolveSkyMapping(night).topHex));
+    expect(luminance(dawn.topHex)).toBeLessThan(luminance(resolveSkyMapping(clearNoon).topHex));
+    expect(luminance(dawn.horizonHex)).toBeGreaterThan(0.35);
+    expect(dawn.nightFactor).toBeGreaterThan(0);
+    expect(dawn.nightFactor).toBeLessThan(1);
   });
 
   it('twilight horizon is warm', () => {

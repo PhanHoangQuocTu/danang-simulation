@@ -71,8 +71,16 @@ export const DRAGON_BRIDGE_SPEC = {
   headLengthMeters: 18.24,
   headHeightAboveDeckMeters: 18,
   tailLengthMeters: 19.37,
-  /** Body peak above deck on the main span (53 m structure, ~7 m deck). */
-  bodyPeakAboveDeckMeters: 38,
+  /** Eastern (taller, narrower) hump peak above deck, photo profile. */
+  bodyPeakAboveDeckMeters: 30,
+  /** Western (broader, lower) hump peak above deck, photo profile. */
+  bodySecondHumpAboveDeckMeters: 25,
+  /** Head crown above deck: disproportionately large, above both humps. */
+  headCrownAboveDeckMeters: 34,
+  /** Thin central arch-rib width across the median (~1/10 deck width). */
+  bodyRibWidthMeters: 3.6,
+  /** Vertical depth of the rib: mass comes from depth, not width. */
+  bodyRibDepthMeters: 4.4,
 } as const;
 
 /** Cumulative span-support fractions of the spanned length (0..1). */
@@ -89,25 +97,44 @@ export function dragonSpanSupportFractions(): number[] {
 
 /**
  * Dragon body centreline rise above deck at spanned-length fraction
- * t (0 = tail west, 1 = head east). Photo shape (2026-12-29 owner
- * correction): ONE main high arch over the 200 m main span with
- * gentle secondary humps — a continuous body that never dips to the
- * deck like an inchworm. Sum of broad gaussians on a 6.5 m base:
- * tail rises to ~11 m, side humps ~19 m, main peak 38 m at centre,
- * head end ~13 m into the raised head. Minimum rise stays > 6 m.
+ * t (0 = tail west, 1 = head east), keyed to the real-photo profile
+ * (owner Google Images study, 2026-12-29). East→west silhouette:
+ * huge head on a steep neck, neck plunges to a pronounced dip near
+ * the deck, TWO tall smooth semicircular humps (eastern taller and
+ * narrower, western broader and lower), a long low gently
+ * undulating run, and a small low tail hump. Smoothstep interpolation
+ * between keys gives flat-crested semicircular humps, not a sine wave.
  */
+export const DRAGON_PROFILE_KEYS: readonly (readonly [number, number])[] = [
+  [0, 3.5], // tail base, low in the median
+  [0.05, 7], // small low tail hump
+  [0.11, 4.8],
+  [0.22, 6.2], // long low undulating run
+  [0.34, 5.2],
+  [0.44, 7.5],
+  [0.52, 14],
+  [0.6, DRAGON_BRIDGE_SPEC.bodySecondHumpAboveDeckMeters], // western hump, broad
+  [0.69, 13],
+  [0.75, 11.5], // saddle between the humps
+  [0.82, 19],
+  [0.88, DRAGON_BRIDGE_SPEC.bodyPeakAboveDeckMeters], // eastern hump, tall/narrow
+  [0.93, 12],
+  [0.965, 2.8], // pronounced dip: neck plunges to near the deck
+  [1, 3.4], // neck base under the head struts
+];
+
 export function dragonBodyRiseAt(t: number): number {
   const clamped = Math.min(1, Math.max(0, t));
-  const gauss = (centre: number, width: number, height: number) =>
-    height * Math.exp(-((clamped - centre) ** 2) / (2 * width * width));
-  const rise =
-    6.5 +
-    gauss(0.5, 0.16, DRAGON_BRIDGE_SPEC.bodyPeakAboveDeckMeters - 6.5) +
-    gauss(0.2, 0.1, 9) +
-    gauss(0.8, 0.1, 9) +
-    gauss(0.02, 0.07, 4.5) +
-    gauss(0.98, 0.07, 6.5);
-  return Math.min(rise, DRAGON_BRIDGE_SPEC.bodyPeakAboveDeckMeters);
+  for (let i = 1; i < DRAGON_PROFILE_KEYS.length; i++) {
+    const [t1, y1] = DRAGON_PROFILE_KEYS[i]!;
+    if (clamped <= t1) {
+      const [t0, y0] = DRAGON_PROFILE_KEYS[i - 1]!;
+      const span = t1 - t0;
+      const k = span === 0 ? 0 : smoothstep((clamped - t0) / span);
+      return y0 + (y1 - y0) * k;
+    }
+  }
+  return DRAGON_PROFILE_KEYS[DRAGON_PROFILE_KEYS.length - 1]![1];
 }
 
 /** Visual-estimate deck clearance above the highest terrain on the run. */
@@ -259,13 +286,17 @@ const CONCRETE_COLOR: Rgb = [0.62, 0.65, 0.69];
 const PARAPET_COLOR: Rgb = [0.76, 0.79, 0.83];
 const PIER_COLOR: Rgb = [0.5, 0.52, 0.55];
 const STEEL_COLOR: Rgb = [0.72, 0.75, 0.78];
-/** Dragon Bridge photo colours (visual estimates). */
-const DRAGON_GOLD: Rgb = [0.95, 0.66, 0.1];
-const DRAGON_GOLD_DARK: Rgb = [0.78, 0.47, 0.06];
-const DRAGON_MANE: Rgb = [0.85, 0.35, 0.08];
-const DRAGON_DECK: Rgb = [0.42, 0.44, 0.47];
-const DRAGON_RAILING_GREEN: Rgb = [0.1, 0.42, 0.3];
-const BRICK_WALKWAY: Rgb = [0.62, 0.3, 0.2];
+/** Dragon Bridge photo colours (visual estimates): matte mustard-gold. */
+const DRAGON_GOLD: Rgb = [0.8, 0.56, 0.13];
+const DRAGON_GOLD_DARK: Rgb = [0.66, 0.42, 0.09];
+const DRAGON_GOLD_LIGHT: Rgb = [0.88, 0.64, 0.2];
+const DRAGON_MANE: Rgb = [0.76, 0.4, 0.1];
+const DRAGON_DECK: Rgb = [0.16, 0.17, 0.19]; // dark asphalt
+const DRAGON_FASCIA: Rgb = [0.32, 0.34, 0.37]; // deep grey deck fascia
+const DRAGON_RAILING_GREEN: Rgb = [0.05, 0.16, 0.12]; // dark green/black railing
+const BRICK_WALKWAY: Rgb = [0.76, 0.44, 0.36]; // salmon-pink/red tiles
+const KERB_PALE: Rgb = [0.82, 0.8, 0.74];
+const LAMP_POLE: Rgb = [0.72, 0.74, 0.76];
 const MARKING_WHITE: Rgb = [0.92, 0.93, 0.94];
 const TEETH_WHITE: Rgb = [0.96, 0.95, 0.9];
 const MOUTH_RED: Rgb = [0.55, 0.12, 0.1];
@@ -342,6 +373,40 @@ class GeometryBuilder {
       .crossVectors(side, axis)
       .normalize()
       .multiplyScalar(thickness / 2);
+    const corner = (base: THREE.Vector3, s: number, u: number) =>
+      new THREE.Vector3().copy(base).addScaledVector(side, s).addScaledVector(up, u);
+    const a0 = corner(from, -1, -1);
+    const a1 = corner(from, 1, -1);
+    const a2 = corner(from, 1, 1);
+    const a3 = corner(from, -1, 1);
+    const b0 = corner(to, -1, -1);
+    const b1 = corner(to, 1, -1);
+    const b2 = corner(to, 1, 1);
+    const b3 = corner(to, -1, 1);
+    this.quad(a0, a1, b1, b0, color);
+    this.quad(a1, a2, b2, b1, color);
+    this.quad(a2, a3, b3, b2, color);
+    this.quad(a3, a0, b0, b3, color);
+  }
+
+  /**
+   * Rectangular rib segment between two centreline points: `width`
+   * across (lateral), `depth` in the vertical plane of travel. The
+   * Dragon Bridge body is a thin deep arch-rib, not a round tube.
+   */
+  ribSegment(from: THREE.Vector3, to: THREE.Vector3, width: number, depth: number, color: Rgb): void {
+    const axis = new THREE.Vector3().subVectors(to, from);
+    if (axis.length() === 0) return;
+    axis.normalize();
+    const helper = Math.abs(axis.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+    const side = new THREE.Vector3()
+      .crossVectors(axis, helper)
+      .normalize()
+      .multiplyScalar(width / 2);
+    const up = new THREE.Vector3()
+      .crossVectors(side, axis)
+      .normalize()
+      .multiplyScalar(depth / 2);
     const corner = (base: THREE.Vector3, s: number, u: number) =>
       new THREE.Vector3().copy(base).addScaledVector(side, s).addScaledVector(up, u);
     const a0 = corner(from, -1, -1);
@@ -528,14 +593,41 @@ export function buildBridgeDeckGeometry(
       }
     }
     for (const side of [1, -1] as const) {
-      // Fascia skirt below the deck edge.
+      // Fascia skirt below the deck edge (deep grey on Dragon Bridge).
       builder.quad(
         edge(a, side, 0, -DECK_SKIRT_METERS),
         edge(b, side, 0, -DECK_SKIRT_METERS),
         edge(b, side, 0, 0),
         edge(a, side, 0, 0),
-        CONCRETE_COLOR
+        variant === 'dragon' ? DRAGON_FASCIA : CONCRETE_COLOR
       );
+      if (variant === 'dragon') {
+        // Photo railing: low concrete parapet + pale kerb, dark
+        // green/black top rail on dense vertical balusters.
+        builder.quad(
+          edge(a, side, 0, 0),
+          edge(b, side, 0, 0),
+          edge(b, side, 0, 0.32),
+          edge(a, side, 0, 0.32),
+          KERB_PALE
+        );
+        builder.quad(
+          edge(a, side, 0.05, 1.08),
+          edge(b, side, 0.05, 1.08),
+          edge(b, side, 0.05, 1.24),
+          edge(a, side, 0.05, 1.24),
+          parapetColor
+        );
+        for (const frac of [0.25, 0.75]) {
+          const p0 = edge(a, side, 0.05, 0.32);
+          const p1 = edge(b, side, 0.05, 0.32);
+          const base = p0.lerp(p1, frac);
+          const top = base.clone();
+          top.y += 0.76;
+          builder.beam(base, top, 0.09, parapetColor);
+        }
+        continue;
+      }
       // Parapet: outer face, top, inner face.
       builder.quad(
         edge(a, side, 0, 0),
@@ -599,19 +691,49 @@ export function buildBridgePiers(
     const minClearance = style.variant === 'dragon' ? 0.8 : 3.5;
     if (point.deckY - DECK_SKIRT_METERS - point.terrainY < minClearance) continue;
     const { dx, dz } = directionAt(profile, d);
-    builder.taperedBox(
-      point.x,
-      point.z,
-      dx,
-      dz,
-      3.4,
-      acrossTop + 1.6,
-      2.0,
-      acrossTop,
-      point.terrainY - 2.5,
-      point.deckY - DECK_SKIRT_METERS - 0.8,
-      PIER_COLOR
-    );
+    if (style.variant === 'dragon') {
+      // Massive light-grey pier elongated across the deck, tapered
+      // with rounded-nose ends (photo), under the profile low points.
+      const across = Math.min(road.widthMeters * 0.92, 16);
+      builder.taperedBox(
+        point.x,
+        point.z,
+        dx,
+        dz,
+        5.2,
+        across,
+        3.4,
+        across * 0.86,
+        point.terrainY - 2.5,
+        point.deckY - DECK_SKIRT_METERS - 0.8,
+        [0.68, 0.7, 0.72]
+      );
+      for (const end of [1, -1] as const) {
+        builder.cylinder(
+          point.x - dz * end * (across / 2 - 0.4),
+          point.z + dx * end * (across / 2 - 0.4),
+          2.2,
+          point.terrainY - 2.5,
+          point.deckY - DECK_SKIRT_METERS - 0.8,
+          [0.68, 0.7, 0.72],
+          12
+        );
+      }
+    } else {
+      builder.taperedBox(
+        point.x,
+        point.z,
+        dx,
+        dz,
+        3.4,
+        acrossTop + 1.6,
+        2.0,
+        acrossTop,
+        point.terrainY - 2.5,
+        point.deckY - DECK_SKIRT_METERS - 0.8,
+        PIER_COLOR
+      );
+    }
     builder.box(
       point.x,
       point.z,
@@ -692,87 +814,109 @@ function buildDragonStructure(
       );
     }
   }
-  // Five-tube bundle: tube centres across the median, middle tube
-  // riding highest, ribbed by alternating gold tones and dark
-  // collars. Tube diameter is the published 1.2 m (square-section
-  // beams approximate the round tubes at scene scale).
-  const tubeOffsets: readonly (readonly [number, number])[] = [
-    [-2.4, -0.55],
-    [-1.2, 0.25],
-    [0, 0.65],
-    [1.2, 0.25],
-    [2.4, -0.55],
-  ];
-  const segments = 72;
-  const prevPoints: (THREE.Vector3 | null)[] = tubeOffsets.map(() => null);
+  // Thin central arch-rib (photo profile): ~3.6 m across the median
+  // (about 1/10 of the 37.5 m deck), 4.4 m deep vertically, matte
+  // mustard-gold with transverse ribbing collars and overlapping
+  // scale plates on both flanks. One rib only — no legs/claws/wings.
+  const ribWidth = DRAGON_BRIDGE_SPEC.bodyRibWidthMeters;
+  const ribDepth = DRAGON_BRIDGE_SPEC.bodyRibDepthMeters;
+  const segments = 150;
+  let prevSpine: THREE.Vector3 | null = null;
   for (let i = 0; i <= segments; i++) {
     const t = i / segments;
     const d = spanStart + (spanEnd - spanStart) * t;
-    tubeOffsets.forEach(([lateral, yOffset], tube) => {
-      const point = archPoint(t, lateral, yOffset);
-      const prev = prevPoints[tube]!;
-      if (prev !== null) {
-        builder.beam(
-          prev,
-          point,
-          DRAGON_BRIDGE_SPEC.bodyTubeDiameterMeters,
-          (i + tube) % 2 === 0 ? DRAGON_GOLD : DRAGON_GOLD_DARK
-        );
-        if (i % 6 === 0) {
-          const collar = prev.clone().lerp(point, 0.78);
-          builder.beam(collar, point, DRAGON_BRIDGE_SPEC.bodyTubeDiameterMeters + 0.45, DRAGON_GOLD_DARK);
+    const spine = archPoint(t, 0, 0);
+    if (prevSpine !== null) {
+      const band = Math.floor(i / 3) % 2 === 0;
+      builder.ribSegment(prevSpine, spine, ribWidth, ribDepth, band ? DRAGON_GOLD : DRAGON_GOLD_LIGHT);
+      // Transverse ribbing collar every ~12 m.
+      if (i % 3 === 0) {
+        const collarFrom = prevSpine.clone().lerp(spine, 0.72);
+        builder.ribSegment(collarFrom, spine, ribWidth + 0.35, ribDepth + 0.35, DRAGON_GOLD_DARK);
+      }
+      // Overlapping scale plates on both flanks, staggered.
+      if (i % 2 === 0) {
+        const { dx, dz } = directionAt(profile, d);
+        for (const side of [1, -1] as const) {
+          const mid = archPoint(t, side * (ribWidth / 2 + 0.07), -0.5);
+          const along = 1.35;
+          const p = (a: number, y: number) => new THREE.Vector3(mid.x + dx * a, mid.y + y, mid.z + dz * a);
+          builder.quad(
+            p(-along, -0.85),
+            p(along, -0.85),
+            p(along * 0.7, 0.85),
+            p(-along * 0.7, 0.85),
+            band ? DRAGON_GOLD_DARK : DRAGON_GOLD
+          );
         }
       }
-      prevPoints[tube] = point;
-    });
-    const spine = archPoint(t, 0, 0.65);
-    // Dorsal fin along the spine (Ly-dragon silhouette).
-    if (i > 1 && i < segments - 1 && i % 3 === 0) {
-      const { dx, dz } = directionAt(profile, d);
-      builder.pyramid(spine.x, spine.z, dx, dz, 2.6, 0.55, spine.y + 0.4, -1.1, spine.y + 1.9, DRAGON_MANE);
     }
-    // Short struts from the bundle down to the median where the
-    // body dips toward the deck (span supports), plus diagonal
-    // braces to the median edges on the rises.
-    const rise = dragonBodyRiseAt(t);
-    if (i > 0 && i < segments && i % 4 === 0 && rise < 14) {
-      builder.beam(spine, deckEdgePoint(profile, d, lateralOffset, 0), 0.9, DRAGON_GOLD_DARK);
-      builder.beam(spine, deckEdgePoint(profile, d, lateralOffset - medianHalf + 0.4, 0), 0.45, DRAGON_GOLD_DARK);
-      builder.beam(spine, deckEdgePoint(profile, d, lateralOffset + medianHalf - 0.4, 0), 0.45, DRAGON_GOLD_DARK);
-    }
-  }
-  // Fish-shaped lamps along both outer deck edges (photo feature).
-  for (let d = 45; d < length - 30; d += 58) {
-    for (const lateral of [lateralOffset - half - 6, lateralOffset + half + 6]) {
-      const base = deckEdgePoint(profile, d, lateral, 0);
+    prevSpine = spine;
+    // Dorsal crest: single central row of small triangular flame
+    // plates raked back (west), larger near neck and tail, never
+    // doubling the body height.
+    if (i > 1 && i < segments - 1 && i % 4 === 0) {
       const { dx, dz } = directionAt(profile, d);
-      const top = base.clone();
-      top.y += 7.2;
-      builder.beam(base, top, 0.32, DRAGON_RAILING_GREEN);
-      const inward = lateral < lateralOffset ? 1 : -1;
-      const armEnd = deckEdgePoint(profile, d, lateral + inward * 2.2, 7.2);
-      builder.beam(top, armEnd, 0.26, DRAGON_RAILING_GREEN);
-      builder.box(armEnd.x, armEnd.z, dx, dz, 4.6, 0.55, armEnd.y - 0.55, armEnd.y + 0.55, DRAGON_GOLD);
+      const endBoost = t > 0.9 || t < 0.08 ? 1.15 : 0;
+      const crestH = 0.85 + endBoost * 0.7;
       builder.pyramid(
-        armEnd.x - dx * 3.1,
-        armEnd.z - dz * 3.1,
+        spine.x,
+        spine.z,
         dx,
         dz,
-        1.8,
+        2.4,
         0.5,
-        armEnd.y - 1.05,
-        -1.4,
-        armEnd.y + 1.05,
-        DRAGON_GOLD_DARK
+        spine.y + ribDepth / 2 - 0.35,
+        -1.7,
+        spine.y + ribDepth / 2 + crestH,
+        DRAGON_MANE
       );
     }
+    // Short support struts where the rib dips toward the deck.
+    const rise = dragonBodyRiseAt(t);
+    if (i > 0 && i < segments && i % 6 === 0 && rise < 9) {
+      builder.beam(spine, deckEdgePoint(profile, d, lateralOffset, 0), 1.1, DRAGON_GOLD_DARK);
+    }
   }
-  // ---- Head at the east end, facing along +direction (toward the
-  // sea). Local coordinates are metres at spec scale: the head is
-  // 18.24 m long (along -6..+12.24) and its crown sits ~18 m above
-  // deck; `scale` maps spec metres onto the OSM run length.
+  // Yellow body segments BELOW the deck edge between piers on the
+  // low western run: the body weaves over and under the deck.
+  for (let i = 4; i < 62; i += 6) {
+    const t0 = i / segments;
+    const t1 = (i + 4) / segments;
+    const d0 = spanStart + (spanEnd - spanStart) * t0;
+    const d1 = spanStart + (spanEnd - spanStart) * t1;
+    builder.ribSegment(
+      deckEdgePoint(profile, d0, lateralOffset, -2.7),
+      deckEdgePoint(profile, d1, lateralOffset, -2.7),
+      ribWidth * 0.92,
+      1.9,
+      i % 12 === 4 ? DRAGON_GOLD : DRAGON_GOLD_DARK
+    );
+  }
+  // Tall slender pale-grey lamp poles, curved arms over the
+  // carriageways, evenly spaced on both outer edges.
+  for (let d = 40; d < length - 30; d += 52) {
+    for (const lateral of [lateralOffset - half - 5.2, lateralOffset + half + 5.2]) {
+      const base = deckEdgePoint(profile, d, lateral, 0);
+      const top = base.clone();
+      top.y += 10.5;
+      builder.beam(base, top, 0.3, LAMP_POLE);
+      const inward = lateral < lateralOffset ? 1 : -1;
+      const midArm = deckEdgePoint(profile, d, lateral + inward * 1.6, 11.1);
+      const armEnd = deckEdgePoint(profile, d, lateral + inward * 3.6, 11.3);
+      builder.beam(top, midArm, 0.22, LAMP_POLE);
+      builder.beam(midArm, armEnd, 0.2, LAMP_POLE);
+      const { dx, dz } = directionAt(profile, d);
+      builder.box(armEnd.x, armEnd.z, dx, dz, 2.2, 0.5, armEnd.y - 0.22, armEnd.y + 0.22, DRAGON_GOLD_LIGHT);
+    }
+  }
+  // ---- Head at the east end: disproportionately large, elongated
+  // horizontal Ly-dragon head pointing east, slightly down-tilted,
+  // overhanging on twin inclined neck struts (V/A in side view,
+  // open space between) standing on a concrete plinth. Crown
+  // ~34 m above deck, above both humps; narrower than long.
   const headLength = DRAGON_BRIDGE_SPEC.headLengthMeters * scale;
-  const headDistance = Math.min(length - headLength * 0.35, spanEnd + headLength * 0.55);
+  const headDistance = Math.min(length - headLength * 0.2, spanEnd + headLength * 0.75);
   const headBase = profileAt(profile, headDistance);
   const headDir = directionAt(profile, headDistance);
   const headCentre = deckEdgePoint(profile, headDistance, lateralOffset, 0);
@@ -795,165 +939,166 @@ function buildDragonStructure(
     const c = P(along, across, 0);
     builder.box(c.x, c.z, headDir.dx, headDir.dz, alongSize * scale, acrossSize, deckY + y0, deckY + y1, color);
   };
-  // Neck rising from the body dip into the skull.
-  builder.beam(archPoint(1, 0, 0.65), P(-5, 0, 9.5), 3.4, DRAGON_GOLD);
-  builder.beam(archPoint(0.99, -1.2, 0.25), P(-6, -1.4, 8), 2.2, DRAGON_GOLD_DARK);
-  builder.beam(archPoint(0.99, 1.2, 0.25), P(-6, 1.4, 8), 2.2, DRAGON_GOLD_DARK);
-  // Skull, brow, tapered snout (crown ~18 m above deck).
-  boxAt(-1, 0, 10, 6.4, 8, 15.5, DRAGON_GOLD);
-  boxAt(2.2, 0, 4.4, 7.2, 13.8, 16.4, DRAGON_GOLD_DARK);
+  // Concrete plinth in the median + twin inclined struts.
+  boxAt(-7, 0, 13, 6.4, 0, 2.2, CONCRETE_COLOR);
+  for (const side of [1, -1] as const) {
+    // Rear diagonal strut and near-vertical front strut: open V.
+    builder.ribSegment(P(-12.5, side * 1.5, 2), P(-4.5, side * 1.3, 22), 1.7, 2.6, DRAGON_GOLD);
+    builder.ribSegment(P(-3.2, side * 1.5, 2), P(-1.2, side * 1.3, 23), 1.7, 2.6, DRAGON_GOLD_DARK);
+  }
+  // Neck mass sweeping from the dip up into the skull back.
+  builder.ribSegment(archPoint(1, 0, 0), P(-7, 0, 17), ribWidth, ribDepth + 0.8, DRAGON_GOLD);
+  builder.ribSegment(P(-7, 0, 17), P(-3.5, 0, 25), ribWidth + 0.4, ribDepth + 1.2, DRAGON_GOLD);
+  // Skull (crown 34 m), heavy brow, long tapered snout down-tilted.
+  boxAt(-1, 0, 11, 5.8, 23, 32.5, DRAGON_GOLD);
+  boxAt(2.6, 0, 5, 6.6, 29.5, 33.6, DRAGON_GOLD_DARK);
   {
-    const c = P(7, 0, 0);
+    const c = P(8.5, 0, 0);
     builder.taperedBox(
       c.x,
       c.z,
       headDir.dx,
       headDir.dz,
-      9 * scale,
-      5.6,
-      6 * scale,
-      4.0,
-      deckY + 10.2,
-      deckY + 13.8,
+      11 * scale,
+      5.2,
+      7 * scale,
+      3.6,
+      deckY + 24.6,
+      deckY + 29.6,
       DRAGON_GOLD
     );
   }
-  // Nose bump.
+  // Upturned nose / brow horn at the snout tip.
   {
-    const c = P(11, 0, 0);
+    const c = P(13.6, 0, 0);
     builder.pyramid(
       c.x,
       c.z,
       headDir.dx,
       headDir.dz,
-      3.4 * scale,
-      3.6,
-      deckY + 13.4,
-      1.6 * scale,
-      deckY + 16.8,
+      3.6 * scale,
+      3.2,
+      deckY + 28.6,
+      1.8 * scale,
+      deckY + 33.2,
       DRAGON_GOLD_DARK
     );
   }
-  // Open mouth: dark red interior, tongue, lower jaw dropped open.
-  boxAt(6.4, 0, 8.6, 4.2, 6.8, 10.2, MOUTH_RED);
-  boxAt(7.6, 0, 6.2, 2.4, 6.2, 7.4, DRAGON_MANE);
-  builder.beam(P(-2, 0, 7.6), P(11.4, 0, 4.4), 2.4, DRAGON_GOLD_DARK);
-  builder.beam(P(10.2, 0, 4.6), P(12.24, 0, 5.8), 1.6, DRAGON_GOLD);
-  // Teeth: upper row hanging down, lower row standing up.
-  for (let i = 0; i < 5; i++) {
+  // Open mouth: dark orange-red interior, tongue, small lower jaw.
+  boxAt(7.6, 0, 10, 3.8, 20.6, 24.6, MOUTH_RED);
+  boxAt(9, 0, 7, 2.2, 20.2, 21.6, DRAGON_MANE);
+  builder.ribSegment(P(-2.5, 0, 21.5), P(13.8, 0, 18.6), 3.4, 2.2, DRAGON_GOLD_DARK);
+  builder.ribSegment(P(12.4, 0, 18.8), P(14.6, 0, 20.2), 2.6, 1.7, DRAGON_GOLD);
+  // Small teeth: upper row down, lower row up.
+  for (let i = 0; i < 6; i++) {
     for (const side of [1, -1] as const) {
-      const upper = P(4.6 + i * 1.5, side * 2.0, 0);
+      const upper = P(5.2 + i * 1.5, side * 1.75, 0);
       builder.pyramid(
         upper.x,
         upper.z,
         headDir.dx,
         headDir.dz,
-        0.95 * scale,
-        0.85,
-        deckY + 10.2,
+        0.85 * scale,
+        0.75,
+        deckY + 24.6,
         0,
-        deckY + 8.1,
+        deckY + 22.7,
         TEETH_WHITE
       );
-      const lower = P(5.4 + i * 1.35, side * 1.7, 0);
+      const lower = P(6 + i * 1.35, side * 1.5, 0);
       builder.pyramid(
         lower.x,
         lower.z,
         headDir.dx,
         headDir.dz,
-        0.8 * scale,
-        0.7,
-        deckY + 5.9,
+        0.7 * scale,
+        0.6,
+        deckY + 19.9,
         0,
-        deckY + 7.7,
+        deckY + 21.5,
         TEETH_WHITE
       );
     }
   }
-  // Eyes, horns sweeping back, whiskers curling forward, side fins.
+  // Bulging eyes under heavy brows, short back-swept horns,
+  // whiskers, side fins.
   for (const side of [1, -1] as const) {
-    boxAt(2.0, side * 3.4, 2.4, 1.7, 12.2, 14.8, TEETH_WHITE);
-    boxAt(2.8, side * 4.2, 1.2, 0.85, 12.9, 14.2, EYE_DARK);
-    builder.beam(P(-3.4, side * 2.3, 15.2), P(-9.5, side * 4.2, 19.2), 1.25, DRAGON_GOLD_DARK);
-    builder.beam(P(-6.2, side * 3.3, 17.4), P(-9, side * 5.6, 20.0), 0.75, DRAGON_GOLD_DARK);
-    builder.beam(P(10.6, side * 2.4, 10.6), P(15.5, side * 6.8, 9.0), 0.3, TEETH_WHITE);
-    builder.beam(P(15.5, side * 6.8, 9.0), P(18.5, side * 9.8, 11.0), 0.24, TEETH_WHITE);
-    const fin = P(-4.2, side * 3.9, 0);
+    boxAt(2.6, side * 3.15, 3.2, 1.5, 30.4, 32.2, DRAGON_GOLD_DARK);
+    boxAt(3.1, side * 3.2, 2.3, 1.4, 27.6, 30.2, TEETH_WHITE);
+    boxAt(3.9, side * 3.85, 1.15, 0.8, 28.3, 29.6, EYE_DARK);
+    builder.beam(P(-3.6, side * 2.1, 31.6), P(-9.2, side * 3.6, 35.4), 1.15, DRAGON_GOLD_DARK);
+    builder.beam(P(-6.4, side * 3, 33.8), P(-9.4, side * 5, 36.2), 0.7, DRAGON_GOLD_DARK);
+    builder.beam(P(13.2, side * 2, 25.6), P(17.6, side * 6, 24.2), 0.28, TEETH_WHITE);
+    builder.beam(P(17.6, side * 6, 24.2), P(20.2, side * 8.8, 26.2), 0.22, TEETH_WHITE);
+    const fin = P(-4.6, side * 3.4, 0);
     builder.pyramid(
       fin.x,
       fin.z,
       headDir.dx,
       headDir.dz,
-      4.6 * scale,
-      0.65,
-      deckY + 9.2,
-      -2.6 * scale,
-      deckY + 15.4,
-      DRAGON_MANE
-    );
-  }
-  // Mane: fan of orange fins behind the skull.
-  for (let i = -2; i <= 2; i++) {
-    const c = P(-6.2, i * 1.9, 0);
-    builder.pyramid(
-      c.x,
-      c.z,
-      headDir.dx,
-      headDir.dz,
       5 * scale,
-      0.8,
-      deckY + 8.8,
-      -3.2 * scale,
-      deckY + 17.6 - Math.abs(i) * 1.3,
+      0.6,
+      deckY + 23.5,
+      -3 * scale,
+      deckY + 31.5,
       DRAGON_MANE
     );
   }
-  // Beard under the chin.
-  builder.beam(P(9.4, 0, 4.8), P(11.6, 0, 1.6), 0.85, TEETH_WHITE);
-  // ---- Tail at the west end: ~19.37 m tapering segmented sweep
-  // west from the body dip, ending in a fin fan.
-  const tailLength = DRAGON_BRIDGE_SPEC.tailLengthMeters * scale;
-  const tailTipDistance = Math.max(8, spanStart - tailLength);
-  const tailSegments = 7;
-  for (const [lateral, yOffset] of tubeOffsets) {
-    let tailPrev = archPoint(0, lateral, yOffset);
-    for (let i = 1; i <= tailSegments; i++) {
-      const t = i / tailSegments;
-      const d = spanStart + (tailTipDistance - spanStart) * t;
-      const point = deckEdgePoint(
-        profile,
-        d,
-        lateralOffset + lateral * (1 - t * 0.75),
-        2.6 + yOffset * (1 - t) + Math.sin(t * Math.PI) * 2.6 + t * 1.8
-      );
-      builder.beam(
-        tailPrev,
-        point,
-        DRAGON_BRIDGE_SPEC.bodyTubeDiameterMeters * (1 - t * 0.55),
-        i % 2 === 0 ? DRAGON_GOLD : DRAGON_GOLD_DARK
-      );
-      tailPrev = point;
-    }
-  }
-  {
-    const tip = profileAt(profile, tailTipDistance);
-    const { dx, dz } = directionAt(profile, tailTipDistance);
-    const centre = deckEdgePoint(profile, tailTipDistance, lateralOffset, 0);
+  // Mane: layered flame plates sweeping back and down the neck.
+  for (let row = 0; row < 3; row++) {
     for (let i = -2; i <= 2; i++) {
+      const c = P(-6.4 - row * 2.4, i * 1.65, 0);
       builder.pyramid(
-        centre.x - dz * i * 1.35,
-        centre.z + dx * i * 1.35,
-        dx,
-        dz,
-        5.2 * scale,
-        0.65,
-        tip.deckY + 3.6,
+        c.x,
+        c.z,
+        headDir.dx,
+        headDir.dz,
+        5.4 * scale,
+        0.7,
+        deckY + 24.5 - row * 3.4,
         -3.6 * scale,
-        tip.deckY + 9.6 - Math.abs(i) * 1.25,
+        deckY + 34 - row * 3.2 - Math.abs(i) * 1.5,
         DRAGON_MANE
       );
     }
   }
+  // Beard under the chin.
+  builder.beam(P(11.8, 0, 19), P(14, 0, 15.8), 0.8, TEETH_WHITE);
+  // ---- Tail at the west end: small low fin/flame cluster upright
+  // in the median, not a long pointed or curled tail.
+  const tailDistance = Math.max(10, spanStart - 6);
+  {
+    const tip = profileAt(profile, tailDistance);
+    const { dx, dz } = directionAt(profile, tailDistance);
+    const centre = deckEdgePoint(profile, tailDistance, lateralOffset, 0);
+    boxAtTailPlinth(builder, centre, dx, dz, tip.deckY);
+    for (let i = -2; i <= 2; i++) {
+      builder.pyramid(
+        centre.x - dz * i * 0.85,
+        centre.z + dx * i * 0.85,
+        dx,
+        dz,
+        4.6 * scale,
+        0.6,
+        tip.deckY + 3.4,
+        -2.4 * scale,
+        tip.deckY + 9.8 - Math.abs(i) * 1.35,
+        i === 0 ? DRAGON_MANE : DRAGON_GOLD_DARK
+      );
+    }
+    // Short low rib stub from the body into the fin cluster.
+    builder.ribSegment(
+      archPoint(0, 0, 0),
+      deckEdgePoint(profile, tailDistance, lateralOffset, 3.6),
+      ribWidth * 0.9,
+      ribDepth * 0.85,
+      DRAGON_GOLD
+    );
+  }
+}
+
+function boxAtTailPlinth(builder: GeometryBuilder, centre: THREE.Vector3, dx: number, dz: number, deckY: number): void {
+  builder.box(centre.x, centre.z, dx, dz, 7, 5.6, deckY, deckY + 1.6, CONCRETE_COLOR);
 }
 
 /**
@@ -1009,12 +1154,18 @@ function buildHanStructure(builder: GeometryBuilder, road: GisRoad, profile: Bri
     HAN_RED_CABLE
   );
   // Red stay cables: fan from rising anchor heights to deck edges.
+  // Numerous red cables fanning symmetrically to both deck edges
+  // (photo: dense fan, blue pylon / red cables by day).
   const anchors: readonly (readonly [number, number])[] = [
-    [0.42, 58],
-    [0.56, 98],
-    [0.7, 138],
-    [0.84, 178],
-    [0.97, 214],
+    [0.3, 34],
+    [0.4, 58],
+    [0.5, 82],
+    [0.6, 106],
+    [0.69, 130],
+    [0.78, 154],
+    [0.86, 178],
+    [0.93, 198],
+    [0.98, 216],
   ];
   for (const [fraction, reach] of anchors) {
     const anchor = new THREE.Vector3(base.x, base.deckY + towerHeight * fraction, base.z);

@@ -72,6 +72,10 @@ export function createEnvironmentSystem(world: ReturnType<typeof createDaNangSce
   let lightningTimer = 6;
   let lightningFlashIntensity = 0;
   let grassBatchToggle = 0;
+  // First update snaps straight to the mapped sky/light targets instead
+  // of lerping from the scene seed colours, so the first rendered frame
+  // (and every reload) already shows the correct time-of-day sky.
+  let hasSnappedToEnvironment = false;
 
   return {
     update(
@@ -107,7 +111,8 @@ export function createEnvironmentSystem(world: ReturnType<typeof createDaNangSce
 
       targetSunGlowColor.setHex(solar.phase === 'DAWN' ? 0xfdba74 : 0xf97316);
 
-      const envLerp = 1 - Math.exp(-3.5 * dt);
+      const envLerp = hasSnappedToEnvironment ? 1 - Math.exp(-3.5 * dt) : 1;
+      hasSnappedToEnvironment = true;
       skyUniforms.uTopColor.value.lerp(targetTopColor, envLerp);
       skyUniforms.uHorizonColor.value.lerp(targetHorizonColor, envLerp);
       skyUniforms.uSunGlowColor.value.lerp(targetSunGlowColor, envLerp);

@@ -307,15 +307,48 @@ export function useWorldExplorer() {
             cameraPitchRadians: 0.34,
           },
           'dragon-head': {
-            x: 2620,
-            z: -640,
+            x: 2920,
+            z: -685,
+            cameraYaw: 0.5,
+            cameraDistanceMeters: 75,
+            cameraPitchRadians: 0.3,
+          },
+          'dragon-profile': {
+            x: 2750,
+            z: -685,
+            cameraYaw: 0,
+            cameraDistanceMeters: 175,
+            cameraPitchRadians: 0.32,
+          },
+          'dragon-deck': {
+            x: 2720,
+            z: -685,
             cameraYaw: -Math.PI / 2,
             cameraDistanceMeters: 30,
-            cameraPitchRadians: 0.18,
+            cameraPitchRadians: 0.14,
+          },
+          bicycle: { x: 2359.4, z: -876.8, cameraYaw: 0.9, cameraDistanceMeters: 4.5, cameraPitchRadians: 0.2 },
+          motorbike: { x: 2358.8, z: -871.4, cameraYaw: 0.9, cameraDistanceMeters: 5, cameraPitchRadians: 0.2 },
+          intersection: {
+            x: 2346,
+            z: -745,
+            cameraYaw: 0.7,
+            cameraDistanceMeters: 48,
+            cameraPitchRadians: 0.48,
+          },
+          'han-profile': {
+            x: 2550,
+            z: -1863,
+            cameraYaw: 0,
+            cameraDistanceMeters: 210,
+            cameraPitchRadians: 0.3,
           },
         };
         if (qaView && qaViews[qaView])
           instance.flyTo({ ...qaViews[qaView]!, clamped: false, distanceToLandmarkMeters: 0 }, true);
+        // QA seated-rider framing: ?ride=bicycle|motorbike mounts it.
+        const qaRide = new URLSearchParams(window.location.search).get('ride');
+        if (qaRide === 'bicycle' || qaRide === 'motorbike') instance.interact();
       } catch (error) {
         runtimeGeneration.current = null;
         setStatus(error instanceof Error && /WebGL|context|renderer/i.test(error.message) ? 'unsupported' : 'error');

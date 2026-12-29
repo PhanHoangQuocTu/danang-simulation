@@ -3,7 +3,9 @@ import type { ResourceScope } from '@/engine/core/resources';
 import { bridgeDeckProfile, DRAGON_BRIDGE_SPEC } from '@/engine/gis/bridge';
 import type { GisRoad } from '@/engine/gis/type';
 import { bachDangCentreline, bachDangFlattenedElevation, HAN_RIVER_WATER } from './bach-dang';
+import { bachDangWalkingStreet, opposingLightAt, trafficLightAt } from './traffic-lights';
 import {
+  routeLength,
   sampleRoute,
   stepTraffic,
   TRAFFIC_CRUISE_MS,
@@ -36,7 +38,12 @@ export interface TrafficSystem {
   readonly routeIds: readonly string[];
   readonly drawCalls: number;
   /** Advance traffic; nightFactor 0..1 drives head/tail light glow. */
-  update(dt: number, nightFactor: number, dragonBridgeClosed?: boolean): void;
+  update(
+    dt: number,
+    nightFactor: number,
+    dragonBridgeClosed?: boolean,
+    env?: { fractionalHours: number; dayOfWeek: number; lightOverride?: 'red' | 'green' | null }
+  ): void;
   /** Current vehicle world positions (rider collision / QA). */
   positions(): readonly { x: number; z: number; radius: number }[];
 }
@@ -406,6 +413,158 @@ export function buildTrafficSystem(
   };
   place();
 
+  // ---- Bach Dang x Nguyen Van Linh junction (west foot of Dragon
+  // Bridge, at-grade; grade separation only proposed for 2028):
+  // asphalt patch, zebra crossings, stop lines, lane-direction
+  // arrows, traffic-light poles with countdown. Bach Dang traffic
+  // stops at the red stop line via traffic-model stop lines.
+  const junctionSample = centreline.reduce(
+    (best, sample) => (Math.abs(sample.z + 752) < Math.abs(best.z + 752) ? sample : best),
+    centreline[0] ?? { x: 2346, z: -752, dx: 0, dz: -1, distance: 0 }
+  );
+  const junction = { x: junctionSample.x, z: junctionSample.z, distance: junctionSample.distance };
+  const groundAt = (x: number, z: number) => bachDangFlattenedElevation(x, z, sampleElevation(x, z) ?? 4.9) + 0.26;
+  const junctionY = groundAt(junction.x, junction.z);
+  const markingMat = scope.own(new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.85 }));
+  const asphaltMat = scope.own(new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.95 }));
+  const poleMat = scope.own(new THREE.MeshStandardMaterial({ color: 0x3f454d, roughness: 0.6, metalness: 0.4 }));
+  const flat = (w: number, d: number, x: number, z: number, mat: THREE.Material, y = junctionY + 0.03) => {
+    const m = new THREE.Mesh(scope.own(new THREE.BoxGeometry(w, 0.04, d)), mat);
+    m.position.set(x, y, z);
+    m.receiveShadow = true;
+    group.add(m);
+    return m;
+  };
+  flat(76, 36, junction.x + 4, junction.z, asphaltMat, junctionY);
+  // Zebra crossings on all four sides.
+  for (let i = -4; i <= 4; i++) {
+    flat(0.7, 3.4, junction.x + i * 1.7, junction.z + 15.5, markingMat); // south (Bach Dang approach)
+    flat(0.7, 3.4, junction.x + i * 1.7, junction.z - 15.5, markingMat); // north
+    flat(3.4, 0.7, junction.x - 17.5, junction.z + i * 1.7, markingMat); // west (Nguyen Van Linh)
+    flat(3.4, 0.7, junction.x + 24.5, junction.z + i * 1.7, markingMat); // east (bridge approach)
+  }
+  // Stop lines.
+  flat(11, 0.55, junction.x, junction.z + 18.5, markingMat);
+  flat(11, 0.55, junction.x, junction.z - 18.5, markingMat);
+  flat(0.55, 9, junction.x - 20.5, junction.z + 4.5, markingMat);
+  flat(0.55, 9, junction.x + 27.5, junction.z - 4.5, markingMat);
+  // Lane-direction arrows: Bach Dang one-way northbound (heading
+  // -Z), Nguyen Van Linh two-way (eastbound south half, westbound
+  // north half), plus arrows sampled along every traffic route so
+  // two-way bridge lanes read clearly.
+  const arrowShape = new THREE.Shape();
+  arrowShape.moveTo(-0.45, -1.6);
+  arrowShape.lineTo(0.45, -1.6);
+  arrowShape.lineTo(0.45, 0.4);
+  arrowShape.lineTo(1.15, 0.4);
+  arrowShape.lineTo(0, 1.9);
+  arrowShape.lineTo(-1.15, 0.4);
+  arrowShape.lineTo(-0.45, 0.4);
+  arrowShape.closePath();
+  const arrowGeo = scope.own(new THREE.ShapeGeometry(arrowShape));
+  arrowGeo.rotateX(-Math.PI / 2);
+  const addArrow = (x: number, z: number, headingRad: number, y: number) => {
+    const m = new THREE.Mesh(arrowGeo, markingMat);
+    m.position.set(x, y + 0.04, z);
+    m.rotation.y = headingRad + Math.PI;
+    group.add(m);
+  };
+  for (const laneX of [-3.6, 0.2, 3.8]) {
+    for (const dz of [34, 64, 120, 190]) {
+      addArrow(junction.x + laneX, junction.z + dz, Math.PI, groundAt(junction.x + laneX, junction.z + dz));
+    }
+  }
+  for (const dx of [-34, -58]) addArrow(junction.x + dx, junction.z + 4.5, Math.PI / 2, junctionY);
+  for (const dx of [44, 70]) addArrow(junction.x + dx, junction.z - 4.5, -Math.PI / 2, junctionY);
+  for (const route of routes) {
+    if (route.id === 'bach-dang-northbound') continue;
+    const length = routeLength(route);
+    for (let d = 60; d < length - 30; d += 110) {
+      const sample = sampleRoute(route, d, 4.5);
+      addArrow(sample.x, sample.z, sample.headingRad, sample.y + 0.05);
+    }
+  }
+  // Traffic-light poles at four corners; NS and EW signal groups.
+  interface SignalHead {
+    readonly lamps: Record<'red' | 'yellow' | 'green', THREE.MeshStandardMaterial>;
+    readonly countdown: { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture; last: number };
+  }
+  const signalHeads: { ns: SignalHead[]; ew: SignalHead[] } = { ns: [], ew: [] };
+  const buildSignal = (x: number, z: number, facingRad: number, groupKey: 'ns' | 'ew') => {
+    const pole = new THREE.Mesh(scope.own(new THREE.CylinderGeometry(0.09, 0.11, 5.6, 8)), poleMat);
+    pole.position.set(x, junctionY + 2.8, z);
+    pole.castShadow = true;
+    group.add(pole);
+    const head = new THREE.Mesh(scope.own(new THREE.BoxGeometry(0.42, 1.15, 0.3)), poleMat);
+    head.position.set(x, junctionY + 5.1, z);
+    head.rotation.y = facingRad;
+    group.add(head);
+    const lamps = {} as SignalHead['lamps'];
+    const lampColors = { red: 0xef4444, yellow: 0xfacc15, green: 0x22c55e } as const;
+    (Object.keys(lampColors) as (keyof typeof lampColors)[]).forEach((key, index) => {
+      const mat = scope.own(
+        new THREE.MeshStandardMaterial({
+          color: 0x1f2937,
+          emissive: lampColors[key],
+          emissiveIntensity: 0.05,
+          roughness: 0.4,
+        })
+      );
+      lamps[key] = mat;
+      const lamp = new THREE.Mesh(scope.own(new THREE.SphereGeometry(0.14, 12, 10)), mat);
+      lamp.position.set(
+        x + Math.sin(facingRad) * 0.18,
+        junctionY + 5.48 - index * 0.38,
+        z + Math.cos(facingRad) * 0.18
+      );
+      group.add(lamp);
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = 96;
+    canvas.height = 96;
+    const texture = scope.own(new THREE.CanvasTexture(canvas));
+    const display = new THREE.Mesh(
+      scope.own(new THREE.PlaneGeometry(0.55, 0.55)),
+      scope.own(new THREE.MeshBasicMaterial({ map: texture }))
+    );
+    display.position.set(x + Math.sin(facingRad) * 0.2, junctionY + 4.25, z + Math.cos(facingRad) * 0.2);
+    display.rotation.y = facingRad;
+    group.add(display);
+    signalHeads[groupKey].push({ lamps, countdown: { canvas, texture, last: -1 } });
+  };
+  buildSignal(junction.x - 8.5, junction.z + 19.5, Math.PI, 'ns');
+  buildSignal(junction.x + 8.5, junction.z - 19.5, 0, 'ns');
+  buildSignal(junction.x - 21.5, junction.z - 8, Math.PI / 2, 'ew');
+  buildSignal(junction.x + 28.5, junction.z + 8, -Math.PI / 2, 'ew');
+  // Walking-street sign at the junction.
+  {
+    const canvas = document.createElement('canvas');
+    canvas.width = 640;
+    canvas.height = 160;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#0b4ea2';
+      ctx.fillRect(0, 0, 640, 160);
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 52px sans-serif';
+      ctx.fillText('PHỐ ĐI BỘ BẠCH ĐẰNG', 320, 66);
+      ctx.font = 'bold 40px sans-serif';
+      ctx.fillText('15:00 - 24:00', 320, 126);
+    }
+    const sign = new THREE.Mesh(
+      scope.own(new THREE.PlaneGeometry(6.4, 1.6)),
+      scope.own(new THREE.MeshStandardMaterial({ map: scope.own(new THREE.CanvasTexture(canvas)), roughness: 0.6 }))
+    );
+    sign.position.set(junction.x + 10.5, junctionY + 3.4, junction.z + 20);
+    sign.rotation.y = Math.PI;
+    group.add(sign);
+    const post = new THREE.Mesh(scope.own(new THREE.CylinderGeometry(0.07, 0.07, 3.4, 8)), poleMat);
+    post.position.set(junction.x + 10.5, junctionY + 1.7, junction.z + 20.1);
+    group.add(post);
+  }
+  let signalElapsed = 8;
+
   const countsByKind = {
     motorbike: vehicles.filter((v) => v.kind === 'motorbike').length,
     car: vehicles.filter((v) => v.kind === 'car').length,
@@ -419,11 +578,55 @@ export function buildTrafficSystem(
     countsByKind,
     routeIds: routes.map((route) => route.id),
     drawCalls,
-    update(dt, nightFactor, dragonBridgeClosed = false) {
+    update(dt, nightFactor, dragonBridgeClosed, env) {
       if (!Number.isFinite(dt) || dt <= 0) return;
       const clamped = Math.min(dt, 0.1);
+      signalElapsed += clamped;
+      let nsLight = trafficLightAt(signalElapsed);
+      if (env?.lightOverride === 'red') nsLight = { phase: 'red', countdownSeconds: 20, mustStop: true };
+      if (env?.lightOverride === 'green') nsLight = { phase: 'green', countdownSeconds: 20, mustStop: false };
+      const ewLight = env?.lightOverride ? opposingLightAt(signalElapsed + 28) : opposingLightAt(signalElapsed);
+      for (const [heads, state] of [
+        [signalHeads.ns, nsLight],
+        [signalHeads.ew, ewLight],
+      ] as const) {
+        for (const head of heads) {
+          head.lamps.red.emissiveIntensity = state.phase === 'red' ? 2.6 : 0.05;
+          head.lamps.yellow.emissiveIntensity = state.phase === 'yellow' ? 2.6 : 0.05;
+          head.lamps.green.emissiveIntensity = state.phase === 'green' ? 2.6 : 0.05;
+          if (head.countdown.last !== state.countdownSeconds) {
+            head.countdown.last = state.countdownSeconds;
+            const ctx = head.countdown.canvas.getContext('2d');
+            if (ctx) {
+              ctx.fillStyle = '#111827';
+              ctx.fillRect(0, 0, 96, 96);
+              ctx.fillStyle = { red: '#ef4444', yellow: '#facc15', green: '#22c55e' }[state.phase];
+              ctx.font = 'bold 58px sans-serif';
+              ctx.textAlign = 'center';
+              ctx.fillText(String(state.countdownSeconds), 48, 68);
+              head.countdown.texture.needsUpdate = true;
+            }
+          }
+        }
+      }
+      const walking = env ? bachDangWalkingStreet(env.dayOfWeek, env.fractionalHours) : null;
       const before = vehicles;
-      vehicles = stepTraffic(vehicles, routesById, clamped);
+      vehicles = stepTraffic(vehicles, routesById, clamped, [
+        {
+          routeId: 'bach-dang-northbound',
+          distanceMeters: Math.max(6, junction.distance - 19),
+          active: nsLight.mustStop,
+        },
+      ]);
+      if (walking?.closedToTraffic) {
+        // Fri-Sun 15:00-24:00 walking street: Bach Dang segment
+        // closed to traffic; vehicles hold (documented simplification).
+        vehicles = vehicles.map((vehicle, index) =>
+          vehicle.routeId === 'bach-dang-northbound'
+            ? { ...vehicle, distanceMeters: before[index]!.distanceMeters, speedMs: 0 }
+            : vehicle
+        );
+      }
       if (dragonBridgeClosed) {
         // Fire/water show: Dragon Bridge closed to traffic; vehicles
         // on it hold position (documented simplification of the

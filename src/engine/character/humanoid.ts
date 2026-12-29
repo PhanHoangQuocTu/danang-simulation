@@ -420,3 +420,46 @@ export function updateHumanoidAnimation(
   rig.rightKnee.rotation.x = dampValue(rig.rightKnee.rotation.x, rKneeX, blend, dt);
   rig.rightFoot.rotation.x = dampValue(rig.rightFoot.rotation.x, rFootX, blend, dt);
 }
+
+/**
+ * Seated rider pose for bicycle/motorbike: hips on the saddle/seat,
+ * thighs forward with bent knees, feet on pedals (bicycle, legs
+ * follow the crank phase) or floorboard (motorbike), arms forward
+ * with hands on the grips, torso leaned slightly forward. Applied
+ * directly (no damping) while riding; root is positioned by caller
+ * so hips sit at seat height.
+ */
+export function applySeatedRiderPose(rig: HumanoidRig, kind: 'bicycle' | 'motorbike', pedalPhaseRad: number): void {
+  const bike = kind === 'bicycle';
+  rig.hips.position.y = 0.92;
+  rig.body.rotation.x = bike ? 0.34 : 0.16;
+  rig.body.rotation.y = 0;
+  rig.chest.scale.y = 1;
+  rig.head.rotation.x = bike ? -0.22 : -0.08;
+  // Arms forward-down to the grips, elbows softly bent.
+  rig.leftArm.rotation.set(-0.95, 0, 0.22);
+  rig.rightArm.rotation.set(-0.95, 0, -0.22);
+  rig.leftElbow.rotation.x = -0.35;
+  rig.rightElbow.rotation.x = -0.35;
+  if (bike) {
+    // Pedalling: thighs swing around the crank circle, knees bend
+    // most at the top of the stroke, feet stay roughly level.
+    const phase = pedalPhaseRad;
+    const lSwing = Math.sin(phase) * 0.42;
+    const rSwing = Math.sin(phase + Math.PI) * 0.42;
+    rig.leftLeg.rotation.x = -1.18 + lSwing;
+    rig.rightLeg.rotation.x = -1.18 + rSwing;
+    rig.leftKnee.rotation.x = 1.25 + Math.max(0, Math.cos(phase)) * 0.55;
+    rig.rightKnee.rotation.x = 1.25 + Math.max(0, Math.cos(phase + Math.PI)) * 0.55;
+    rig.leftFoot.rotation.x = -0.35 - lSwing * 0.4;
+    rig.rightFoot.rotation.x = -0.35 - rSwing * 0.4;
+  } else {
+    // Scooter: thighs forward, knees bent, feet flat on floorboard.
+    rig.leftLeg.rotation.x = -1.25;
+    rig.rightLeg.rotation.x = -1.25;
+    rig.leftKnee.rotation.x = 1.35;
+    rig.rightKnee.rotation.x = 1.35;
+    rig.leftFoot.rotation.x = -0.15;
+    rig.rightFoot.rotation.x = -0.15;
+  }
+}

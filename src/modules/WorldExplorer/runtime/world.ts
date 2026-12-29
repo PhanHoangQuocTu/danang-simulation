@@ -4,7 +4,7 @@ import { ResourceScope } from '@/engine/core/resources';
 import { GAME_CONFIG } from '@/engine/core/const';
 import type { PlayerRuntimeState, ActiveInteractionTargetState, KeyboardInputState } from '@/engine/core/type';
 import { createCharacterController } from '@/engine/character/controller';
-import { updateHumanoidAnimation } from '@/engine/character/humanoid';
+import { applySeatedRiderPose, updateHumanoidAnimation } from '@/engine/character/humanoid';
 import { InteractableRegistry, evaluateInteractionDistanceAndEligibility } from '@/engine/interactions/registry';
 import { createWebGlRenderer } from '@/engine/renderer/webgl';
 import { bindWorldInput, type WorldCommand } from '@/engine/controls/events';
@@ -28,7 +28,7 @@ import { stepVehicle, VEHICLE_SPECS, type VehicleKind, type VehicleState } from 
 import { resolveStaticColliders } from '@/engine/character/colliders';
 import { buildRideables, type RideableVehicle } from '@/worlds/danang/rideables';
 import { bridgeNightColorHex, nightFactorFromAltitude } from '@/worlds/danang/environment/sky-mapping';
-import { dragonShowPhaseAt, type DragonShowPhase } from '@/worlds/danang/dragon-show';
+import { dragonShowPhaseAt, hanSwingAngleAt, type DragonShowPhase } from '@/worlds/danang/dragon-show';
 
 export const idleTarget = (): ActiveInteractionTargetState => ({
   targetId: null,
@@ -402,6 +402,7 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
     const dismount = () => {
       if (!riding) return;
       const { vehicle } = riding;
+      vehicle.setParked(true);
       riding = null;
       // Step off to the left side of the vehicle.
       const heading = vehicle.group.rotation.y;
@@ -721,20 +722,36 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
             } else if (!blocked && !flight) {
               controller.update(dt, keyboard, joystick, actions);
             }
-            updateHumanoidAnimation(characterRig, state, timers, dt);
-            characterRig.root.position.copy(state.position);
             if (riding) {
-              // Seated approximation: hips raised to saddle height.
-              characterRig.root.position.y += riding.vehicle.kind === 'bicycle' ? 0.52 : 0.42;
+              // Seated rider: hips on saddle/seat, hands on grips,
+              // feet on pedals/floorboard, lean with the vehicle.
+              applySeatedRiderPose(characterRig, riding.vehicle.kind, riding.wheelSpin * 0.55);
+              const heading = riding.physics.headingRad;
+              characterRig.root.position.set(
+                state.position.x + Math.sin(heading) * riding.vehicle.seatForwardMeters,
+                state.position.y + riding.vehicle.seatHeightMeters - 0.85,
+                state.position.z + Math.cos(heading) * riding.vehicle.seatForwardMeters
+              );
+              characterRig.root.rotation.set(0, state.rotationY, riding.physics.leanRad, 'YXZ');
+            } else {
+              updateHumanoidAnimation(characterRig, state, timers, dt);
+              characterRig.root.position.copy(state.position);
+              characterRig.root.rotation.set(0, state.rotationY, 0, 'YXZ');
             }
-            characterRig.root.rotation.y = state.rotationY;
             // Ambient traffic + night bridge LEDs.
             const nightFactor = nightFactorFromAltitude(solar.altitudeDeg);
             const clock = clockNow();
             const dayOfWeek =
               options.dayOverride ?? new Date(Date.UTC(clock.year, clock.month - 1, clock.day)).getUTCDay();
             showPhase = dragonShowPhaseAt(dayOfWeek, clock.fractionalHours, options.showOverride ?? null);
-            world.gisLayer?.traffic?.update(dt, nightFactor, showPhase !== 'none');
+            world.gisLayer?.traffic?.update(dt, nightFactor, showPhase !== 'none', {
+              fractionalHours: clock.fractionalHours,
+              dayOfWeek,
+              lightOverride:
+                typeof window !== 'undefined'
+                  ? ((new URLSearchParams(window.location.search).get('light') as 'red' | 'green' | null) ?? null)
+                  : null,
+            });
             // Fire/water particle simulation from the dragon mouth.
             const head = world.gisLayer?.bridgeNight.dragonHead;
             showPoints.visible = (showPhase === 'fire' || showPhase === 'water') && head !== null;
@@ -796,6 +813,11 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
               eastBank.shipWindowMaterial.emissiveIntensity = 0.15 + nightFactor * 2.2;
             }
             const bridgeNight = world.gisLayer?.bridgeNight;
+            if (bridgeNight?.hanSwing) {
+              const swingOverride =
+                typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('show') : null;
+              bridgeNight.hanSwing.rotation.y = hanSwingAngleAt(dayOfWeek, clock.fractionalHours, swingOverride);
+            }
             if (bridgeNight) {
               const elapsed = now / 1000;
               if (bridgeNight.dragonMaterial) {
@@ -1094,6 +1116,7 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
           state.horizontalSpeed = 0;
           state.isGrounded = true;
           state.cameraYaw = target.cameraYaw;
+          state.cameraDistance = target.cameraDistanceMeters;
           state.rotationY = target.cameraYaw + Math.PI;
           lookAt.set(target.x, state.position.y + GAME_CONFIG.camera.lookAtHeightOffset, target.z);
           snapCameraNextFrame = true;
@@ -1137,6 +1160,7 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
             );
           rideable.group.position.set(rideable.home.x, y, rideable.home.z);
           rideable.group.rotation.set(0, rideable.home.headingRad, 0);
+          rideable.setParked(true);
         }
         input.release();
         const { perf, isPointerLocked } = state;
@@ -1161,6 +1185,7 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
         }
         const near = nearRideable();
         if (near) {
+          near.setParked(false);
           riding = {
             vehicle: near,
             physics: { speedMs: 0, headingRad: near.group.rotation.y, leanRad: 0, steerRad: 0 },

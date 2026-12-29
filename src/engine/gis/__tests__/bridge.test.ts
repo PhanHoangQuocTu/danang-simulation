@@ -93,7 +93,7 @@ describe('GIS bridges', () => {
     expect(buildBridgePiers(short, shortProfile).piers).toBe(0);
   });
 
-  it('builds the dragon variant: thick golden body, head east, tail west', () => {
+  it('builds the dragon variant: thin mustard-gold rib body, head east, tail west', () => {
     const road = bridgeRoad(760);
     const profile = bridgeDeckProfile(road, 1, water)!;
     const structure = buildBridgeStructure('arch', road, profile, [0.95, 0.66, 0.1], {
@@ -111,12 +111,13 @@ describe('GIS bridges', () => {
       maxY = Math.max(maxY, positions.getY(i));
       maxX = Math.max(maxX, positions.getX(i));
       minX = Math.min(minX, positions.getX(i));
-      if (colors.getX(i) > 0.9 && colors.getY(i) > 0.55 && colors.getY(i) < 0.75) goldVertices++;
-      if (colors.getX(i) > 0.8 && colors.getY(i) < 0.45) maneVertices++;
+      if (colors.getX(i) > 0.72 && colors.getY(i) > 0.45 && colors.getY(i) < 0.7 && colors.getZ(i) < 0.25)
+        goldVertices++;
+      if (colors.getX(i) > 0.7 && colors.getY(i) < 0.45 && colors.getY(i) > 0.3) maneVertices++;
     }
     // Arch body rises well above the deck; head reaches near the east
     // end, tail near the west end; gold + orange mane are present.
-    expect(maxY).toBeGreaterThan(profile.maxDeckY + 34);
+    expect(maxY).toBeGreaterThan(profile.maxDeckY + 30);
     expect(maxX).toBeGreaterThan(700);
     expect(minX).toBeLessThan(60);
     expect(goldVertices).toBeGreaterThan(200);
@@ -189,17 +190,34 @@ describe('Dragon Bridge published spec (fidelity v3)', () => {
     expect(Math.max(...gaps)).toBeCloseTo(200 / 592.15, 6);
   });
 
-  it('undulates: dips at span supports, 38 m peak over the main span', () => {
-    const fractions = dragonSpanSupportFractions();
-    for (const fraction of fractions) {
-      // Continuous body: never dips to deck (inchworm fix).
-      expect(dragonBodyRiseAt(fraction)).toBeGreaterThan(6);
+  it('photo profile: head > eastern hump > western hump > tail, dip near deck', () => {
+    const easternHump = dragonBodyRiseAt(0.88);
+    const westernHump = dragonBodyRiseAt(0.6);
+    const tailHump = dragonBodyRiseAt(0.05);
+    const dip = dragonBodyRiseAt(0.965);
+    expect(DRAGON_BRIDGE_SPEC.headCrownAboveDeckMeters).toBeGreaterThan(easternHump);
+    expect(easternHump).toBeCloseTo(DRAGON_BRIDGE_SPEC.bodyPeakAboveDeckMeters, 5);
+    expect(easternHump).toBeGreaterThan(westernHump);
+    expect(westernHump).toBeCloseTo(DRAGON_BRIDGE_SPEC.bodySecondHumpAboveDeckMeters, 5);
+    expect(westernHump).toBeGreaterThan(tailHump);
+    // Pronounced dip where the neck plunges to near the deck.
+    expect(dip).toBeLessThan(4);
+    expect(dip).toBeLessThan(tailHump);
+    // Long low western run stays low (no sine-wave humps).
+    for (const t of [0.11, 0.22, 0.34, 0.44]) {
+      expect(dragonBodyRiseAt(t)).toBeLessThan(9);
     }
-    const mainMid = (fractions[2]! + fractions[3]!) / 2;
-    expect(dragonBodyRiseAt(mainMid)).toBeCloseTo(DRAGON_BRIDGE_SPEC.bodyPeakAboveDeckMeters, 5);
-    const sideMid = (fractions[1]! + fractions[2]!) / 2;
-    expect(dragonBodyRiseAt(sideMid)).toBeGreaterThan(15);
-    expect(dragonBodyRiseAt(sideMid)).toBeLessThan(DRAGON_BRIDGE_SPEC.bodyPeakAboveDeckMeters);
+    // Saddle between the two humps.
+    expect(dragonBodyRiseAt(0.75)).toBeLessThan(westernHump - 8);
+  });
+
+  it('body is a thin central rib: width about 1/10 of deck width', () => {
+    const ratio = DRAGON_BRIDGE_SPEC.bodyRibWidthMeters / DRAGON_BRIDGE_SPEC.widthMeters;
+    expect(ratio).toBeGreaterThan(0.07);
+    expect(ratio).toBeLessThan(0.13);
+    // Mass from vertical depth, not width.
+    expect(DRAGON_BRIDGE_SPEC.bodyRibDepthMeters).toBeGreaterThan(DRAGON_BRIDGE_SPEC.bodyRibWidthMeters);
+    expect(DRAGON_BRIDGE_SPEC.bodyRibWidthMeters).toBeLessThan(DRAGON_BRIDGE_SPEC.medianWidthMeters);
   });
 
   it('places dragon piers only at span supports and deck at 7 m clearance', () => {

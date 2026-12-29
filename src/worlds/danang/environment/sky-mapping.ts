@@ -93,8 +93,16 @@ export function bridgeNightColorHex(elapsedSeconds: number, offsetSeconds = 0): 
 }
 
 export function resolveSkyMapping(input: SkyMappingInput): SkyMapping {
-  const daylight = clamp01(finiteOr(input.daylightFactor, 0));
-  const twilight = clamp01(finiteOr(input.twilightFactor, 0));
+  // Solar altitude is authoritative for daylight: a caller passing a
+  // stale/zero daylightFactor while the sun is high (live-weather race,
+  // reload ordering) must never produce a night-dark noon sky. Mirrors
+  // solar.ts daylightFactor = smoothstep(altitude, -6, 18), so consistent
+  // inputs are unchanged; at altitude > 18° daylight is forced to 1.
+  const altitudeDaylight = Number.isFinite(input.altitudeDeg) ? smoothstep(clamp01((input.altitudeDeg + 6) / 24)) : 0;
+  const daylight = Math.max(clamp01(finiteOr(input.daylightFactor, 0)), altitudeDaylight);
+  // Likewise twilight warmth cannot darken/tint a high-sun sky.
+  const twilight =
+    clamp01(finiteOr(input.twilightFactor, 0)) * (1 - smoothstep(clamp01((finiteOr(input.altitudeDeg, -90) - 12) / 8)));
   const cloudRatio = clamp01(finiteOr(input.cloudCoverPct, 0) / 100);
   const cloudDarkness = clamp01(finiteOr(input.cloudDarkness, 0));
   const sunAttenuation = clamp01(finiteOr(input.sunAttenuation, 1));

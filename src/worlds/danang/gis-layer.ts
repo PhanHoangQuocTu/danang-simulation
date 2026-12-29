@@ -115,6 +115,8 @@ export interface GisLayerResult {
     readonly hanReflection: THREE.MeshBasicMaterial | null;
     /** Dragon head mouth world position (fire/water show origin). */
     readonly dragonHead: { x: number; y: number; z: number } | null;
+    /** Han Bridge swing-span group (rotates open ~23:00 weekends). */
+    readonly hanSwing: THREE.Group | null;
   };
   /** East-bank Love Bridge / Marina ship / carp-dragon statue. */
   readonly eastBank: import('./east-bank').EastBankResult | null;
@@ -513,6 +515,46 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
       }
     );
   }
+  // Han Bridge swing span: central deck segment on a pivot at the
+  // circular pier; runtime rotates it open ~23:00 Sat/Sun
+  // (?show=swing forces open). Static deck beneath remains, so the
+  // open state reads as the span swung aside over it (documented
+  // approximation).
+  let hanSwing: THREE.Group | null = null;
+  {
+    const hanPoints = normalized.roads
+      .filter((road) => road.bridge && road.name === 'Cầu Sông Hàn')
+      .flatMap((road) => road.points)
+      .sort((a, b) => a.x - b.x);
+    if (hanPoints.length >= 2) {
+      const mid = hanPoints[Math.floor(hanPoints.length / 2)]!;
+      const deckY = (sampleElevation(mid.x, mid.z) ?? 0) + 9.5;
+      hanSwing = new THREE.Group();
+      hanSwing.name = 'han-bridge-swing-span';
+      hanSwing.position.set(mid.x, deckY, mid.z);
+      const slab = new THREE.Mesh(
+        scope.own(new THREE.BoxGeometry(96, 1.1, 13)),
+        scope.own(new THREE.MeshStandardMaterial({ color: 0x3a4048, roughness: 0.9 }))
+      );
+      slab.castShadow = true;
+      hanSwing.add(slab);
+      for (const side of [1, -1] as const) {
+        const rail = new THREE.Mesh(
+          scope.own(new THREE.BoxGeometry(96, 1.0, 0.35)),
+          scope.own(new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.6 }))
+        );
+        rail.position.set(0, 1.0, side * 6.3);
+        hanSwing.add(rail);
+        const walk = new THREE.Mesh(
+          scope.own(new THREE.BoxGeometry(96, 0.18, 2.2)),
+          scope.own(new THREE.MeshStandardMaterial({ color: 0xc2705c, roughness: 0.9 }))
+        );
+        walk.position.set(0, 0.62, side * 5.1);
+        hanSwing.add(walk);
+      }
+      group.add(hanSwing);
+    }
+  }
   const dragonPoints = normalized.roads
     .filter((road) => road.bridge && road.name === 'Cầu Rồng')
     .flatMap((road) => road.points);
@@ -544,8 +586,9 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
       dragonReflection,
       hanReflection,
       dragonHead: dragonHeadPoint
-        ? { x: dragonHeadPoint.x, y: HAN_RIVER_WATER.levelMeters + 7 + 11, z: dragonHeadPoint.z }
+        ? { x: dragonHeadPoint.x, y: HAN_RIVER_WATER.levelMeters + 7 + 23, z: dragonHeadPoint.z }
         : null,
+      hanSwing,
     },
     eastBank: eastBankScene,
     underpassColliders,
