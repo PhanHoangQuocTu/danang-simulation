@@ -5,6 +5,9 @@ import {
   buildBridgeDeckGeometry,
   buildBridgePiers,
   buildBridgeStructure,
+  DRAGON_BRIDGE_SPEC,
+  dragonBodyRiseAt,
+  dragonSpanSupportFractions,
   profileAt,
 } from '../bridge';
 import type { GisRoad } from '../type';
@@ -113,7 +116,7 @@ describe('GIS bridges', () => {
     }
     // Arch body rises well above the deck; head reaches near the east
     // end, tail near the west end; gold + orange mane are present.
-    expect(maxY).toBeGreaterThan(profile.maxDeckY + 24);
+    expect(maxY).toBeGreaterThan(profile.maxDeckY + 34);
     expect(maxX).toBeGreaterThan(700);
     expect(minX).toBeLessThan(60);
     expect(goldVertices).toBeGreaterThan(200);
@@ -160,5 +163,52 @@ describe('GIS bridges', () => {
       expect(structure!.attributes.color).toBeDefined();
       structure!.dispose();
     }
+  });
+});
+
+describe('Dragon Bridge published spec (fidelity v3)', () => {
+  it('carries the verified dimensions and span proportions', () => {
+    expect(DRAGON_BRIDGE_SPEC.totalLengthMeters).toBe(666);
+    expect(DRAGON_BRIDGE_SPEC.widthMeters).toBe(37.5);
+    expect(DRAGON_BRIDGE_SPEC.lanes).toBe(6);
+    expect(DRAGON_BRIDGE_SPEC.medianWidthMeters).toBe(6);
+    expect(DRAGON_BRIDGE_SPEC.sidewalkWidthMeters).toBe(2.5);
+    expect([...DRAGON_BRIDGE_SPEC.spansMeters]).toEqual([64.15, 128, 200, 128, 72]);
+    expect(DRAGON_BRIDGE_SPEC.structureHeightMeters).toBe(53);
+    expect(DRAGON_BRIDGE_SPEC.navigationClearanceMeters).toBe(7);
+    expect(DRAGON_BRIDGE_SPEC.bodyTubeCount).toBe(5);
+    expect(DRAGON_BRIDGE_SPEC.bodyTubeDiameterMeters).toBe(1.2);
+    expect(DRAGON_BRIDGE_SPEC.headLengthMeters).toBe(18.24);
+    expect(DRAGON_BRIDGE_SPEC.tailLengthMeters).toBe(19.37);
+    const fractions = dragonSpanSupportFractions();
+    expect(fractions).toHaveLength(6);
+    expect(fractions[0]).toBe(0);
+    expect(fractions[5]).toBeCloseTo(1, 9);
+    // Main 200 m span is the widest gap between supports.
+    const gaps = fractions.slice(1).map((fraction, index) => fraction - fractions[index]!);
+    expect(Math.max(...gaps)).toBeCloseTo(200 / 592.15, 6);
+  });
+
+  it('undulates: dips at span supports, 38 m peak over the main span', () => {
+    const fractions = dragonSpanSupportFractions();
+    for (const fraction of fractions) {
+      expect(dragonBodyRiseAt(fraction)).toBeLessThan(3);
+    }
+    const mainMid = (fractions[2]! + fractions[3]!) / 2;
+    expect(dragonBodyRiseAt(mainMid)).toBeCloseTo(DRAGON_BRIDGE_SPEC.bodyPeakAboveDeckMeters, 5);
+    const sideMid = (fractions[1]! + fractions[2]!) / 2;
+    expect(dragonBodyRiseAt(sideMid)).toBeGreaterThan(15);
+    expect(dragonBodyRiseAt(sideMid)).toBeLessThan(DRAGON_BRIDGE_SPEC.bodyPeakAboveDeckMeters);
+  });
+
+  it('places dragon piers only at span supports and deck at 7 m clearance', () => {
+    const road = bridgeRoad(666);
+    const profile = bridgeDeckProfile(road, 1, water, { targetDeckYMeters: 0.18 + 7 })!;
+    expect(profileAt(profile, 333).deckY).toBeCloseTo(7.18, 5);
+    const { geometry, piers } = buildBridgePiers(road, profile, { variant: 'dragon' });
+    // Four interior supports of the five published spans.
+    expect(piers).toBe(4);
+    expect(geometry).not.toBeNull();
+    geometry!.dispose();
   });
 });

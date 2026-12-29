@@ -54,10 +54,12 @@ export function buildTerrainMesh(
   const cGrassLush = new THREE.Color(0x3b7523);
   const cPathDirt = new THREE.Color(0x948268);
   const cRockSlope = new THREE.Color(0x64748b);
-  // Han River / sea cells: greenish-brown murky water (photo colour),
-  // not saturated blue. DEM lowland is mostly built-up city, so its
-  // tint is muted urban grey-green rather than lush grass.
-  const cWater = new THREE.Color(0x7d9166);
+  // Han River / sea cells: lighter sky-reflective blue-green-brown
+  // water (fidelity v3; same base hex as HAN_RIVER_WATER in
+  // bach-dang.ts so DEM cells and the river plane agree and read
+  // as water, not dark green land). DEM lowland is mostly built-up
+  // city, so its tint is muted urban grey-green rather than grass.
+  const cWater = new THREE.Color(0x74a39a);
   const cUrbanLowland = new THREE.Color(0x77806a);
   const cUrbanGreen = new THREE.Color(0x5d7350);
   const cSand = new THREE.Color(0xd9c28f);

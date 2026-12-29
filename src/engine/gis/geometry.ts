@@ -269,9 +269,17 @@ export const MAX_WINDOW_BANDS = 10;
  *   coloured as a pale roof plan. NEVER extruded at an invented height.
  * Returns null when any foundation sample is missing.
  */
+/** Caller-supplied facade colours for a recognisable named building. */
+export interface BuildingFacadeStyle {
+  readonly wallColor?: Rgb;
+  readonly windowColor?: Rgb;
+  readonly roofColor?: Rgb;
+}
+
 export function buildBuildingGeometry(
   building: GisBuilding,
-  sampleElevation: ElevationSampler
+  sampleElevation: ElevationSampler,
+  style: BuildingFacadeStyle = {}
 ): { geometry: THREE.BufferGeometry; baseY: number; topY: number; extruded: boolean } | null {
   const foundation = sampleFoundationElevation(building, sampleElevation);
   if (foundation === null) return null;
@@ -292,8 +300,9 @@ export function buildBuildingGeometry(
   const baseY = foundation + (building.minHeightMeters ?? 0);
   const topY = foundation + building.heightMeters;
   const wallTopY = Math.max(baseY, topY - PARAPET_BAND_METERS);
-  const wall = wallColor(building);
-  const roof = roofColor(building);
+  const wall = style.wallColor ?? wallColor(building);
+  const roof = style.roofColor ?? roofColor(building);
+  const windowBand = style.windowColor ?? WINDOW_COLOR;
   const builder = new WallBuilder();
   const wallHeight = wallTopY - baseY;
   const bands = Math.max(1, Math.min(MAX_WINDOW_BANDS, Math.round(wallHeight / WINDOW_BAND_FLOOR_METERS)));
@@ -313,7 +322,7 @@ export function buildBuildingGeometry(
           const winBottom = y0 + bandHeight * 0.4;
           const winTop = y0 + bandHeight * 0.74;
           builder.quad(a.x, a.z, b.x, b.z, y0, winBottom, wall);
-          builder.quad(a.x, a.z, b.x, b.z, winBottom, winTop, WINDOW_COLOR);
+          builder.quad(a.x, a.z, b.x, b.z, winBottom, winTop, windowBand);
           builder.quad(a.x, a.z, b.x, b.z, winTop, y1, wall);
         }
       }

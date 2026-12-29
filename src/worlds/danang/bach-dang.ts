@@ -39,6 +39,17 @@ import { DANANG_GEO_REFERENCE } from './georeference';
  * - the Han River water surface level/colour (DEM river cells are
  *   0 m; the plane sits at 0.18 m so it reads as water over them).
  *
+ * Fidelity v3 (2026-12-29, owner feedback: river must read as
+ * water, correct colours/objects/businesses, Dragon Bridge still
+ * wrong): sky-reflective animated river surface with tour boats and
+ * navigation buoys, ground-floor shopfronts/awnings/cafe terraces/
+ * parked motorbikes along the west frontage, named-hotel signs ONLY
+ * on real OSM footprints (Green Plaza / VTV8 / Luxury Hotel in the
+ * segment; Hilton Da Nang + Courtyard extended north along Bach
+ * Dang to their real footprints). HAIAN Riverfront is NOT in the
+ * GIS dataset, so it is deliberately not placed. Generic cafe /
+ * eatery styling carries no invented brand names.
+ *
  * Fidelity overhaul (2026-12-28, project-owner feedback "không giống
  * phần nào cả" + reference photos of Bach Dang / Dragon Bridge /
  * Han River Bridge): reddish-brown BRICK promenade paving (procedural
@@ -67,11 +78,12 @@ export const BACH_DANG_SPAWN = {
 } as const;
 
 /**
- * Initial view target: south-east of the arch (world ~x2900,
- * z-652), so the first frame contains the promenade, the whole
- * arch body AND the head clear of the weather panel.
+ * Initial view target: toward the head at the east end (world
+ * ~x2790, z-365), rotated further south-east than v2 so the head sits
+ * inside the frame clear of the right-hand weather panel instead
+ * of behind it (verified in the v3 first-frame screenshot).
  */
-export const DRAGON_BRIDGE_VIEW_TARGET = { latitudeDeg: 16.06055, longitudeDeg: 108.22893 } as const;
+export const DRAGON_BRIDGE_VIEW_TARGET = { latitudeDeg: 16.0577, longitudeDeg: 108.2283 } as const;
 
 /** Segment extent in world metres (z south-positive; -1090 is the north end). */
 export const BACH_DANG_SEGMENT = {
@@ -82,6 +94,68 @@ export const BACH_DANG_SEGMENT = {
 
 /** Bilingual street-sign text (real street name; no locale switch needed). */
 export const BACH_DANG_SIGN_LINES = ['ĐƯỜNG BẠCH ĐẰNG', 'Bach Dang Street'] as const;
+
+/**
+ * Han River water surface (fidelity v3): lighter sky-reflective
+ * blue-green-brown so it reads as water day and dusk, not dark
+ * green land. The DEM water-cell colour in terrain-mesh.ts uses the
+ * same base hex so plane and terrain cells agree at the shoreline.
+ */
+export const HAN_RIVER_WATER = {
+  baseColorHex: 0x74a39a,
+  levelMeters: 0.18,
+  specularHex: 0xd6ecec,
+  shininess: 110,
+} as const;
+
+/**
+ * Named businesses signed in the scene. Basis for every entry: the
+ * sign sits on the building's REAL OpenStreetMap footprint in the
+ * GIS dataset (never a fake placement). Hilton Da Nang (50 Bach
+ * Dang) and Courtyard by Marriott (58 Bach Dang) stand north of the
+ * detailed segment; their selection extends north along Bach Dang
+ * to their real footprints. HAIAN Riverfront (182 Bach Dang) is
+ * absent from the dataset and is therefore NOT placed.
+ */
+export interface BachDangBusinessSign {
+  readonly osmId: number;
+  readonly signText: string;
+  readonly basis: string;
+  readonly rooftop: boolean;
+}
+export const BACH_DANG_BUSINESS_SIGNS: readonly BachDangBusinessSign[] = [
+  {
+    osmId: 302770813,
+    signText: 'GREEN PLAZA',
+    basis: 'OSM footprint in segment (green facade + rooftop sign in reference photos)',
+    rooftop: true,
+  },
+  { osmId: 302904473, signText: 'VTV8', basis: 'OSM footprint in segment', rooftop: false },
+  { osmId: 694820615, signText: 'LUXURY HOTEL', basis: 'OSM footprint north of segment', rooftop: false },
+  {
+    osmId: 655921406,
+    signText: 'HILTON DA NANG',
+    basis: 'OSM footprint north along Bach Dang (50 Bach Dang)',
+    rooftop: false,
+  },
+  {
+    osmId: 754677605,
+    signText: 'COURTYARD BY MARRIOTT',
+    basis: 'OSM footprint north along Bach Dang (58 Bach Dang); OSM name "Courtyard Danang Han River"',
+    rooftop: false,
+  },
+];
+
+/**
+ * Named Bach Dang hotels north of the detailed segment, selected by
+ * OSM id so they extrude + sign at their real footprints instead of
+ * the generic GIS pass (gis-layer excludes them there; GIS-07
+ * counts stay honest because their OSM heights are known).
+ */
+export function selectNamedBachDangHotels(buildings: readonly GisBuilding[]): GisBuilding[] {
+  const ids = new Set(BACH_DANG_BUSINESS_SIGNS.map((sign) => sign.osmId));
+  return buildings.filter((building) => ids.has(building.osmId));
+}
 
 function toWorld(latitudeDeg: number, longitudeDeg: number): { x: number; z: number } {
   const world = geoToWorld({ latitudeDeg, longitudeDeg, ellipsoidalHeightMeters: 0 }, DANANG_GEO_REFERENCE.reference);
@@ -220,6 +294,18 @@ export interface BachDangSegmentResult {
    */
   readonly estimatedHeightBuildings: number;
   readonly namedSigns: readonly string[];
+  /** Named business signs placed, each on its real OSM footprint. */
+  readonly businessSigns: readonly BachDangBusinessSign[];
+  /** Ground-floor shopfronts (glass + awning + sign board) on the west frontage. */
+  readonly shopfronts: number;
+  /** Cafe terrace sets (table + chairs + umbrella) on the west sidewalk. */
+  readonly cafeTerraces: number;
+  /** Parked motorbikes in rows along the west sidewalk. */
+  readonly parkedMotorbikes: number;
+  /** Stylised tour boats floating at water level. */
+  readonly tourBoats: number;
+  /** Red/green navigation buoys in the channel. */
+  readonly navigationBuoys: number;
   readonly segmentLengthMeters: number;
 }
 
@@ -427,7 +513,7 @@ function brickTexture(): THREE.CanvasTexture {
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#8a6a58';
+    ctx.fillStyle = '#9a8474';
     ctx.fillRect(0, 0, 256, 256);
     const brickW = 64;
     const brickH = 32;
@@ -435,9 +521,9 @@ function brickTexture(): THREE.CanvasTexture {
       const shift = row % 2 === 0 ? 0 : brickW / 2;
       for (let col = -1; col < 256 / brickW + 1; col++) {
         const jitter = ((row * 37 + col * 17) % 13) / 13;
-        const r = Math.round(148 + jitter * 42);
-        const g = Math.round(74 + jitter * 26);
-        const b = Math.round(52 + jitter * 18);
+        const r = Math.round(132 + jitter * 26);
+        const g = Math.round(90 + jitter * 20);
+        const b = Math.round(72 + jitter * 14);
         ctx.fillStyle = `rgb(${r},${g},${b})`;
         ctx.fillRect(col * brickW + shift + 2, row * brickH + 2, brickW - 4, brickH - 4);
       }
@@ -458,13 +544,14 @@ function riverTexture(): THREE.CanvasTexture {
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#7d9166';
+    ctx.fillStyle = '#74a39a';
     ctx.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 220; i++) {
       const y = (i * 53) % 256;
       const x = (i * 97) % 256;
       const len = 24 + ((i * 29) % 70);
-      ctx.strokeStyle = i % 3 === 0 ? 'rgba(216,224,186,0.45)' : 'rgba(70,92,60,0.4)';
+      const streakPalette = ['rgba(230,244,244,0.65)', 'rgba(122,148,128,0.5)', 'rgba(88,124,124,0.55)'];
+      ctx.strokeStyle = streakPalette[i % 3]!;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(x, y);
@@ -476,7 +563,7 @@ function riverTexture(): THREE.CanvasTexture {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(28, 36);
+  texture.repeat.set(64, 84);
   texture.anisotropy = 8;
   return texture;
 }
@@ -574,6 +661,9 @@ export function buildBachDangSegment(
   // Flower bed strip along the railing (photo feature) + hedge line.
   pushRibbon(20.6, 22.9, 0.24, FLOWER_BED_GREEN);
   pushRibbon(20.45, 20.65, 0.34, HEDGE_GREEN);
+  // Pale concrete coping at the promenade water edge (shoreline
+  // contrast so the bank/water boundary reads at a glance).
+  pushRibbon(23.15, 23.55, 0.26, [0.86, 0.87, 0.84]);
   // Brick promenade as its own textured mesh (reddish-brown brick).
   {
     const brick = ribbonGeometry(samples, 7, 23.5, 0.18, [1, 1, 1], sampleElevation);
@@ -642,6 +732,16 @@ export function buildBachDangSegment(
       { x: aToe.x, y: 0.05, z: aToe.z },
       EMBANKMENT
     );
+    // Pale waterline strip where the embankment meets the river.
+    const aFoam = offsetPoint(samples[i - 1]!, 39.2);
+    const bFoam = offsetPoint(samples[i]!, 39.2);
+    quads.quad(
+      { x: aFoam.x, y: 0.24, z: aFoam.z },
+      { x: bFoam.x, y: 0.24, z: bFoam.z },
+      { x: bToe.x, y: 0.2, z: bToe.z },
+      { x: aToe.x, y: 0.2, z: aToe.z },
+      [0.88, 0.92, 0.9]
+    );
   }
   // Riverside railing: two horizontal rails following the centreline
   // as thin vertical strips (posts are instanced below).
@@ -675,16 +775,101 @@ export function buildBachDangSegment(
     water.rotateX(-Math.PI / 2);
     water.translate(2900, 0.18, -1050);
     const texture = scope.own(riverTexture());
+    // Phong specular glint + light sky-reflective base: reads as
+    // water under both midday sun and dusk twilight, unlike the
+    // previous dark green-brown standard material (read as land).
     const waterMaterial = scope.own(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhongMaterial({
         map: texture,
-        roughness: 0.18,
-        metalness: 0.12,
+        color: 0xe8f2ee,
+        specular: HAN_RIVER_WATER.specularHex,
+        shininess: HAN_RIVER_WATER.shininess,
         transparent: true,
-        opacity: 0.97,
+        opacity: 0.96,
       })
     );
-    addMesh(water, waterMaterial, 'han-river-water');
+    const waterMesh = addMesh(water, waterMaterial, 'han-river-water');
+    // Animated ripple: drift the streak texture on each render.
+    // The texture is owned by the resource scope; the hook only
+    // mutates its offset, so disposal stays exactly-once.
+    waterMesh.onBeforeRender = () => {
+      const t = performance.now() / 1000;
+      texture.offset.set((t * 0.006) % 1, (t * 0.0025) % 1);
+    };
+  }
+
+  // Stylised Han River tour boats (white hull, canopy, wake) at
+  // water level + red/green navigation buoys marking the channel.
+  // Positions are presentation placement on the real river, not
+  // tracked vessels.
+  let tourBoats = 0;
+  {
+    const boats = new QuadBuilder();
+    const hullWhite: Rgb = [0.94, 0.95, 0.96];
+    const hullStripe: Rgb = [0.1, 0.35, 0.62];
+    const canopyBlue: Rgb = [0.12, 0.42, 0.66];
+    const glassDark: Rgb = [0.14, 0.24, 0.34];
+    const wakePale: Rgb = [0.9, 0.94, 0.93];
+    const boatSpots: readonly (readonly [number, number, number])[] = [
+      // x, z, heading (rad, 0 = north)
+      [2640, -700, 0.12],
+      [2810, -1010, -0.08],
+      [2700, -1260, 0.05],
+    ];
+    for (const [bx, bz, heading] of boatSpots) {
+      const dx = Math.sin(heading);
+      const dz = -Math.cos(heading);
+      const y = HAN_RIVER_WATER.levelMeters;
+      boats.box(bx, bz, dx, dz, 26, 6.4, y - 0.7, y + 1.1, hullWhite);
+      boats.box(bx, bz, dx, dz, 26.2, 6.6, y + 0.55, y + 1.05, hullStripe);
+      boats.box(bx - dx * 1.5, bz - dz * 1.5, dx, dz, 19, 5.2, y + 1.1, y + 3.1, glassDark);
+      boats.box(bx - dx * 1.5, bz - dz * 1.5, dx, dz, 20.5, 6.0, y + 3.1, y + 3.75, canopyBlue);
+      boats.box(bx + dx * 11.5, bz + dz * 11.5, dx, dz, 4.5, 4.4, y - 0.4, y + 1.5, hullWhite);
+      // Wake: pale V trailing astern on the water surface.
+      const sternX = bx - dx * 13;
+      const sternZ = bz - dz * 13;
+      for (const side of [1, -1] as const) {
+        boats.quad(
+          { x: sternX, y: y + 0.05, z: sternZ },
+          { x: sternX - dx * 34 - dz * side * 7, y: y + 0.05, z: sternZ - dz * 34 + dx * side * 7 },
+          { x: sternX - dx * 34 - dz * side * 9.5, y: y + 0.05, z: sternZ - dz * 34 + dx * side * 9.5 },
+          { x: sternX - dz * side * 2.6, y: y + 0.05, z: sternZ + dx * side * 2.6 },
+          wakePale
+        );
+      }
+      tourBoats++;
+    }
+    const merged = mergeGeometries(boats.geometries);
+    for (const geometry of boats.geometries) geometry.dispose();
+    addMesh(merged, surfaceMaterial, 'han-river-tour-boats');
+  }
+  let navigationBuoys = 0;
+  {
+    const buoyGeometry = new THREE.ConeGeometry(0.85, 2.1, 10);
+    buoyGeometry.translate(0, 1.0, 0);
+    const buoyMaterial = scope.own(new THREE.MeshStandardMaterial({ roughness: 0.55 }));
+    const spots: { x: number; y: number; z: number; dx: number; dz: number }[] = [];
+    for (let i = 0; i < 7; i++) {
+      spots.push({ x: 2760 + (i % 2) * 130, y: HAN_RIVER_WATER.levelMeters - 0.25, z: -560 - i * 175, dx: 0, dz: -1 });
+    }
+    const owned = scope.own(buoyGeometry);
+    const instanced = scope.own(new THREE.InstancedMesh(owned, buoyMaterial, spots.length));
+    const dummyBuoy = new THREE.Object3D();
+    spots.forEach((spot, index) => {
+      dummyBuoy.position.set(spot.x, spot.y, spot.z);
+      dummyBuoy.rotation.set(0, index * 0.8, 0);
+      dummyBuoy.scale.set(1, 1, 1);
+      dummyBuoy.updateMatrix();
+      instanced.setMatrixAt(index, dummyBuoy.matrix);
+      instanced.setColorAt(index, new THREE.Color(index % 2 === 0 ? 0xc62828 : 0x1e7d46));
+    });
+    instanced.instanceMatrix.needsUpdate = true;
+    if (instanced.instanceColor !== null) instanced.instanceColor.needsUpdate = true;
+    instanced.name = 'han-river-navigation-buoys';
+    triangles += triangleCount(owned) * spots.length;
+    drawCalls++;
+    group.add(instanced);
+    navigationBuoys = spots.length;
   }
 
   // Curved wooden boardwalk jutting over the water south of spawn
@@ -776,40 +961,169 @@ export function buildBachDangSegment(
     addMesh(merged, ridgeMaterial, 'mountain-backdrop');
   }
 
-  // Frontage buildings: real OSM footprints extruded with the shared
-  // building style; unknown heights use the documented segment
-  // estimate. Named buildings get a sign facing the street/river.
+  // Frontage + named-hotel + east-bank buildings: real OSM
+  // footprints extruded with the shared building style; unknown
+  // heights use the documented segment estimate. Named businesses
+  // sign ONLY on their real OSM footprint (BACH_DANG_BUSINESS_SIGNS);
+  // facade colours follow reference photos (Green Plaza green,
+  // glass blue-grey / white hotels). Ground floors on the west
+  // frontage get generic shopfronts — glass band, coloured awning,
+  // blank sign board, no invented brand names — plus hotel
+  // entrance canopies for the named hotels.
   let estimatedHeightBuildings = 0;
-  const namedSigns: string[] = [];
+  const businessSigns: BachDangBusinessSign[] = [];
+  let shopfronts = 0;
   {
     const geometries: THREE.BufferGeometry[] = [];
+    const shopfrontBuilder = new QuadBuilder();
+    const glassBand: Rgb = [0.16, 0.3, 0.42];
+    const awningPalette: readonly Rgb[] = [
+      [0.72, 0.22, 0.18],
+      [0.1, 0.45, 0.42],
+      [0.92, 0.62, 0.14],
+      [0.16, 0.36, 0.66],
+      [0.45, 0.62, 0.24],
+      [0.85, 0.45, 0.2],
+    ];
+    const facadeStyle = (building: GisBuilding) => {
+      switch (building.osmId) {
+        case 302770813: // Green Plaza: green upper facade (photo)
+          return { wallColor: [0.18, 0.52, 0.34] as Rgb, windowColor: [0.78, 0.88, 0.8] as Rgb };
+        case 655921406: // Hilton: glass blue-grey tower
+          return { wallColor: [0.46, 0.58, 0.68] as Rgb, windowColor: [0.2, 0.34, 0.48] as Rgb };
+        case 754677605: // Courtyard: pale glass / white
+          return { wallColor: [0.72, 0.78, 0.82] as Rgb, windowColor: [0.3, 0.44, 0.58] as Rgb };
+        case 302904473: // VTV8: white + blue glass
+          return { wallColor: [0.9, 0.91, 0.92] as Rgb, windowColor: [0.22, 0.42, 0.62] as Rgb };
+        case 694820615: // Luxury Hotel: white
+          return { wallColor: [0.93, 0.92, 0.9] as Rgb, windowColor: [0.35, 0.48, 0.6] as Rgb };
+        default:
+          if (building.kind === 'hotel' || building.kind === 'office' || building.kind === 'commercial') {
+            return Math.abs(building.osmId) % 2 === 0
+              ? { wallColor: [0.55, 0.65, 0.72] as Rgb, windowColor: [0.24, 0.38, 0.52] as Rgb }
+              : { wallColor: [0.92, 0.91, 0.89] as Rgb, windowColor: [0.38, 0.52, 0.64] as Rgb };
+          }
+          return {};
+      }
+    };
     for (const building of [...frontage, ...eastBank]) {
       const estimated = building.heightMeters === null;
       const effective: GisBuilding = estimated
         ? { ...building, heightMeters: estimateSegmentBuildingHeightMeters(building), heightProvenance: 'estimated' }
         : building;
-      const built = buildBuildingGeometry(effective, sampleElevation);
+      const built = buildBuildingGeometry(effective, sampleElevation, facadeStyle(building));
       if (built === null) continue;
       if (estimated) estimatedHeightBuildings++;
       geometries.push(built.geometry);
-      if (building.name !== null && frontage.includes(building)) {
-        namedSigns.push(building.name);
-        let maxX = Number.NEGATIVE_INFINITY;
-        let minZ = Number.POSITIVE_INFINITY;
-        let maxZ = Number.NEGATIVE_INFINITY;
-        for (const point of building.outer) {
-          if (point.x > maxX) maxX = point.x;
-          if (point.z < minZ) minZ = point.z;
-          if (point.z > maxZ) maxZ = point.z;
-        }
-        const width = Math.min(20, Math.max(6, (maxZ - minZ) * 0.7));
-        const sign = new THREE.PlaneGeometry(width, 1.7);
-        sign.rotateY(Math.PI / 2);
-        sign.translate(maxX + 0.35, built.baseY + (built.topY - built.baseY) * 0.78, (minZ + maxZ) / 2);
-        const texture = scope.own(signTexture([building.name.toUpperCase()], '#12324a', '#f5d67b'));
-        const material = scope.own(new THREE.MeshStandardMaterial({ map: texture, roughness: 0.6 }));
-        addMesh(sign, material, `bach-dang-sign-${building.osmId}`);
+      const inFrontage = frontage.includes(building);
+      if (!inFrontage) continue;
+      let maxX = Number.NEGATIVE_INFINITY;
+      let minZ = Number.POSITIVE_INFINITY;
+      let maxZ = Number.NEGATIVE_INFINITY;
+      let cz = 0;
+      for (const point of building.outer) {
+        if (point.x > maxX) maxX = point.x;
+        if (point.z < minZ) minZ = point.z;
+        if (point.z > maxZ) maxZ = point.z;
+        cz += point.z;
       }
+      cz /= building.outer.length;
+      const facadeWidth = Math.max(4, (maxZ - minZ) * 0.86);
+      const centreZ = (minZ + maxZ) / 2;
+      // Street-level Y for shopfronts/canopies: DSM samples west of
+      // the promenade bleed building height (9-11 m) and floated
+      // awnings above the sidewalk in rendered QA, so take the
+      // lowest of the facade/promenade samples, capped near the
+      // promenade elevation at spawn (4.93 m + lift).
+      const streetY = Math.min(groundY(maxX + 3, centreZ, 0.18), groundY(2362, centreZ, 0.18), 6.2);
+      const sign = BACH_DANG_BUSINESS_SIGNS.find((entry) => entry.osmId === building.osmId);
+      if (sign !== undefined) {
+        businessSigns.push(sign);
+        const width = Math.min(26, Math.max(8, facadeWidth * 0.8));
+        const signMesh = new THREE.PlaneGeometry(width, sign.rooftop ? 2.6 : 2.1);
+        signMesh.rotateY(Math.PI / 2);
+        const signY = sign.rooftop ? built.topY - 2.2 : built.baseY + (built.topY - built.baseY) * 0.82;
+        signMesh.translate(maxX + 0.4, signY, centreZ);
+        const texture = scope.own(
+          signTexture([sign.signText], sign.osmId === 302770813 ? '#0d5c33' : '#12324a', '#f5d67b')
+        );
+        const material = scope.own(new THREE.MeshStandardMaterial({ map: texture, roughness: 0.6 }));
+        addMesh(signMesh, material, `bach-dang-sign-${building.osmId}`);
+        // Hotel entrance canopy + warm light strip at street level.
+        shopfrontBuilder.box(
+          maxX + 1.9,
+          centreZ,
+          0,
+          1,
+          3.8,
+          Math.min(14, facadeWidth * 0.55),
+          streetY + 4.1,
+          streetY + 4.55,
+          [0.2, 0.24, 0.3]
+        );
+        shopfrontBuilder.box(
+          maxX + 3.75,
+          centreZ,
+          0,
+          1,
+          0.18,
+          Math.min(14, facadeWidth * 0.55),
+          streetY + 3.85,
+          streetY + 4.1,
+          [1, 0.82, 0.45]
+        );
+        for (const side of [1, -1] as const) {
+          shopfrontBuilder.box(
+            maxX + 3.5,
+            centreZ + side * Math.min(6.4, facadeWidth * 0.24),
+            1,
+            0,
+            0.22,
+            0.22,
+            streetY,
+            streetY + 4.1,
+            [0.55, 0.57, 0.6]
+          );
+        }
+      }
+      // Generic ground-floor shopfront row inside the detailed
+      // segment only (north hotels keep their entrance treatment):
+      // glass band, sloped coloured awning, blank sign board.
+      if (cz >= BACH_DANG_SEGMENT.minZMeters - 40 && cz <= BACH_DANG_SEGMENT.maxZMeters + 60) {
+        const units = Math.max(1, Math.floor(facadeWidth / 7));
+        for (let unit = 0; unit < units; unit++) {
+          const unitCentreZ = centreZ - facadeWidth / 2 + (facadeWidth / units) * (unit + 0.5);
+          const unitWidth = facadeWidth / units - 0.5;
+          const awning = awningPalette[Math.abs(building.osmId + unit * 7) % awningPalette.length]!;
+          // Glass band facing east (street / river).
+          shopfrontBuilder.quad(
+            { x: maxX + 0.18, y: streetY + 0.25, z: unitCentreZ - unitWidth / 2 },
+            { x: maxX + 0.18, y: streetY + 0.25, z: unitCentreZ + unitWidth / 2 },
+            { x: maxX + 0.18, y: streetY + 3.3, z: unitCentreZ + unitWidth / 2 },
+            { x: maxX + 0.18, y: streetY + 3.3, z: unitCentreZ - unitWidth / 2 },
+            glassBand
+          );
+          // Sloped awning projecting east over the sidewalk.
+          shopfrontBuilder.quad(
+            { x: maxX + 0.2, y: streetY + 3.55, z: unitCentreZ - unitWidth / 2 },
+            { x: maxX + 0.2, y: streetY + 3.55, z: unitCentreZ + unitWidth / 2 },
+            { x: maxX + 2.1, y: streetY + 3.0, z: unitCentreZ + unitWidth / 2 },
+            { x: maxX + 2.1, y: streetY + 3.0, z: unitCentreZ - unitWidth / 2 },
+            awning
+          );
+          // Blank sign board above the awning (no invented brands).
+          shopfrontBuilder.box(maxX + 0.32, unitCentreZ, 0, 1, 0.24, unitWidth, streetY + 3.65, streetY + 4.45, awning);
+          shopfronts++;
+        }
+      }
+    }
+    if (shopfrontBuilder.geometries.length > 0) {
+      const merged = mergeGeometries(shopfrontBuilder.geometries);
+      for (const geometry of shopfrontBuilder.geometries) geometry.dispose();
+      const material = scope.own(
+        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.25 })
+      );
+      addMesh(merged, material, 'bach-dang-shopfronts');
     }
     if (geometries.length > 0) {
       const merged = mergeGeometries(geometries);
@@ -874,10 +1188,7 @@ export function buildBachDangSegment(
   // dense enough to frame the first view: explicit flanking trees
   // south and north of spawn plus the regular row.
   const treeSpots = placements(14, 20, 10.6);
-  for (const [z, offset] of [
-    [-864, 19.5],
-    [-898, 18.6],
-  ] as const) {
+  for (const [z, offset] of [[-898, 18.6]] as const) {
     const sample = samples.reduce((best, candidate) =>
       Math.abs(candidate.z - z) < Math.abs(best.z - z) ? candidate : best
     );
@@ -894,7 +1205,7 @@ export function buildBachDangSegment(
     () => 0,
     (i) => 0.95 + (i % 4) * 0.14
   );
-  const canopyGeometry = new THREE.IcosahedronGeometry(3.7, 1);
+  const canopyGeometry = new THREE.IcosahedronGeometry(4.2, 1);
   canopyGeometry.scale(1, 0.78, 1);
   canopyGeometry.translate(0, 6.6, 0);
   const trees = addInstanced(
@@ -915,6 +1226,18 @@ export function buildBachDangSegment(
     treeSpots,
     'bach-dang-tree-canopy-tops',
     (spot) => Math.atan2(spot.dx, spot.dz) + 0.7,
+    (i) => 0.95 + (i % 4) * 0.14
+  );
+  // Third canopy blob low on the river side for a fuller crown.
+  const canopyLowGeometry = new THREE.IcosahedronGeometry(2.9, 1);
+  canopyLowGeometry.scale(1, 0.75, 1);
+  canopyLowGeometry.translate(-1.6, 5.4, -0.9);
+  addInstanced(
+    canopyLowGeometry,
+    canopyMaterial,
+    treeSpots,
+    'bach-dang-tree-canopy-lows',
+    (spot) => Math.atan2(spot.dx, spot.dz) + 1.9,
     (i) => 0.95 + (i % 4) * 0.14
   );
   // Palm trees along the railing (riverfront planting in photos).
@@ -1107,6 +1430,105 @@ export function buildBachDangSegment(
   paintGeometry(binGeometry, [0.2, 0.42, 0.3]);
   const bins = addInstanced(binGeometry, benchMaterial, placements(45, 70, 13.5), 'bach-dang-bins');
 
+  // Cafe terraces on the west sidewalk (generic eatery/cafe street
+  // life, no brand names): instanced table+chairs sets with coloured
+  // umbrellas, alternating with parked-motorbike rows.
+  let cafeTerraces = 0;
+  {
+    const terraceBuilder = new QuadBuilder();
+    const tableWhite: Rgb = [0.94, 0.94, 0.92];
+    const chairDark: Rgb = [0.25, 0.28, 0.32];
+    terraceBuilder.box(0, 0, 1, 0, 1.15, 1.15, 0.68, 0.76, tableWhite);
+    terraceBuilder.box(0, 0, 1, 0, 0.12, 0.12, 0, 0.68, chairDark);
+    for (const [cx, cz] of [
+      [-1.05, 0],
+      [1.05, 0],
+      [0, -1.05],
+      [0, 1.05],
+    ] as const) {
+      terraceBuilder.box(cx, cz, 1, 0, 0.52, 0.52, 0.44, 0.52, chairDark);
+      terraceBuilder.box(cx, cz, 1, 0, 0.46, 0.46, 0, 0.44, chairDark);
+    }
+    terraceBuilder.box(0, 0, 1, 0, 0.09, 0.09, 0.76, 2.5, chairDark);
+    const terraceGeometry = mergeGeometries(terraceBuilder.geometries);
+    for (const geometry of terraceBuilder.geometries) geometry.dispose();
+    const terraceMaterial = scope.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }));
+    const terraceSpots = placements(21, 30, -8.9);
+    cafeTerraces = addInstanced(terraceGeometry, terraceMaterial, terraceSpots, 'bach-dang-cafe-terraces');
+    const umbrellaGeometry = new THREE.ConeGeometry(1.85, 0.65, 10);
+    umbrellaGeometry.translate(0, 2.65, 0);
+    const umbrellaMaterial = scope.own(new THREE.MeshStandardMaterial({ roughness: 0.8, flatShading: true }));
+    const ownedUmbrella = scope.own(umbrellaGeometry);
+    const umbrellas = scope.own(
+      new THREE.InstancedMesh(ownedUmbrella, umbrellaMaterial, Math.max(1, terraceSpots.length))
+    );
+    umbrellas.count = terraceSpots.length;
+    const umbrellaPalette = [0xc62828, 0x00838f, 0xf9a825, 0x2e7d32, 0xef6c00].map((hex) => new THREE.Color(hex));
+    terraceSpots.forEach((spot, index) => {
+      dummy.position.set(spot.x, spot.y, spot.z);
+      dummy.rotation.set(0, index * 1.3, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      umbrellas.setMatrixAt(index, dummy.matrix);
+      umbrellas.setColorAt(index, umbrellaPalette[index % umbrellaPalette.length]!);
+    });
+    umbrellas.instanceMatrix.needsUpdate = true;
+    if (umbrellas.instanceColor !== null) umbrellas.instanceColor.needsUpdate = true;
+    umbrellas.castShadow = true;
+    umbrellas.name = 'bach-dang-cafe-umbrellas';
+    triangles += triangleCount(ownedUmbrella) * terraceSpots.length;
+    drawCalls++;
+    group.add(umbrellas);
+  }
+  // Parked motorbike rows along the west sidewalk (stylised,
+  // instanced, per-instance colours): body, seat, two wheels.
+  let parkedMotorbikes = 0;
+  {
+    const bikeBuilder = new QuadBuilder();
+    const bikeBody: Rgb = [1, 1, 1];
+    bikeBuilder.box(0, 0, 1, 0, 1.85, 0.42, 0.42, 0.78, bikeBody);
+    bikeBuilder.box(-0.25, 0, 1, 0, 0.85, 0.4, 0.78, 0.92, [0.12, 0.12, 0.14]);
+    bikeBuilder.box(0.72, 0, 1, 0, 0.5, 0.36, 0.72, 1.08, bikeBody);
+    for (const wx of [-0.72, 0.78]) {
+      bikeBuilder.box(wx, 0, 1, 0, 0.52, 0.16, 0, 0.52, [0.07, 0.07, 0.08]);
+    }
+    const bikeGeometry = scope.own(mergeGeometries(bikeBuilder.geometries));
+    for (const geometry of bikeBuilder.geometries) geometry.dispose();
+    const bikeMaterial = scope.own(
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.3 })
+    );
+    const bikeSpots: { x: number; y: number; z: number; dx: number; dz: number }[] = [];
+    for (let cluster = 0; cluster < 7; cluster++) {
+      const base = 44 + cluster * 46;
+      for (let bike = 0; bike < 6; bike++) {
+        const sample = sampleAtDistance(samples, base + bike * 1.15);
+        if (sample.z > -790) continue;
+        const point = offsetPoint(sample, -9.7);
+        bikeSpots.push({ x: point.x, y: groundY(point.x, point.z, 0.18), z: point.z, dx: sample.dx, dz: sample.dz });
+      }
+    }
+    const bikes = scope.own(new THREE.InstancedMesh(bikeGeometry, bikeMaterial, Math.max(1, bikeSpots.length)));
+    bikes.count = bikeSpots.length;
+    const bikePalette = [0xc62828, 0x1565c0, 0x212121, 0xf5f5f5, 0x00838f, 0xf9a825].map((hex) => new THREE.Color(hex));
+    bikeSpots.forEach((spot, index) => {
+      dummy.position.set(spot.x, spot.y, spot.z);
+      // Parked nose-east toward the street, slight per-bike jitter.
+      dummy.rotation.set(0, Math.atan2(-spot.dz, spot.dx) + Math.PI / 2 + ((index % 5) - 2) * 0.05, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      bikes.setMatrixAt(index, dummy.matrix);
+      bikes.setColorAt(index, bikePalette[index % bikePalette.length]!);
+    });
+    bikes.instanceMatrix.needsUpdate = true;
+    if (bikes.instanceColor !== null) bikes.instanceColor.needsUpdate = true;
+    bikes.castShadow = true;
+    bikes.name = 'bach-dang-parked-motorbikes';
+    triangles += triangleCount(bikeGeometry) * bikeSpots.length;
+    drawCalls++;
+    group.add(bikes);
+    parkedMotorbikes = bikeSpots.length;
+  }
+
   // Street-name signs: blue board, white bilingual text, on the
   // promenade near spawn (facing the arriving visitor) and further
   // north (facing southbound walkers).
@@ -1148,7 +1570,13 @@ export function buildBachDangSegment(
     frontageBuildings: frontage.length,
     eastBankBuildings: eastBank.length,
     estimatedHeightBuildings,
-    namedSigns,
+    namedSigns: businessSigns.map((sign) => sign.signText),
+    businessSigns,
+    shopfronts,
+    cafeTerraces,
+    parkedMotorbikes,
+    tourBoats,
+    navigationBuoys,
     segmentLengthMeters: Math.round(segmentLength),
   };
 }

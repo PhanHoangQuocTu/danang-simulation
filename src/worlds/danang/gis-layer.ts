@@ -6,6 +6,7 @@ import {
   buildBridgeDeckGeometry,
   buildBridgePiers,
   buildBridgeStructure,
+  DRAGON_BRIDGE_SPEC,
   type BridgeStyleOptions,
 } from '@/engine/gis/bridge';
 import { decodeGisBuildings, decodeGisRoads } from '@/engine/gis/decode';
@@ -20,8 +21,10 @@ import { normalizeGisFeatures, type NormalizedGis } from '@/engine/gis/normalize
 import type { GisBuilding } from '@/engine/gis/type';
 import {
   buildBachDangSegment,
+  HAN_RIVER_WATER,
   selectBachDangFrontage,
   selectEastBankWaterfront,
+  selectNamedBachDangHotels,
   type BachDangSegmentResult,
 } from './bach-dang';
 import type { DanangGisData } from './data-assets';
@@ -169,13 +172,23 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
       continue;
     }
     const layer = data.bridgeLayers[road.osmId] ?? 1;
-    const profile = bridgeDeckProfile(road, layer, sampleElevation);
+    const iconicEntry = data.iconicBridges.find((entry) => entry.name === road.name);
+    // Dragon Bridge deck sits at the published 7 m navigation
+    // clearance above the river surface (fidelity v3 spec), not the
+    // generic length-based clearance estimate.
+    const profile = bridgeDeckProfile(
+      road,
+      layer,
+      sampleElevation,
+      iconicEntry?.style === 'dragon'
+        ? { targetDeckYMeters: HAN_RIVER_WATER.levelMeters + DRAGON_BRIDGE_SPEC.navigationClearanceMeters }
+        : {}
+    );
     if (profile === null) {
       skippedRoads++;
       continue;
     }
     bridgeRuns++;
-    const iconicEntry = data.iconicBridges.find((entry) => entry.name === road.name);
     const style: BridgeStyleOptions =
       iconicEntry?.style !== undefined
         ? { variant: iconicEntry.style, lateralOffsetMeters: iconicEntry.structureLateralOffsetMeters ?? 0 }
@@ -269,7 +282,17 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
   // Bach Dang frontage buildings are built by the detailed segment
   // builder (extruded, with the documented height estimate where OSM
   // has none); skip them here so they are never drawn twice.
-  const frontage = selectBachDangFrontage(normalized.buildings);
+  // West frontage plus the named Bach Dang hotels north of the
+  // segment (Hilton / Courtyard / Luxury Hotel): all extrude + sign
+  // in the segment builder at their real OSM footprints and are
+  // excluded from the generic pass below, so nothing draws twice
+  // and GIS-07 counts stay exact.
+  const frontageBase = selectBachDangFrontage(normalized.buildings);
+  const frontageIdsBase = new Set(frontageBase.map((building) => building.osmId));
+  const frontage = [
+    ...frontageBase,
+    ...selectNamedBachDangHotels(normalized.buildings).filter((building) => !frontageIdsBase.has(building.osmId)),
+  ];
   const eastBank = selectEastBankWaterfront(normalized.buildings);
   const frontageIds = new Set([...frontage, ...eastBank].map((building) => building.osmId));
   let skippedBuildings = 0;

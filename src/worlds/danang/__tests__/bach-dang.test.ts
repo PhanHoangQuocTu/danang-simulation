@@ -3,8 +3,10 @@ import { ResourceScope } from '@/engine/core/resources';
 import { decodeGisBuildings, decodeGisRoads } from '@/engine/gis/decode';
 import { GridDemProvider } from '@/world-core/terrain/grid';
 import {
+  BACH_DANG_BUSINESS_SIGNS,
   BACH_DANG_SIGN_LINES,
   BACH_DANG_SPAWN,
+  HAN_RIVER_WATER,
   bachDangCentreline,
   bachDangEntryCameraYaw,
   bachDangSpawnWorld,
@@ -12,6 +14,7 @@ import {
   estimateSegmentBuildingHeightMeters,
   selectBachDangFrontage,
   selectEastBankWaterfront,
+  selectNamedBachDangHotels,
 } from '../bach-dang';
 import { danangDemPilotGridInput } from '../data/danang-dem-pilot';
 import { danangGisPilotAsset } from '../data/danang-gis-pilot';
@@ -25,11 +28,12 @@ describe('Bach Dang entry segment (2026-12-28)', () => {
     expect(spawn.z).toBeCloseTo(-880, 0);
     expect(BACH_DANG_SPAWN.sourceOsmWayId).toBe(693416739);
     // View direction is the negation of the camera offset direction;
-    // it must point east-southeast toward the bridge (dx>0, dz>0).
+    // it must point south-east toward the dragon head (dx>0, dz>0),
+    // rotated far enough south that the head clears the weather panel.
     const yaw = bachDangEntryCameraYaw();
-    expect(-Math.sin(yaw)).toBeGreaterThan(0.88);
-    expect(-Math.cos(yaw)).toBeGreaterThan(0.3);
-    expect(-Math.cos(yaw)).toBeLessThan(0.48);
+    expect(-Math.sin(yaw)).toBeGreaterThan(0.55);
+    expect(-Math.cos(yaw)).toBeGreaterThan(0.65);
+    expect(-Math.cos(yaw)).toBeLessThan(0.85);
   });
 
   it('uses the spawn override in the DEM provider with sampled elevation', () => {
@@ -89,15 +93,59 @@ describe('Bach Dang entry segment (2026-12-28)', () => {
     expect(segment!.bins).toBeGreaterThanOrEqual(4);
     expect(segment!.frontageBuildings).toBe(frontage.length);
     expect(segment!.estimatedHeightBuildings).toBeGreaterThan(0);
-    expect(segment!.namedSigns).toContain('Khách sạn Green Plaza');
+    expect(segment!.namedSigns).toContain('GREEN PLAZA');
+    expect(segment!.businessSigns.map((sign) => sign.osmId)).toContain(302770813);
+    expect(segment!.shopfronts).toBeGreaterThan(5);
+    expect(segment!.cafeTerraces).toBeGreaterThan(5);
+    expect(segment!.parkedMotorbikes).toBeGreaterThan(10);
+    expect(segment!.tourBoats).toBe(3);
+    expect(segment!.navigationBuoys).toBeGreaterThanOrEqual(5);
     expect(segment!.lightArches).toBeGreaterThanOrEqual(6);
     expect(segment!.flowers).toBeGreaterThan(100);
     expect(segment!.vehicles).toBeGreaterThanOrEqual(10);
     expect(segment!.eastBankBuildings).toBe(eastBank.length);
     expect(eastBank.length).toBeGreaterThan(60);
-    expect(segment!.drawCalls).toBeLessThan(40);
-    expect(segment!.triangles).toBeLessThan(160_000);
+    expect(segment!.drawCalls).toBeLessThan(48);
+    expect(segment!.triangles).toBeLessThan(200_000);
     expect(BACH_DANG_SIGN_LINES[0]).toBe('ĐƯỜNG BẠCH ĐẰNG');
     scope.dispose();
+  });
+});
+
+describe('Bach Dang businesses + river (fidelity v3)', () => {
+  it('signs named businesses only on real OSM footprints, HAIAN absent', () => {
+    const buildings = decodeGisBuildings(danangGisPilotAsset);
+    const byId = new Map(buildings.map((building) => [building.osmId, building]));
+    for (const sign of BACH_DANG_BUSINESS_SIGNS) {
+      expect(byId.has(sign.osmId), `${sign.signText} footprint`).toBe(true);
+      expect(sign.basis).toContain('OSM footprint');
+    }
+    expect(BACH_DANG_BUSINESS_SIGNS.map((sign) => sign.signText)).toEqual([
+      'GREEN PLAZA',
+      'VTV8',
+      'LUXURY HOTEL',
+      'HILTON DA NANG',
+      'COURTYARD BY MARRIOTT',
+    ]);
+    // HAIAN Riverfront is not in the dataset: never placed.
+    expect(buildings.some((building) => building.name?.includes('HAIAN'))).toBe(false);
+    const hotels = selectNamedBachDangHotels(buildings);
+    expect(hotels.map((building) => building.osmId).sort()).toEqual(
+      BACH_DANG_BUSINESS_SIGNS.map((sign) => sign.osmId).sort()
+    );
+    // Hilton / Courtyard carry known OSM heights (GIS-07 stays exact).
+    expect(byId.get(655921406)!.heightMeters).not.toBeNull();
+    expect(byId.get(754677605)!.heightMeters).not.toBeNull();
+  });
+
+  it('uses a lighter sky-reflective water colour, not dark green land', () => {
+    const hex = HAN_RIVER_WATER.baseColorHex;
+    const r = (hex >> 16) & 0xff;
+    const g = (hex >> 8) & 0xff;
+    const b = hex & 0xff;
+    // Blue channel close to green (sky reflection), overall light.
+    expect(b).toBeGreaterThan(r);
+    expect(g).toBeGreaterThan(140);
+    expect(HAN_RIVER_WATER.levelMeters).toBeCloseTo(0.18, 9);
   });
 });

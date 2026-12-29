@@ -32,14 +32,16 @@ describe('Phase 17 GIS layer', () => {
     expect(layer.extrudedBuildings).toBe(333);
     expect(layer.footprintBuildings).toBe(5514); // other unknown heights stay flat
     expect(layer.bachDang).not.toBeNull();
-    expect(layer.bachDang!.frontageBuildings).toBe(15);
+    // 15 segment frontage + Hilton / Courtyard extended north (v3).
+    expect(layer.bachDang!.frontageBuildings).toBe(17);
     expect(layer.bachDang!.eastBankBuildings).toBe(139);
     expect(layer.bachDang!.estimatedHeightBuildings).toBe(151);
     expect(layer.bachDang!.lightArches).toBeGreaterThanOrEqual(6);
     expect(layer.bachDang!.flowers).toBeGreaterThan(100);
-    expect(layer.bachDang!.namedSigns).toContain('Khách sạn Green Plaza');
+    expect(layer.bachDang!.namedSigns).toContain('GREEN PLAZA');
+    expect(layer.bachDang!.namedSigns).toContain('HILTON DA NANG');
     expect(layer.bachDang!.trees).toBeGreaterThanOrEqual(14);
-    expect(layer.bachDang!.drawCalls).toBeLessThan(40);
+    expect(layer.bachDang!.drawCalls).toBeLessThan(48);
     // 24 kept runs carry a real OSM bridge tag and are built as bridges.
     expect(layer.bridgeRuns).toBe(24);
     expect(layer.bridgePiers).toBeGreaterThan(0);

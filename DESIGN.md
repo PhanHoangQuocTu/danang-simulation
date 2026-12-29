@@ -213,3 +213,51 @@ info `#38bdf8` 8.49 / 6.44 / 5.98 : 1 (thứ tự: cảnh tối / trời xanh / 
   DEM, màu/đặc điểm nhận diện từ ảnh thật. CÁCH ĐIỆU/ƯỚC LƯỢNG: mọi
   kích thước cấu trúc cầu + đầu/đuôi rồng, vị trí cây/đèn/cổng/hoa/
   xe, chiều cao nhà trong hành lang nhìn, vỏ APEC, núi xa, màu nước.
+
+## Độ giống thật v3 — sông / doanh nghiệp / cầu Rồng theo spec (2026-12-29)
+
+- **Sông Hàn đọc là nước**: mặt sông Phong specular + nền xanh
+  lam-lục-nâu sáng phản chiếu trời (`HAN_RIVER_WATER` 0x74a39a,
+  cùng màu ô nước DEM trong `terrain-mesh.ts`), texture vệt sóng
+  trôi động qua `onBeforeRender`, gờ bê tông sáng + vệt mép nước
+  tương phản bờ, 3 thuyền du lịch cách điệu (thân trắng, mái che,
+  vệt sóng) nổi đúng mực nước 0,18 m, 7 phao tiêu đỏ/xanh. Không
+  có override giờ môi trường trong code — ảnh kiểm chứng chụp giờ
+  thật; độ đọc ban ngày/hoàng hôn dựa vào specular + nền sáng.
+- **Doanh nghiệp mặt tiền tây**: tầng trệt shopfront kính + mái hiên
+  nhiều màu + bảng hiệu trống (không bịa thương hiệu), sân cafe
+  bàn/ghế/dù, hàng xe máy đậu, sảnh + mái đón khách sạn. Biển tên
+  CHỈ đặt trên footprint OSM thật: GREEN PLAZA (xanh lá + biển nóc,
+  id 302770813), VTV8 (302904473), LUXURY HOTEL (694820615), HILTON
+  DA NANG (655921406, 50 Bạch Đằng) và COURTYARD BY MARRIOTT
+  (754677605, 58 Bạch Đằng) — hai khách sạn phía bắc được mở rộng
+  selection dọc Bạch Đằng tới footprint thật, loại khỏi generic
+  pass nên không vẽ trùng, GIS-07 đếm đúng (chiều cao OSM đã biết).
+  HAIAN Riverfront (182 Bạch Đằng) KHÔNG có trong dataset GIS nên
+  không đặt. Màu mặt tiền: Green Plaza xanh, khách sạn kính
+  xanh-xám/trắng theo ảnh tham chiếu.
+- **Cầu Rồng theo số liệu công bố** (`DRAGON_BRIDGE_SPEC` trong
+  `src/engine/gis/bridge.ts`): dài 666 m, rộng 37,5 m, 6 làn, dải
+  phân cách giữa 6 m, vỉa hè 2,5 m, nhịp 64,15/128/200/128/72 m,
+  cao kết cấu 53 m, tĩnh không 7 m (mặt cầu = mực nước + 7 m qua
+  profile target override), thân rồng Lý dài 568 m gồm **5 ống thép
+  Ø1,2 m** bó trên dải phân cách, profile gợn sóng lõm tại trụ nhịp,
+  đỉnh 38 m trên mặt cầu ở nhịp chính 200 m, đầu phía đông dài
+  18,24 m / cao ~18 m trên mặt cầu quay về biển (miệng mở, bờm,
+  râu, sừng), đuôi phía tây 19,37 m, trụ CHỈ tại vị trí nhịp, vạch
+  6 làn + vỉa hè gạch + lan can xanh + đèn cá. Kích thước dọc co
+  theo độ dài run OSM/666 — silhouette đúng tỉ lệ, không phải mô
+  hình khảo sát. Camera đầu tiên nhắm về phía đầu rồng để đầu lọt
+  khung, không bị panel thời tiết che.
+- **Vật lý/môi trường**: nhân vật đứng trên cao độ DEM mẫu tại
+  spawn (4,93 m); mặt gạch promenade nâng 0,18 m trên DEM nên chân
+  lún tối đa ~0,18 m so với mặt gạch (giới hạn đã ghi, chưa sửa vì
+  support surface dùng chung DEM). Va chạm lan can/mép nước CHƯA có
+  (grid provider `resolveHorizontalCollisions` là no-op) — giới hạn
+  đã ghi, không giả lập. Xe chạy một chiều hướng bắc theo OSM;
+  gạch promenade giảm bão hòa về đỏ nâu ảnh thật; tán cây dày hơn.
+- THẬT: tim đường/footprint/tên nhà OSM, vị trí cầu/sông, cao độ
+  DEM, số liệu cầu Rồng công bố, cơ sở biển hiệu là footprint OSM.
+  CÁCH ĐIỆU/ƯỚC LƯỢNG: vị trí thuyền/phao/bàn ghế/xe máy/shopfront,
+  màu mặt tiền, hình khối đầu/đuôi rồng từ primitive, chiều cao
+  nhà trong hành lang nhìn như vòng trước.
