@@ -12,6 +12,15 @@ export {
   type DaNangPbrMaterialCatalog,
   type PbrSurfaceMaps,
 } from './materials/pbr-library';
+export {
+  appendBachDangNorthLandmarks,
+  appendStaticPedestrian,
+  appendTropicalPalm,
+  COASTAL_CLOTHING_PALETTE,
+  createStylizedPedestrianParts,
+  type PropRgb,
+  type StylizedPedestrianParts,
+} from './props/promenade-props';
 
 /**
  * Registers baseline shared procedural placeholder factories in a

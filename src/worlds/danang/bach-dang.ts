@@ -4,6 +4,7 @@ import type { ResourceScope } from '@/engine/core/resources';
 import { geoToWorld } from '@/engine/geospatial/core';
 import { buildBuildingGeometry, mergeGeometries, paintGeometry, type ElevationSampler } from '@/engine/gis/geometry';
 import type { GisBuilding, GisPoint, GisRoad } from '@/engine/gis/type';
+import { COASTAL_CLOTHING_PALETTE, createStylizedPedestrianParts } from '@/world-assets';
 import { DANANG_GEO_REFERENCE } from './georeference';
 import { routeCorridorFactor, routeFlattenedElevation } from './route';
 import { BACH_DANG_TUNNEL } from './nga6';
@@ -1993,24 +1994,15 @@ export function buildBachDangSegment(
     addCircleColliders(bikeSpots, 0.85);
   }
 
-  // NPC people (owner QA: promenade was empty): stylised figures
-  // strolling / watching the river / at promenade cafe sets / in
-  // APEC park. One instanced merged geometry; per-instance colour
-  // tints the white torso/cap. Facing is encoded in spot dx/dz.
+  // NPC people (centralized stylized two-part figures from world-assets):
+  // static skin/hair/trouser body + separately tinted coastal outfit mesh so
+  // instance colors ONLY tint clothing, never faces or trousers.
   let people = 0;
   {
-    const person = new QuadBuilder();
-    const legColor: Rgb = [0.16, 0.18, 0.24];
-    for (const side of [-1, 1] as const) {
-      person.box(0, side * 0.12, 1, 0, 0.24, 0.17, 0, 0.84, legColor);
-      person.box(0.02, side * 0.34, 1, 0, 0.17, 0.14, 0.84, 1.4, [1, 1, 1]); // arm
-    }
-    person.box(0, 0, 1, 0, 0.36, 0.54, 0.82, 1.44, [1, 1, 1]); // torso
-    person.box(0, 0, 1, 0, 0.27, 0.27, 1.47, 1.74, [0.88, 0.64, 0.46]); // head
-    person.box(0.03, 0, 1, 0, 0.34, 0.34, 1.72, 1.8, [1, 1, 1]); // cap
-    const personGeometry = scope.own(mergeGeometries(person.geometries));
-    for (const geometry of person.geometries) geometry.dispose();
-    const personMaterial = scope.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
+    const parts = createStylizedPedestrianParts();
+    const bodyGeometry = scope.own(parts.bodyGeometry);
+    const garmentGeometry = scope.own(parts.garmentGeometry);
+    const personMaterial = scope.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 }));
     type Spot = { x: number; y: number; z: number; dx: number; dz: number };
     const spots: Spot[] = [];
     // River-watchers facing east + walkers heading north, in pairs.
@@ -2038,27 +2030,32 @@ export function buildBachDangSegment(
     ] as const) {
       spots.push({ x: px, y: parkY, z: pz, dx: fdx, dz: fdz });
     }
-    const instanced = scope.own(new THREE.InstancedMesh(personGeometry, personMaterial, Math.max(1, spots.length)));
-    instanced.count = spots.length;
-    const palette = [0xc62828, 0x1565c0, 0xf9a825, 0x2e7d32, 0xec407a, 0x00838f, 0xf5f5f5, 0x6a1b9a].map(
-      (hex) => new THREE.Color(hex)
-    );
+    const count = Math.max(1, spots.length);
+    const bodyInstanced = scope.own(new THREE.InstancedMesh(bodyGeometry, personMaterial, count));
+    const garmentInstanced = scope.own(new THREE.InstancedMesh(garmentGeometry, personMaterial, count));
+    bodyInstanced.count = spots.length;
+    garmentInstanced.count = spots.length;
+    const palette = COASTAL_CLOTHING_PALETTE.map((hex) => new THREE.Color(hex));
     spots.forEach((spot, index) => {
       dummy.position.set(spot.x, spot.y, spot.z);
       dummy.rotation.set(0, Math.atan2(-spot.dz, spot.dx), 0);
-      const scale = 0.92 + (index % 4) * 0.05;
+      const scale = 0.94 + (index % 4) * 0.04;
       dummy.scale.set(scale, scale, scale);
       dummy.updateMatrix();
-      instanced.setMatrixAt(index, dummy.matrix);
-      instanced.setColorAt(index, palette[index % palette.length]!);
+      bodyInstanced.setMatrixAt(index, dummy.matrix);
+      garmentInstanced.setMatrixAt(index, dummy.matrix);
+      garmentInstanced.setColorAt(index, palette[index % palette.length]!);
     });
-    instanced.instanceMatrix.needsUpdate = true;
-    if (instanced.instanceColor !== null) instanced.instanceColor.needsUpdate = true;
-    instanced.castShadow = true;
-    instanced.name = 'bach-dang-people';
-    triangles += triangleCount(personGeometry) * spots.length;
-    drawCalls++;
-    group.add(instanced);
+    bodyInstanced.instanceMatrix.needsUpdate = true;
+    garmentInstanced.instanceMatrix.needsUpdate = true;
+    if (garmentInstanced.instanceColor !== null) garmentInstanced.instanceColor.needsUpdate = true;
+    bodyInstanced.castShadow = true;
+    garmentInstanced.castShadow = true;
+    bodyInstanced.name = 'bach-dang-people';
+    garmentInstanced.name = 'bach-dang-people-garment';
+    triangles += (triangleCount(bodyGeometry) + triangleCount(garmentGeometry)) * spots.length;
+    drawCalls += 2;
+    group.add(bodyInstanced, garmentInstanced);
     people = spots.length;
     addCircleColliders(spots, 0.34);
   }

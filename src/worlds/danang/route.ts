@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { ResourceScope } from '@/engine/core/resources';
 import { mergeGeometries, paintGeometry } from '@/engine/gis/geometry';
 import type { StaticCollider } from '@/engine/character/colliders';
+import { appendBachDangNorthLandmarks, appendStaticPedestrian, appendTropicalPalm } from '@/world-assets';
 
 /**
  * Han Bridge -> Bach Dang -> Dragon Bridge drivable route
@@ -380,10 +381,9 @@ export function buildRouteCompletion(scope: ResourceScope): {
     );
   }
 
-  // Promenade life on the north stretch (owner QA: empty corridor):
-  // small palms in planters, benches, cafe sets and people, all
-  // merged into the same vertex-coloured mesh (no extra draw call),
-  // on the promenade offsets only — never in the carriageway.
+  // Promenade life & iconic north Bach Dang landmarks (centralized world-assets):
+  // arching tropical palms, waterfront lamps, benches, cafe terraces, naturally
+  // proportioned pedestrians, Cầu Chữ T, Chợ Hàn, and Thư viện Đà Nẵng (46 Bạch Đằng).
   {
     const boxAt = (x: number, y: number, z: number, w: number, h: number, d: number, color: Rgb, rotY = 0) => {
       const geometry = new THREE.BoxGeometry(w, h, d);
@@ -391,39 +391,32 @@ export function buildRouteCompletion(scope: ResourceScope): {
       geometry.translate(x, y, z);
       geometries.push(paintGeometry(geometry, color));
     };
-    const palmAt = (x: number, y: number, z: number) => {
-      boxAt(x, y + 0.25, z, 1.35, 0.5, 1.35, [0.62, 0.6, 0.56]);
-      const trunk = new THREE.CylinderGeometry(0.13, 0.2, 5.2, 6);
-      trunk.translate(x, y + 2.9, z);
-      geometries.push(paintGeometry(trunk, [0.36, 0.25, 0.2]));
-      const fronds = new THREE.ConeGeometry(1.85, 1.15, 8);
-      fronds.scale(1, 0.55, 1);
-      fronds.translate(x, y + 5.8, z);
-      geometries.push(paintGeometry(fronds, [0.26, 0.63, 0.28]));
-      colliders.push({ kind: 'circle', x, z, radius: 0.4 });
-    };
-    const personAt = (x: number, y: number, z: number, shirt: Rgb) => {
-      boxAt(x, y + 0.42, z, 0.36, 0.84, 0.3, [0.16, 0.18, 0.24]);
-      boxAt(x, y + 1.13, z, 0.4, 0.62, 0.54, shirt);
-      boxAt(x, y + 1.6, z, 0.27, 0.27, 0.27, [0.88, 0.64, 0.46]);
-      colliders.push({ kind: 'circle', x, z, radius: 0.34 });
-    };
     const shirts: readonly Rgb[] = [
-      [0.78, 0.16, 0.16],
-      [0.08, 0.4, 0.75],
-      [0.98, 0.66, 0.15],
-      [0.18, 0.49, 0.2],
-      [0.93, 0.25, 0.48],
+      [0.94, 0.96, 0.98],
+      [0.23, 0.51, 0.96],
+      [0.88, 0.48, 0.37],
+      [0.24, 0.35, 0.5],
+      [0.51, 0.7, 0.6],
     ];
     let lifeIndex = 0;
     for (let i = 8; i < samples.length - 8; i += 14) {
       const sample = samples[i]!;
       const palm = offset(sample, 19.4);
-      palmAt(palm.x, sample.y + 0.18, palm.z);
+      appendTropicalPalm(geometries, palm.x, sample.y + 0.18, palm.z, lifeIndex);
+      colliders.push({ kind: 'circle', x: palm.x, z: palm.z, radius: 0.45 });
+
       const bench = offset(sample, 17.6);
       boxAt(bench.x, sample.y + 0.62, bench.z, 0.55, 0.12, 1.9, [0.45, 0.3, 0.18]);
       boxAt(bench.x - 0.3, sample.y + 0.9, bench.z, 0.1, 0.5, 1.9, [0.45, 0.3, 0.18]);
       colliders.push({ kind: 'segment', ax: bench.x, az: bench.z - 0.8, bx: bench.x, bz: bench.z + 0.8, radius: 0.38 });
+
+      // Waterfront streetlamp along the promenade edge
+      const lamp = offset(sample, 21.8);
+      const pole = new THREE.CylinderGeometry(0.08, 0.11, 5.4, 6);
+      pole.translate(lamp.x, sample.y + 2.88, lamp.z);
+      geometries.push(paintGeometry(pole, [0.24, 0.32, 0.36]));
+      boxAt(lamp.x - 0.5, sample.y + 5.65, lamp.z, 1.1, 0.16, 0.32, [0.96, 0.9, 0.7]);
+
       if (lifeIndex % 2 === 0) {
         const cafe = offset(samples[Math.min(samples.length - 1, i + 6)]!, 15.8);
         const cafeY = samples[Math.min(samples.length - 1, i + 6)]!.y + 0.18;
@@ -441,14 +434,34 @@ export function buildRouteCompletion(scope: ResourceScope): {
         umbrella.translate(cafe.x, cafeY + 2.6, cafe.z);
         geometries.push(paintGeometry(umbrella, shirts[lifeIndex % shirts.length]!));
         colliders.push({ kind: 'circle', x: cafe.x, z: cafe.z, radius: 1.35 });
-        personAt(cafe.x + 1.6, cafeY, cafe.z + 0.7, shirts[(lifeIndex + 1) % shirts.length]!);
+        appendStaticPedestrian(
+          geometries,
+          cafe.x + 1.6,
+          cafeY,
+          cafe.z + 0.7,
+          Math.PI,
+          shirts[(lifeIndex + 1) % shirts.length]!
+        );
+        colliders.push({ kind: 'circle', x: cafe.x + 1.6, z: cafe.z + 0.7, radius: 0.34 });
       }
       const walker = offset(sample, 13.9);
-      personAt(walker.x, sample.y + 0.18, walker.z, shirts[lifeIndex % shirts.length]!);
-      const watcher = offset(sample, 21.6);
-      personAt(watcher.x, sample.y + 0.18, watcher.z, shirts[(lifeIndex + 2) % shirts.length]!);
+      appendStaticPedestrian(geometries, walker.x, sample.y + 0.18, walker.z, 0, shirts[lifeIndex % shirts.length]!);
+      colliders.push({ kind: 'circle', x: walker.x, z: walker.z, radius: 0.34 });
+      const watcher = offset(sample, 21.2);
+      appendStaticPedestrian(
+        geometries,
+        watcher.x,
+        sample.y + 0.18,
+        watcher.z,
+        Math.PI / 2,
+        shirts[(lifeIndex + 2) % shirts.length]!
+      );
+      colliders.push({ kind: 'circle', x: watcher.x, z: watcher.z, radius: 0.34 });
       lifeIndex++;
     }
+
+    // Real-world north Bach Dang architectural landmarks (Cầu Chữ T, Chợ Hàn, Thư viện Đà Nẵng).
+    appendBachDangNorthLandmarks(geometries, ROUTE_LEVEL_Y);
   }
 
   let triangles = 0;

@@ -132,10 +132,10 @@ export const HAN_BRIDGE_SPEC = {
   /** Cross-section: 2 x 3.5 m lanes + 2 x 2.7 m sidewalks + railings. */
   carriagewayWidthMeters: 7,
   sidewalkWidthMeters: 2.7,
-  /** A-pylon apex above deck (visual estimate from photos). */
-  pylonHeightAboveDeckMeters: 52,
-  /** Lotus/flame crown above the apex (visual estimate). */
-  crownHeightMeters: 8,
+  /** Authentic streamlined A-pylon apex above deck (photo-calibrated vs 122.7 m swing span). */
+  pylonHeightAboveDeckMeters: 34,
+  /** Sculpted lotus/flame crown above the apex. */
+  crownHeightMeters: 5,
   /** Circular central pier radius (visual estimate). */
   centralPierRadiusMeters: 11,
   /** Stay-cable deck anchor distances from the pivot, per half-span. */
@@ -160,8 +160,10 @@ export interface HanStayCable {
 export function hanStayCables(): HanStayCable[] {
   const edge = HAN_BRIDGE_SPEC.widthMeters / 2 - 0.55;
   const cables: HanStayCable[] = [];
+  const minAnchorHeight = 11;
+  const maxAnchorHeight = HAN_BRIDGE_SPEC.pylonHeightAboveDeckMeters - 2.5;
   for (const reach of HAN_BRIDGE_SPEC.stayAnchorDistancesMeters) {
-    const height = 16 + (reach / 59) * (HAN_BRIDGE_SPEC.pylonHeightAboveDeckMeters - 18);
+    const height = minAnchorHeight + (reach / 59) * (maxAnchorHeight - minAnchorHeight);
     for (const dir of [1, -1] as const) {
       for (const side of [1, -1] as const) {
         cables.push({ deckAlongMeters: dir * reach, deckLateralMeters: side * edge, pylonHeightMeters: height });
@@ -509,10 +511,10 @@ const MARKING_WHITE: Rgb = [0.92, 0.93, 0.94];
 const TEETH_WHITE: Rgb = [0.96, 0.95, 0.9];
 const MOUTH_RED: Rgb = [0.55, 0.12, 0.1];
 const EYE_DARK: Rgb = [0.08, 0.08, 0.1];
-/** Han River Bridge photo colours (visual estimates). */
-const HAN_BLUE: Rgb = [0.05, 0.32, 0.78];
-const HAN_BLUE_DARK: Rgb = [0.04, 0.22, 0.58];
-const HAN_RED_CABLE: Rgb = [0.82, 0.12, 0.14];
+/** Han River Bridge photo colours (architectural steel-blue pylon + crimson cables). */
+const HAN_BLUE: Rgb = [0.1, 0.36, 0.76];
+const HAN_BLUE_DARK: Rgb = [0.08, 0.26, 0.58];
+const HAN_RED_CABLE: Rgb = [0.78, 0.16, 0.18];
 const HAN_DECK: Rgb = [0.3, 0.32, 0.35]; // grey asphalt carriageway
 const HAN_SIDEWALK: Rgb = [0.74, 0.72, 0.68]; // pale concrete sidewalks
 const HAN_RAILING_WHITE: Rgb = [0.92, 0.93, 0.94];
@@ -1143,68 +1145,88 @@ function buildDragonStructure(
       );
     }
   }
-  // Central arch-rib (photo profile): 4.6 m across the median,
-  // 6.2 m deep vertically (widened so it reads from spawn), matte
-  // mustard-gold with transverse ribbing collars and overlapping
-  // scale plates on both flanks. One rib only — no legs/claws/wings.
+  // Real Da Nang Dragon Bridge 5-pipe steel arch bundle (5 parallel
+  // 1.2 m diameter steel tubes arranged in an arched pentagon cross-section)
+  // with transverse structural diaphragm collars + vertical stay hangers
+  // anchoring the undulating arch down to both median deck edges.
   const ribWidth = DRAGON_BRIDGE_SPEC.bodyRibWidthMeters;
   const ribDepth = DRAGON_BRIDGE_SPEC.bodyRibDepthMeters;
-  const segments = 150;
-  let prevSpine: THREE.Vector3 | null = null;
+  const pipeDiameter = DRAGON_BRIDGE_SPEC.bodyTubeDiameterMeters;
+  // 5-tube cross-section offsets (lateral m, vertical m) inside the 4.6 x 6.2 m envelope.
+  const pipeOffsets: readonly (readonly [number, number, Rgb])[] = [
+    [0, 2.25, DRAGON_GOLD_LIGHT], // crown spine tube
+    [-1.45, 0.65, DRAGON_GOLD], // north upper tube
+    [1.45, 0.65, DRAGON_GOLD], // south upper tube
+    [-1.15, -1.65, DRAGON_GOLD_DARK], // north lower belly tube
+    [1.15, -1.65, DRAGON_GOLD_DARK], // south lower belly tube
+  ];
+  const segments = 96;
+  const prevPipes: (THREE.Vector3 | null)[] = pipeOffsets.map(() => null);
   for (let i = 0; i <= segments; i++) {
     const t = i / segments;
     const d = spanStart + (spanEnd - spanStart) * t;
     const spine = archPoint(t, 0, 0);
-    if (prevSpine !== null) {
-      const band = Math.floor(i / 3) % 2 === 0;
-      builder.ribSegment(prevSpine, spine, ribWidth, ribDepth, DRAGON_GOLD); // single body colour: banding read as repeated arches
-      // Transverse ribbing collar every ~12 m.
-      if (i % 3 === 0) {
-        const collarFrom = prevSpine.clone().lerp(spine, 0.72);
-        builder.ribSegment(collarFrom, spine, ribWidth + 0.22, ribDepth + 0.22, DRAGON_GOLD);
+    // Taper cross-section gently near tail & neck so the dragon silhouette flows naturally.
+    let taper = 1;
+    if (t < 0.08) taper = 0.62 + (t / 0.08) * 0.38;
+    else if (t > 0.92) taper = 0.72 + ((1 - t) / 0.08) * 0.28;
+
+    for (let p = 0; p < pipeOffsets.length; p++) {
+      const [latOff, yOff, pipeColor] = pipeOffsets[p]!;
+      const pt = archPoint(t, latOff * taper, yOff * taper);
+      const prev = prevPipes[p];
+      if (prev !== null) {
+        builder.beam(prev, pt, pipeDiameter * taper, pipeColor);
       }
-      // Overlapping scale plates on both flanks, staggered.
-      if (i % 2 === 0) {
-        const { dx, dz } = directionAt(profile, d);
-        for (const side of [1, -1] as const) {
-          const mid = archPoint(t, side * (ribWidth / 2 + 0.09), -0.7);
-          const along = 2.3;
-          const p = (a: number, y: number) => new THREE.Vector3(mid.x + dx * a, mid.y + y, mid.z + dz * a);
-          builder.quad(
-            p(-along, -1.55),
-            p(along, -1.55),
-            p(along * 0.62, 1.55),
-            p(-along * 0.62, 1.55),
-            band ? DRAGON_GOLD_DARK : DRAGON_GOLD
-          );
-        }
-      }
+      prevPipes[p] = pt;
     }
-    prevSpine = spine;
-    // Dorsal crest: single central row of small triangular flame
-    // plates raked back (west), larger near neck and tail, never
-    // doubling the body height.
-    if (i > 1 && i < segments - 1 && i % 3 === 0) {
+
+    // Transverse steel diaphragm rings tying the 5 pipes into one cohesive truss.
+    if (i > 0 && i < segments && i % 3 === 0) {
+      const ringPts = pipeOffsets.map(([latOff, yOff]) => archPoint(t, latOff * taper, yOff * taper));
+      for (let p = 0; p < ringPts.length; p++) {
+        const a = ringPts[p]!;
+        const b = ringPts[(p + 1) % ringPts.length]!;
+        builder.beam(a, b, 0.55 * taper, DRAGON_GOLD_DARK);
+      }
+      // Internal cross-brace linking crown tube to lower tubes
+      builder.beam(ringPts[0]!, ringPts[3]!, 0.42 * taper, DRAGON_GOLD_DARK);
+      builder.beam(ringPts[0]!, ringPts[4]!, 0.42 * taper, DRAGON_GOLD_DARK);
+    }
+
+    // Refined dorsal flame crest along the crown spine tube (sleek raked silhouette).
+    if (i > 2 && i < segments - 2 && i % 4 === 0) {
       const { dx, dz } = directionAt(profile, d);
-      const endBoost = t > 0.9 || t < 0.08 ? 1.15 : 0;
-      const crestH = 1.7 + endBoost * 1.1;
+      const endBoost = t > 0.88 || t < 0.08 ? 0.9 : 0;
+      const crestH = 1.45 + endBoost * 0.8;
       builder.pyramid(
         spine.x,
         spine.z,
         dx,
         dz,
-        3.6,
-        0.85,
-        spine.y + ribDepth / 2 - 0.4,
-        -2.5,
-        spine.y + ribDepth / 2 + crestH,
+        3.1,
+        0.55,
+        spine.y + 2.4 * taper,
+        -2.2,
+        spine.y + 2.4 * taper + crestH,
         DRAGON_MANE
       );
     }
-    // Short support struts where the rib dips toward the deck.
+
+    // Real bridge structural stay hangers (cáp treo đỡ dầm) connecting the
+    // lower arch tubes down to both median deck edges across elevated spans.
     const rise = dragonBodyRiseAt(t);
-    if (i > 0 && i < segments && i % 6 === 0 && rise < 9) {
-      builder.beam(spine, deckEdgePoint(profile, d, lateralOffset, 0), 1.5, DRAGON_GOLD_DARK);
+    if (i > 2 && i < segments - 2 && i % 3 === 0) {
+      if (rise >= 7.5) {
+        for (const side of [-1, 1] as const) {
+          const archAnchor = archPoint(t, side * 1.15 * taper, -1.65 * taper);
+          const deckAnchor = deckEdgePoint(profile, d, lateralOffset + side * (medianHalf - 0.65), 0.16);
+          builder.beam(archAnchor, deckAnchor, 0.2, STEEL_COLOR);
+        }
+      } else if (i % 6 === 0) {
+        // Short steel pier struts where the undulating arch dips to the median
+        builder.beam(spine, deckEdgePoint(profile, d, lateralOffset, 0), 1.35, DRAGON_GOLD_DARK);
+      }
     }
   }
   // Tall slender pale-grey lamp poles, curved arms over the
@@ -1260,42 +1282,70 @@ function buildDragonStructure(
     builder.ribSegment(P(-12.5, side * 1.9, 2), P(-4.5, side * 1.6, 22), 2.3, 3.4, DRAGON_GOLD);
     builder.ribSegment(P(-3.2, side * 1.9, 2), P(-1.2, side * 1.6, 23), 2.3, 3.4, DRAGON_GOLD_DARK);
   }
-  // Neck mass sweeping from the dip up into the skull back.
-  builder.ribSegment(archPoint(1, 0, 0), P(-7, 0, 17), ribWidth, ribDepth + 0.8, DRAGON_GOLD);
-  builder.ribSegment(P(-7, 0, 17), P(-3.5, 0, 26), ribWidth + 1.1, ribDepth + 2.2, DRAGON_GOLD);
-  // Skull (crown 34 m), heavy brow, long tapered snout down-tilted.
-  boxAt(-1, 0, 13.5, 7.8, 22, 34.5, DRAGON_GOLD);
-  boxAt(2.6, 0, 6.5, 8.8, 30.5, 35.8, DRAGON_GOLD_DARK);
+  // Neck mass sweeping smoothly from the 5-pipe dip up into the sculpted Lý-dragon skull.
+  builder.ribSegment(archPoint(1, 0, 0), P(-7.5, 0, 16.5), ribWidth * 0.92, ribDepth * 0.88, DRAGON_GOLD);
+  builder.ribSegment(P(-7.5, 0, 16.5), P(-4.0, 0, 25.5), ribWidth * 1.05, ribDepth * 1.05, DRAGON_GOLD);
+  // Sculpted tapered cranium (beveled silhouette instead of flat cube) + heavy brow ridge.
   {
-    const c = P(8.5, 0, 0);
+    const cranium = P(-1.2, 0, 0);
+    builder.taperedBox(
+      cranium.x,
+      cranium.z,
+      headDir.dx,
+      headDir.dz,
+      13.6 * scale,
+      7.4,
+      10.2 * scale,
+      5.8,
+      deckY + 22.5,
+      deckY + 34.5,
+      DRAGON_GOLD
+    );
+    const brow = P(2.4, 0, 0);
+    builder.taperedBox(
+      brow.x,
+      brow.z,
+      headDir.dx,
+      headDir.dz,
+      6.4 * scale,
+      8.4,
+      4.4 * scale,
+      6.6,
+      deckY + 30.2,
+      deckY + 35.6,
+      DRAGON_GOLD_DARK
+    );
+  }
+  {
+    const c = P(8.8, 0, 0);
     builder.taperedBox(
       c.x,
       c.z,
       headDir.dx,
       headDir.dz,
-      13 * scale,
-      7.0,
-      8.5 * scale,
-      4.8,
-      deckY + 24.2,
-      deckY + 30.4,
+      13.4 * scale,
+      6.8,
+      7.6 * scale,
+      4.2,
+      deckY + 24.4,
+      deckY + 30.8,
       DRAGON_GOLD
     );
   }
-  // Upturned nose / brow horn at the snout tip.
+  // Curved Lý-dynasty upturned snout crest (S-curve nose finial).
   {
-    const c = P(13.6, 0, 0);
+    const c = P(13.8, 0, 0);
     builder.pyramid(
       c.x,
       c.z,
       headDir.dx,
       headDir.dz,
-      4.6 * scale,
-      4.2,
-      deckY + 29.2,
-      2.2 * scale,
-      deckY + 35.4,
-      DRAGON_GOLD_DARK
+      4.4 * scale,
+      3.4,
+      deckY + 29.4,
+      2.6 * scale,
+      deckY + 36.2,
+      DRAGON_GOLD_LIGHT
     );
   }
   // Open mouth: dark orange-red interior, tongue, small lower jaw.
