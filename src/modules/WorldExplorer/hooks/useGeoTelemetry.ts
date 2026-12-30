@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { worldToGeo, worldYawToHeading } from '@/engine/geospatial/core';
 import type { GeodeticCoordinate, WorldCoordinate } from '@/engine/geospatial/type';
-import { DANANG_GEO_REFERENCE } from '@/worlds/danang/georeference';
+import { DANANG_GEO_REFERENCE } from '@/worlds/danang';
 
 interface GeoTelemetry {
   readonly coordinate: GeodeticCoordinate;

@@ -2,7 +2,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslations } from '@/hooks';
 import type { messages } from '@/messages';
-import type { DaNangLandmark, LandmarkCategory } from '@/worlds/danang/data/danang-landmarks';
+import type { DaNangLandmark, LandmarkCategory } from '@/worlds/danang';
 import {
   canTeleportToLandmark,
   filterLandmarks,

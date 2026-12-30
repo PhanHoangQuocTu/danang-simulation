@@ -1,14 +1,13 @@
 import * as THREE from 'three';
 import { GAME_CONFIG } from '@/engine/core/const';
 import type { DiagnosticCheckResult, InteractableDefinition } from '@/engine/core/type';
-import { getDaNangClockData, calculateDaNangSolarData } from '@/worlds/danang/environment/solar';
+import { calculateDaNangSolarData, getDaNangClockData, INITIAL_INTERACTABLE_FIXTURES } from '@/worlds/danang';
 import { mapWmoWeatherCode } from '@/integrations/weather/mapper';
 import { validateAndNormalizeWeatherPayload } from '@/integrations/weather/service';
 import { computeNormalizedJoystickInput } from '@/engine/controls/input';
 import { getActiveControlGuideInstructions } from './controls';
 import { clampMiniMapZoom, computeMiniMapVisibleSpanMeters, projectWorldToMiniMap } from '@/engine/spatial/minimap';
 import { InteractableRegistry, evaluateInteractionDistanceAndEligibility } from '@/engine/interactions/registry';
-import { INITIAL_INTERACTABLE_FIXTURES } from '@/worlds/danang/zones/fixtures';
 export function runSystemDiagnosticsSuite(): DiagnosticCheckResult[] {
   const results: DiagnosticCheckResult[] = [];
 

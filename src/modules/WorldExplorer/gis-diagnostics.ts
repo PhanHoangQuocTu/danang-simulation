@@ -1,7 +1,5 @@
 import type { DiagnosticCheckResult } from '@/engine/core/type';
-import type { GisMode } from '@/worlds/danang/gis-mode';
-import type { GisLayerResult } from '@/worlds/danang/gis-layer';
-import type { RealDataLoadState } from '@/worlds/danang/data-assets';
+import type { GisLayerResult, GisMode, RealDataLoadState } from '@/worlds/danang';
 
 /**
  * Deterministic GIS diagnostics (Phase 17), in the same style as the

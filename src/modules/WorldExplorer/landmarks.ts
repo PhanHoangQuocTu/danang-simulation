@@ -1,11 +1,11 @@
 import { geoToWorld } from '@/engine/geospatial/core';
 import type { TerrainBoundary, TerrainCoverage } from '@/engine/terrain/type';
-import { DANANG_GEO_REFERENCE } from '@/worlds/danang/georeference';
 import {
+  DANANG_GEO_REFERENCE,
   DANANG_LANDMARKS,
   DANANG_LANDMARKS_METADATA,
   type DaNangLandmark,
-} from '@/worlds/danang/data/danang-landmarks';
+} from '@/worlds/danang';
 
 /**
  * Pure landmark logic: search filtering, geographic-to-world projection

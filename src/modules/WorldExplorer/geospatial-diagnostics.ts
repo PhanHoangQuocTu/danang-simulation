@@ -14,7 +14,7 @@ import {
   worldYawToHeading,
 } from '@/engine/geospatial/core';
 import { projectWorldToMiniMap } from '@/engine/spatial/minimap';
-import { DANANG_GEO_REFERENCE } from '@/worlds/danang/georeference';
+import { DANANG_GEO_REFERENCE } from '@/worlds/danang';
 import { runSystemDiagnosticsSuite } from './diagnostics';
 
 /** Deterministic checks, separate from and preserving the nine historical diagnostics. */

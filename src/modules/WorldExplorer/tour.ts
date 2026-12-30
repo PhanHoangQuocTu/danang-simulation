@@ -1,4 +1,4 @@
-import type { DaNangLandmark } from '@/worlds/danang/data/danang-landmarks';
+import type { DaNangLandmark } from '@/worlds/danang';
 import { ALL_LANDMARKS, isBuiltLandmark, isCorridorLandmark } from './landmarks';
 
 /**
