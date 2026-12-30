@@ -229,6 +229,8 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
   let blocked = false;
   let disposed = false;
   let weather: NormalizedWeatherState | null = null;
+  let timeOverrideHours: number | null = options.timeOverrideHours ?? null;
+  let weatherOverride: NormalizedWeatherState | null = options.weatherOverride ?? null;
   let zoom = 1;
   let follow = false;
   let targetDistance = state.cameraDistance;
@@ -443,6 +445,21 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
       }
       return best;
     };
+    // Off-road = no designed surface under the wheels (grass/DEM).
+    // Paved route/deck/promenade/tunnel all report a surface height
+    // above raw terrain or sit in the flattened corridor.
+    const isOffRoad = (x: number, z: number): boolean => {
+      if (!isDem) return false;
+      if (isInBachDangTunnel(x, z)) return false;
+      const sample = terrain.sampleElevation(x, z);
+      if (sample.status !== 'ok' || sample.elevationMeters === null) return true;
+      const surface = surfaceHeightAt(x, z);
+      if (surface === null) return true;
+      return (
+        Math.abs(surface - sample.elevationMeters) < 0.05 &&
+        bachDangGroundLiftMeters(x, z, sample.elevationMeters) === 0
+      );
+    };
     const dismount = () => {
       if (!riding) return;
       const { vehicle } = riding;
@@ -499,8 +516,8 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
     let dustTimer = 0;
     const clockNow = () => {
       const clock = getDaNangClockData();
-      if (options.timeOverrideHours === null || options.timeOverrideHours === undefined) return clock;
-      const hours = options.timeOverrideHours;
+      if (timeOverrideHours === null) return clock;
+      const hours = timeOverrideHours;
       return {
         ...clock,
         hour: Math.floor(hours),
@@ -711,6 +728,7 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
                   steer: THREE.MathUtils.clamp(steer, -1, 1),
                   reverse: reverse && riding.physics.speedMs <= 0.4,
                   handbrake,
+                  surfaceFactor: isOffRoad(state.position.x, state.position.z) ? 0.45 : 1,
                 },
                 spec,
                 dt
@@ -792,7 +810,7 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
               state.velocity.set(dirX * physics.speedMs, 0, dirZ * physics.speedMs);
               state.horizontalSpeed = Math.abs(physics.speedMs);
               state.isGrounded = true;
-              state.animationState = 'IDLE';
+              state.animationState = Math.abs(physics.speedMs) > 0.3 ? 'RUN' : 'IDLE';
               state.rotationY = physics.headingRad;
               // Camera swings behind the vehicle; alignment urgency
               // grows with speed and steering (camera-feel model).
@@ -1014,8 +1032,11 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
             } else {
               camera.position.lerp(cameraPosition, smoothing);
             }
+            if (riding && Math.abs(riding.physics.speedMs) > 3 && isOffRoad(state.position.x, state.position.z)) {
+              camera.position.y += Math.sin(now * 0.09) * 0.045;
+            }
             camera.lookAt(lookAt);
-            environment.update(dt, now, state, solar, options.weatherOverride ?? weather, rainQuality);
+            environment.update(dt, now, state, solar, weatherOverride ?? weather, rainQuality);
             // The sky dome is centred on the camera itself, so it can
             // never appear as a disc silhouette however far the camera
             // is from the character (QA rendered 2026-12-28, P1-1).
@@ -1083,7 +1104,10 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
                 // Sorting happens only at HUD cadence, outside frame-critical simulation calculations.
                 const sample = sorted.slice(0, frameCount);
                 sample.sort();
-                perf.avgFrameTimeMs = sum / frameCount;
+                const meanMs = sum / frameCount;
+                // EMA so the pill is a real measured rate, stable and
+                // consistent with the displayed frame ms (1000/ms).
+                perf.avgFrameTimeMs = perf.avgFrameTimeMs > 0 ? perf.avgFrameTimeMs * 0.65 + meanMs * 0.35 : meanMs;
                 perf.fps = Math.round(1000 / perf.avgFrameTimeMs);
                 perf.p95FrameTimeMs = sample[Math.min(frameCount - 1, Math.floor(frameCount * 0.95))];
               }
@@ -1196,6 +1220,11 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
       setWeather(value: NormalizedWeatherState | null) {
         weather = value;
       },
+      setEnvironmentOverride(nextTimeHours: number | null, nextWeather: NormalizedWeatherState | null) {
+        timeOverrideHours = nextTimeHours;
+        weatherOverride = nextWeather;
+        solar = calculateDaNangSolarData(clockNow());
+      },
       setBlocked(value: boolean) {
         blocked = value;
         if (value) {
@@ -1223,6 +1252,7 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
        * distance-scaled duration. Movement input cancels mid-flight.
        */
       flyTo(rawTarget: FlyTarget, instant: boolean) {
+        const wasRiding = riding?.vehicle ?? null;
         dismount();
         // Bridge landmarks snap onto the nearest deck sidewalk: the
         // representative point can be off-centreline, and a fixed
@@ -1233,6 +1263,20 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
           if (snapped) target = { ...rawTarget, x: snapped.x, z: snapped.z };
         }
         input.release();
+        // Vehicle follows the teleport: park the ridden (or nearest)
+        // vehicle beside the viewpoint on the safe side, never left
+        // kilometres behind or dropped in median traffic.
+        const follower = wasRiding ?? nearRideable();
+        if (follower) {
+          const sideX = Math.cos(target.cameraYaw);
+          const sideZ = -Math.sin(target.cameraYaw);
+          const vx = target.x + sideX * 2.4;
+          const vz = target.z + sideZ * 2.4;
+          const vy = surfaceHeightAt(vx, vz) ?? surfaceHeightAt(target.x, target.z) ?? follower.group.position.y;
+          follower.group.position.set(vx, vy, vz);
+          follower.group.rotation.set(0, target.cameraYaw + Math.PI, 0);
+          follower.setParked(true);
+        }
         // Category presentation framing (landmarks.ts): pull the camera
         // back and raise its pitch so bridges/beaches/airport fill the
         // frame with the character still visible.

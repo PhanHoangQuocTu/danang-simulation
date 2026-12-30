@@ -95,12 +95,12 @@ describe('copy link clipboard fallback', () => {
 });
 
 describe('tour route', () => {
-  it('is a curated 10-stop loop, every stop inside the coverage window', () => {
+  it('is a curated built-places loop, every stop inside the coverage window', () => {
     const route = tourRouteLandmarks();
     expect(route.map((entry) => entry.id)).toEqual([...TOUR_ROUTE_IDS]);
-    expect(route).toHaveLength(10);
+    expect(route).toHaveLength(6);
     for (const stop of route) expect(isInsideCoverage(stop)).toBe(true);
-    expect(route[0].id).toBe('nha-ga-quoc-te-t2');
+    expect(route[0].id).toBe('cau-song-han');
     expect(route[route.length - 1].id).toBe('bai-bien-my-khe');
     expect(TOUR_DWELL_MS).toBeGreaterThanOrEqual(4000);
   });
@@ -195,7 +195,7 @@ describe('tour panel and copy-link UI', () => {
         <TourPanel model={model} />
       </NextIntlClientProvider>
     );
-    const progress = screen.getByText(/Điểm 3\/10: Chợ Cồn/);
+    const progress = screen.getByText(/Điểm 3\/6: Hầm chui Bạch Đằng/);
     expect(progress).toHaveAttribute('aria-live', 'polite');
     fireEvent.click(screen.getByRole('button', { name: messages.vi.worldExplorer.tourPause }));
     expect(pauseTour).toHaveBeenCalledOnce();
@@ -208,7 +208,7 @@ describe('tour panel and copy-link UI', () => {
   it('shows the completion notice when finished and nothing when idle', () => {
     const { rerender } = render(
       <NextIntlClientProvider locale='vi' messages={messages.vi}>
-        <TourPanel model={baseModel({ tour: { status: 'finished', index: 9, phase: 'dwelling' } })} />
+        <TourPanel model={baseModel({ tour: { status: 'finished', index: 5, phase: 'dwelling' } })} />
       </NextIntlClientProvider>
     );
     expect(screen.getByText(messages.vi.worldExplorer.tourFinished)).toBeInTheDocument();

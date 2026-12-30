@@ -12,7 +12,13 @@ import { syntheticManifest } from './zones/manifest';
 import { INITIAL_INTERACTABLE_FIXTURES } from './zones/fixtures';
 import type { TerrainProvider } from '@/engine/terrain/type';
 import { requireElevation } from '@/engine/terrain/type';
-import { bachDangFlattenedElevation, HAN_BRIDGE_DECK_CORRIDOR, HAN_RIVER_CORRIDOR } from './bach-dang';
+import {
+  bachDangFlattenedElevation,
+  DRAGON_BRIDGE_DECK_CORRIDOR,
+  HAN_BRIDGE_DECK_CORRIDOR,
+  HAN_RIVER_CORRIDOR,
+  NGA6_ROAD_CORRIDOR,
+} from './bach-dang';
 import { buildTerrainMesh } from './terrain-mesh';
 import { PLATFORM_COLLIDERS, TREE_COLLIDERS, syntheticTerrainProvider } from './zones/synthetic-terrain';
 import { buildGisLayer, type GisLayerResult } from './gis-layer';
@@ -280,7 +286,7 @@ export function createDaNangScene(
     terrain,
     terrainMat,
     isDem ? HAN_RIVER_CORRIDOR : undefined,
-    isDem ? [HAN_BRIDGE_DECK_CORRIDOR] : undefined,
+    isDem ? [HAN_BRIDGE_DECK_CORRIDOR, DRAGON_BRIDGE_DECK_CORRIDOR, NGA6_ROAD_CORRIDOR] : undefined,
     isDem ? bachDangFlattenedElevation : undefined
   );
   scene.add(terrainMesh);

@@ -325,5 +325,21 @@
   "vehicleThrottle": "Throttle",
   "vehicleBrake": "Brake",
   "vehicleSpeedLabel": "Speed",
-  "vehicleReverse": "R"
+  "vehicleReverse": "R",
+  "landmarkBuilt": "Built in scene",
+  "landmarkUnbuilt": "Generic area",
+  "landmarkDistance": "{distance} m away",
+  "landmarkNoTeleport": "Outside the built area — teleport disabled so you do not land on empty ground.",
+  "landmarkUnbuiltNote": "This area is generic city massing in the scene, not a detailed model yet.",
+  "envTimeOfDay": "Time of day",
+  "envDay": "Day",
+  "envSunset": "Sunset",
+  "envNight": "Night LED",
+  "envLive": "Live",
+  "envWeather": "Weather",
+  "envClear": "Clear",
+  "envCloudy": "Cloudy",
+  "envRain": "Rain",
+  "playerRiding": "Riding",
+  "playerWalking": "On foot"
 }

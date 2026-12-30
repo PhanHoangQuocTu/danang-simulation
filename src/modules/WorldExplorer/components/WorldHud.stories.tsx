@@ -149,6 +149,8 @@ function Preview({
     solar,
     weather: variant === 'unavailable' ? null : weather,
     weatherStatus: variant === 'unavailable' ? 'error' : 'ready',
+    envOverride: { timeHours: null, weatherKey: null },
+    applyEnvOverride: noop,
     refresh: async () => undefined,
     touch: { x: 0, y: 0, magnitude: 0, active: false, sprint: false, latched: false, jump: false },
     joystickHandlers: {

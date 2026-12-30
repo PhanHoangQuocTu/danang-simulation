@@ -137,7 +137,23 @@ export function buildTerrainMesh(
       vz >= riverCorridor.minZMeters &&
       vz <= riverCorridor.maxZMeters &&
       vy < riverCorridor.bankHeightMeters;
-    if (isDem && (carved || vy <= 0.35)) {
+    const underDeck =
+      deckCorridors?.some((corridor) => {
+        const abx = corridor.bxMeters - corridor.axMeters;
+        const abz = corridor.bzMeters - corridor.azMeters;
+        const lengthSq = abx * abx + abz * abz;
+        const t =
+          lengthSq === 0
+            ? 0
+            : Math.min(1, Math.max(0, ((vx - corridor.axMeters) * abx + (vz - corridor.azMeters) * abz) / lengthSq));
+        return (
+          Math.hypot(vx - (corridor.axMeters + abx * t), vz - (corridor.azMeters + abz * t)) <= corridor.halfWidthMeters
+        );
+      }) ?? false;
+    if (isDem && underDeck) {
+      // Asphalt-grey under decks/roads: never grass-green on carriageway.
+      tempColor.setHex(0x5b6066);
+    } else if (isDem && (carved || vy <= 0.35)) {
       // Copernicus GLO-30 marks sea/river cells as exactly 0 m: render them
       // as water instead of green plain (My Khe / Han river, QA 2026-12-28).
       tempColor.copy(cWater);

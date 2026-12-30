@@ -1,4 +1,5 @@
-import { DANANG_LANDMARKS, type DaNangLandmark } from '@/worlds/danang/data/danang-landmarks';
+import type { DaNangLandmark } from '@/worlds/danang/data/danang-landmarks';
+import { ALL_LANDMARKS, isBuiltLandmark } from './landmarks';
 
 /**
  * Pure guided-tour + landmark deep-link logic. No React, no Three.js —
@@ -21,6 +22,11 @@ export const LANDMARK_SLUG_ALIASES: Readonly<Record<string, string>> = {
   'bao-tang-cham': 'bao-tang-dieu-khac-cham',
   'linh-ung': 'chua-linh-ung',
   'son-tra': 'ban-dao-son-tra',
+  nga6: 'nga-6-cau-rong',
+  'nga-6': 'nga-6-cau-rong',
+  ham: 'ham-bach-dang',
+  underpass: 'ham-bach-dang',
+  tunnel: 'ham-bach-dang',
 };
 
 export function landmarkSlug(landmark: DaNangLandmark): string {
@@ -30,7 +36,7 @@ export function landmarkSlug(landmark: DaNangLandmark): string {
 /** Resolve a slug (canonical id or alias, case-insensitive) to a landmark. */
 export function findLandmarkBySlug(
   slug: string | null | undefined,
-  landmarks: readonly DaNangLandmark[] = DANANG_LANDMARKS
+  landmarks: readonly DaNangLandmark[] = ALL_LANDMARKS
 ): DaNangLandmark | null {
   if (!slug) return null;
   const normalized = slug.trim().toLowerCase();
@@ -46,7 +52,7 @@ export function findLandmarkBySlug(
  */
 export function parseLandmarkDeepLink(
   search: string,
-  landmarks: readonly DaNangLandmark[] = DANANG_LANDMARKS
+  landmarks: readonly DaNangLandmark[] = ALL_LANDMARKS
 ): DaNangLandmark | null {
   try {
     return findLandmarkBySlug(new URLSearchParams(search).get('landmark'), landmarks);
@@ -127,22 +133,18 @@ export async function copyTextToClipboard(text: string, env: ClipboardEnvironmen
  * search and deep-link with their honest outside-coverage note.
  */
 export const TOUR_ROUTE_IDS: readonly string[] = [
-  'nha-ga-quoc-te-t2',
-  'cong-vien-29-thang-3',
-  'cho-con',
-  'nha-tho-chinh-toa',
-  'cho-han',
   'cau-song-han',
+  'song-han',
+  'ham-bach-dang',
+  'nga-6-cau-rong',
   'cau-rong',
-  'bao-tang-dieu-khac-cham',
-  'cau-tran-thi-ly',
   'bai-bien-my-khe',
 ];
 
-export function tourRouteLandmarks(landmarks: readonly DaNangLandmark[] = DANANG_LANDMARKS): DaNangLandmark[] {
+export function tourRouteLandmarks(landmarks: readonly DaNangLandmark[] = ALL_LANDMARKS): DaNangLandmark[] {
   return TOUR_ROUTE_IDS.flatMap((id) => {
     const landmark = landmarks.find((entry) => entry.id === id);
-    return landmark ? [landmark] : [];
+    return landmark && isBuiltLandmark(landmark) ? [landmark] : [];
   });
 }
 

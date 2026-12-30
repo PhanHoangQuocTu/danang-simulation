@@ -29,7 +29,7 @@ import {
   type RealDataLoadState,
 } from '@/worlds/danang/data-assets';
 import type { DaNangLandmark } from '@/worlds/danang/data/danang-landmarks';
-import { resolveFlyTarget, type FlyTarget } from '../landmarks';
+import { canTeleportToLandmark, resolveFlyTarget, type FlyTarget } from '../landmarks';
 import {
   copyTextToClipboard,
   landmarkDeepLinkUrl,
@@ -58,29 +58,32 @@ export function useWorldExplorer() {
   const [snapshot, setSnapshot] = useState<WorldSnapshot | null>(null);
   const [profile, setProfile] = useState(() => evaluateAdaptiveDeviceProfile(null));
   const [panels, setPanels] = useState<HUDPanelState>(() => {
-    // `mobile` needs touch capability, so a narrow mouse-only window
-    // (e.g. 390px wide on desktop) still started with expanded panels
-    // that overlap each other — verified 2026-11-19 with a real headless
-    // Chromium hit-test at 390x844 (7 controls covered by the weather
-    // panel). A window narrower than 600px cannot fit the expanded
-    // panels side by side regardless of input type, so it starts with
-    // the same compact defaults as a phone. See
-    // PHASE_14_COMPLETION_REPORT.md.
-    // A window narrower than 600px or shorter than 500px (e.g. 390x844
-    // portrait or 844x390 landscape mobile) cannot fit the expanded panels
-    // side-by-side or stacked without overlapping regardless of input type,
-    // so it starts with compact defaults.
-    const compactViewport = typeof window !== 'undefined' && (window.innerWidth < 600 || window.innerHeight < 500);
-    const mobile = evaluateAdaptiveDeviceProfile(null).formFactor === 'mobile' || compactViewport;
-    return {
-      miniMap: mobile ? 'compact' : 'expanded',
-      statusWidget: mobile ? 'compact' : 'expanded',
-      movementGuide: mobile ? 'collapsed' : 'expanded',
-      environmentPanel: 'compact',
-      secondaryInfo: mobile ? 'hidden' : 'compact',
-      playerStatus: mobile ? 'compact' : 'expanded',
+    // Playtest 2026-12-30: expanded panels covered a third of the first
+    // frame. Default everything collapsed/compact; a remembered layout
+    // (localStorage) wins so closing panels sticks across visits.
+    const fallback: HUDPanelState = {
+      miniMap: 'compact',
+      statusWidget: 'compact',
+      movementGuide: 'collapsed',
+      environmentPanel: 'hidden',
+      secondaryInfo: 'hidden',
+      playerStatus: 'compact',
     };
+    try {
+      const saved = window.localStorage.getItem('danang-hud-panels');
+      if (saved) return { ...fallback, ...(JSON.parse(saved) as Partial<HUDPanelState>) };
+    } catch {
+      // Storage unavailable: collapsed defaults still apply.
+    }
+    return fallback;
   });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('danang-hud-panels', JSON.stringify(panels));
+    } catch {
+      // Best-effort persistence only.
+    }
+  }, [panels]);
   const [map, setMap] = useState({ zoom: 1, follow: false });
   const [landmarkPanelOpen, setLandmarkPanelOpen] = useState(false);
   const [selectedLandmark, setSelectedLandmark] = useState<DaNangLandmark | null>(null);
@@ -130,6 +133,49 @@ export function useWorldExplorer() {
     typeof window === 'undefined' ? null : parseEnvironmentOverrides(window.location.search).weather
   );
   const [weatherStatus, setWeatherStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [envOverride, setEnvOverride] = useState<{ timeHours: number | null; weatherKey: string | null }>(() => {
+    if (typeof window === 'undefined') return { timeHours: null, weatherKey: null };
+    const params = new URLSearchParams(window.location.search);
+    return {
+      timeHours: parseEnvironmentOverrides(window.location.search).timeHours,
+      weatherKey: params.get('weather'),
+    };
+  });
+  const envOverrideRef = useRef(envOverride);
+  envOverrideRef.current = envOverride;
+  const applyEnvOverride = useCallback((timeHours: number | null, weatherKey: string | null) => {
+    setEnvOverride({ timeHours, weatherKey });
+    const search = new URLSearchParams(window.location.search);
+    if (timeHours === null) search.delete('time');
+    else {
+      const hour = Math.floor(timeHours);
+      const minute = Math.floor((timeHours - hour) * 60);
+      search.set('time', `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`);
+    }
+    if (weatherKey === null) search.delete('weather');
+    else search.set('weather', weatherKey);
+    const parsed = parseEnvironmentOverrides(`?${search.toString()}`);
+    runtime.current?.setEnvironmentOverride(parsed.timeHours, parsed.weather);
+    if (parsed.weather) {
+      weatherRef.current = parsed.weather;
+      setWeather(parsed.weather);
+    }
+    if (timeHours !== null) {
+      const base = getDaNangClockData();
+      const hour = Math.floor(timeHours);
+      const minute = Math.floor((timeHours - hour) * 60);
+      const pad = (value: number) => String(value).padStart(2, '0');
+      setClock({
+        ...base,
+        hour,
+        minute,
+        second: 0,
+        fractionalHours: timeHours,
+        timeString: `${pad(hour)}:${pad(minute)}:00`,
+        timeShortString: `${pad(hour)}:${pad(minute)}`,
+      });
+    }
+  }, []);
   const weatherRef = useRef<NormalizedWeatherState | null>(null);
   const weatherRequest = useRef<AbortController | null>(null);
   const [touch, setTouch] = useState({
@@ -201,6 +247,16 @@ export function useWorldExplorer() {
           cancelTourOnTakeover();
           runtime.current?.reset();
           resetTouch();
+          // Clear stale landmark card + deep-link; HUD panel layout is
+          // deliberately kept as the user left it.
+          setSelectedLandmark(null);
+          setSelectedFlyTarget(null);
+          runtime.current?.setSelectedLandmark(null);
+          try {
+            window.history.replaceState(null, '', landmarkDeepLinkUrl(window.location.href, null));
+          } catch {
+            // URL sync is best-effort.
+          }
           break;
         case 'interact':
           interact();
@@ -322,7 +378,7 @@ export function useWorldExplorer() {
           },
           'dragon-deck': {
             x: 2720,
-            z: -685,
+            z: -714,
             cameraYaw: -Math.PI / 2,
             cameraDistanceMeters: 30,
             cameraPitchRadians: 0.14,
@@ -520,6 +576,9 @@ export function useWorldExplorer() {
       setSelectedLandmark(landmark);
       setSelectedFlyTarget(target);
       syncLandmarkUrl(landmark);
+      // Out-of-coverage: show the card + warning, never teleport to
+      // empty grass (playtest P1). Synthetic mode keeps old behaviour.
+      if (terrain.metadata.isGeographic && !canTeleportToLandmark(landmark)) return false;
       const instant = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       runtime.current?.setSelectedLandmark(landmark.id);
       runtime.current?.flyTo(target, instant);
@@ -624,10 +683,8 @@ export function useWorldExplorer() {
     if (runtimeGeneration.current === generation) runtime.current?.setWeather(weather);
   }, [weather, generation]);
   useEffect(() => {
-    const pinned =
-      typeof window !== 'undefined' && parseEnvironmentOverrides(window.location.search).timeHours !== null;
     const update = () => {
-      if (!pinned) setClock(getDaNangClockData());
+      if (envOverrideRef.current.timeHours === null) setClock(getDaNangClockData());
     };
     update();
     const timer = setInterval(update, 1000);
@@ -878,6 +935,8 @@ export function useWorldExplorer() {
     solar,
     weather,
     weatherStatus,
+    envOverride,
+    applyEnvOverride,
     refresh,
     touch,
     joystickHandlers,

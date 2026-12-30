@@ -325,5 +325,21 @@
   "vehicleThrottle": "Ga",
   "vehicleBrake": "Phanh",
   "vehicleSpeedLabel": "Tốc độ",
-  "vehicleReverse": "Lùi"
+  "vehicleReverse": "Lùi",
+  "landmarkBuilt": "Đã dựng trong cảnh",
+  "landmarkUnbuilt": "Khu vực chung",
+  "landmarkDistance": "Cách {distance} m",
+  "landmarkNoTeleport": "Ngoài khu vực đã dựng — tắt dịch chuyển để không rơi xuống bãi cỏ trống.",
+  "landmarkUnbuiltNote": "Khu này trong cảnh mới là khối nhà chung, chưa phải mô hình chi tiết.",
+  "envTimeOfDay": "Thời điểm",
+  "envDay": "Ban ngày",
+  "envSunset": "Hoàng hôn",
+  "envNight": "Đêm LED",
+  "envLive": "Trực tiếp",
+  "envWeather": "Thời tiết",
+  "envClear": "Quang",
+  "envCloudy": "Nhiều mây",
+  "envRain": "Mưa",
+  "playerRiding": "Đang lái xe",
+  "playerWalking": "Đi bộ"
 }

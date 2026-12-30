@@ -413,6 +413,46 @@ export function TimeWeather({ model: m }: { model: WorldExplorerModel }) {
               </div>
             </>
           )}
+          <div className='world-env-controls'>
+            <span>{t('envTimeOfDay')}</span>
+            <div className='world-inline'>
+              {(
+                [
+                  [null, 'envLive'],
+                  [10, 'envDay'],
+                  [17.4, 'envSunset'],
+                  [21, 'envNight'],
+                ] as const
+              ).map(([hours, key]) => (
+                <HudButton
+                  key={key}
+                  active={m.envOverride.timeHours === hours}
+                  onClick={() => m.applyEnvOverride(hours, m.envOverride.weatherKey)}
+                >
+                  {t(key)}
+                </HudButton>
+              ))}
+            </div>
+            <span>{t('envWeather')}</span>
+            <div className='world-inline'>
+              {(
+                [
+                  [null, 'envLive'],
+                  ['clear', 'envClear'],
+                  ['overcast', 'envCloudy'],
+                  ['rain', 'envRain'],
+                ] as const
+              ).map(([key, label]) => (
+                <HudButton
+                  key={label}
+                  active={m.envOverride.weatherKey === key}
+                  onClick={() => m.applyEnvOverride(m.envOverride.timeHours, key)}
+                >
+                  {t(label)}
+                </HudButton>
+              ))}
+            </div>
+          </div>
           <footer className='world-weather-footer'>
             <small>{weather ? t('updated', { value: weather.apiObservationTime }) : t('weatherUnavailable')}</small>
             <a href='https://open-meteo.com/' target='_blank' rel='noreferrer'>
@@ -790,7 +830,7 @@ export function CharacterStatus({ model: m }: { model: WorldExplorerModel }) {
           onClick={() => m.toggle('playerStatus')}
         >
           <Footprints />
-          {t(s?.animation ?? 'IDLE')}
+          {s?.vehicle?.riding ? t('playerRiding') : t(s?.animation ?? 'IDLE')}
         </HudButton>
         <HudButton expanded={false} label={t('expand', { panel: t('speed') })} onClick={() => m.toggle('playerStatus')}>
           {t('speed')}: {s?.speed.toFixed(2) ?? '0.00'} m/s
@@ -807,7 +847,8 @@ export function CharacterStatus({ model: m }: { model: WorldExplorerModel }) {
       <div>
         <small>{t('character')}</small>
         <strong className={s?.grounded ? 'world-sky' : 'world-amber'}>
-          {t(s?.animation ?? 'IDLE')} <span title={t(s?.grounded ? 'grounded' : 'airborne')}>●</span>
+          {s?.vehicle?.riding ? t('playerRiding') : t(s?.animation ?? 'IDLE')}{' '}
+          <span title={t(s?.grounded ? 'grounded' : 'airborne')}>●</span>
         </strong>
       </div>
       <div>
@@ -930,7 +971,13 @@ export function Interactions({ model: m }: { model: WorldExplorerModel }) {
       )}
       {vehicleKind && !m.dialog && (
         <div className='ds-surface-card world-interaction-prompt world-eligible' data-testid='vehicle-prompt'>
-          <button type='button' onClick={() => m.onCommand('interact')}>
+          <button
+            type='button'
+            onClick={(event) => {
+              m.onCommand('interact');
+              event.currentTarget.blur();
+            }}
+          >
             <kbd>{m.profile.showTouchControls ? t('interact') : 'E'}</kbd>
             <div>
               <strong>

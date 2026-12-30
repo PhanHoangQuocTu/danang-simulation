@@ -176,6 +176,27 @@ export const HAN_BRIDGE_DECK_CORRIDOR = {
  * segment median; spawn DEM 4.93 m, road DSM up to ~6.8 m), blended
  * back to raw DEM over 35 m at the edges. DEM outside is untouched.
  */
+/** Dragon Bridge deck corridor: cap DSM under the raised deck/nga6 so
+ * grass strips and median z-fighting cannot cover the carriageway. */
+export const DRAGON_BRIDGE_DECK_CORRIDOR = {
+  axMeters: 2260,
+  azMeters: -688,
+  bxMeters: 3100,
+  bzMeters: -682,
+  halfWidthMeters: 26,
+  blendMeters: 34,
+  maxHeightMeters: 6.5,
+} as const;
+export const NGA6_ROAD_CORRIDOR = {
+  axMeters: 2180,
+  azMeters: -760,
+  bxMeters: 2400,
+  bzMeters: -720,
+  halfWidthMeters: 42,
+  blendMeters: 30,
+  maxHeightMeters: 6.2,
+} as const;
+
 export const BACH_DANG_LEVEL_Y = 5.1;
 export const BACH_DANG_FLAT_CORRIDOR = {
   minXMeters: 2248,

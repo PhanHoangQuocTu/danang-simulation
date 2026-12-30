@@ -29,15 +29,95 @@ export function normalizeSearchText(value: string): string {
  * landmark (the panel's initial list). Results keep dataset order, which
  * puts in-coverage landmarks before the famous outside-coverage ones.
  */
+/** Explorer landmark: dataset entry or hand-built scene place (nga 6 / underpass). */
+export interface ExplorerLandmark extends DaNangLandmark {
+  readonly aliases?: readonly string[];
+  /** Hand-built viewpoint (world metres); bypasses geo projection. */
+  readonly viewpoint?: { readonly x: number; readonly z: number; readonly cameraYaw: number };
+}
+
+/**
+ * Hand-built places that exist in the scene but not as named OSM
+ * landmarks (playtest 2026-12-30: searching nga6/ham found nothing).
+ * Coordinates are the representative geo point near the built geometry;
+ * the viewpoint is the safe standing spot used for teleport.
+ */
+export const EXTRA_LANDMARKS: readonly ExplorerLandmark[] = [
+  {
+    id: 'nga-6-cau-rong',
+    nameVi: 'Ngã 6 chân cầu Rồng',
+    nameEn: 'Dragon Bridge six-way junction',
+    category: 'bridge',
+    latitudeDeg: 16.0612,
+    longitudeDeg: 108.2236,
+    osmType: 'node',
+    osmId: 0,
+    source: 'nominatim',
+    aliases: ['nga6', 'nga 6', 'nga sau', 'six way', 'junction'],
+    viewpoint: { x: 2318, z: -718, cameraYaw: 2.35 },
+  },
+  {
+    id: 'ham-bach-dang',
+    nameVi: 'Hầm chui Bạch Đằng',
+    nameEn: 'Bach Dang pedestrian underpass',
+    category: 'bridge',
+    latitudeDeg: 16.0618,
+    longitudeDeg: 108.2243,
+    osmType: 'node',
+    osmId: 0,
+    source: 'nominatim',
+    aliases: ['ham', 'underpass', 'tunnel', 'ham cau rong', 'ham di bo'],
+    viewpoint: { x: 2362, z: -798, cameraYaw: Math.PI },
+  },
+];
+
+export const ALL_LANDMARKS: readonly ExplorerLandmark[] = [...DANANG_LANDMARKS, ...EXTRA_LANDMARKS];
+
+/**
+ * Landmarks with real built/dressed geometry in the scene. Everything
+ * else in coverage is generic GIS massing (playtest: Cho Con, T2,
+ * 29-3 park and cathedral read as blank), so the tour only stops at
+ * built places and the panel badges the rest honestly.
+ */
+export const BUILT_LANDMARK_IDS: ReadonlySet<string> = new Set([
+  'cau-rong',
+  'cau-song-han',
+  'cau-tran-thi-ly',
+  'song-han',
+  'bai-bien-my-khe',
+  'nga-6-cau-rong',
+  'ham-bach-dang',
+]);
+
+export function isBuiltLandmark(landmark: DaNangLandmark): boolean {
+  return BUILT_LANDMARK_IDS.has(landmark.id);
+}
+
+/** Out-of-coverage landmarks must not teleport to empty grass. */
+export function canTeleportToLandmark(landmark: DaNangLandmark): boolean {
+  return isInsideCoverage(landmark);
+}
+
+export function landmarkDistanceMeters(
+  landmark: DaNangLandmark,
+  from: { x: number; z: number } | null | undefined
+): number | null {
+  if (!from) return null;
+  const point = landmarkWorldPosition(landmark);
+  return Math.hypot(point.x - from.x, point.z - from.z);
+}
+
 export function filterLandmarks(
   query: string,
-  landmarks: readonly DaNangLandmark[] = DANANG_LANDMARKS
-): DaNangLandmark[] {
+  landmarks: readonly ExplorerLandmark[] = ALL_LANDMARKS
+): ExplorerLandmark[] {
   const needle = normalizeSearchText(query);
   if (!needle) return [...landmarks];
   return landmarks.filter(
     (landmark) =>
-      normalizeSearchText(landmark.nameVi).includes(needle) || normalizeSearchText(landmark.nameEn).includes(needle)
+      normalizeSearchText(landmark.nameVi).includes(needle) ||
+      normalizeSearchText(landmark.nameEn).includes(needle) ||
+      (landmark.aliases ?? []).some((alias) => normalizeSearchText(alias).includes(needle))
   );
 }
 
@@ -242,6 +322,19 @@ export function resolveFlyTarget(
   viewDistanceOverrideMeters?: number
 ): FlyTarget {
   const framing = landmarkFraming(landmark);
+  const extra = landmark as ExplorerLandmark;
+  if (extra.viewpoint) {
+    return {
+      x: extra.viewpoint.x,
+      z: extra.viewpoint.z,
+      cameraYaw: extra.viewpoint.cameraYaw,
+      clamped: false,
+      distanceToLandmarkMeters: 0,
+      cameraDistanceMeters: 16,
+      cameraPitchRadians: 0.22,
+      snapToBridgeDeck: false,
+    };
+  }
   const viewDistanceMeters = viewDistanceOverrideMeters ?? framing.viewDistanceMeters;
   const point = landmarkWorldPosition(landmark);
   const length = Math.hypot(point.x, point.z);

@@ -3,7 +3,13 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslations } from '@/hooks';
 import type { messages } from '@/messages';
 import type { DaNangLandmark, LandmarkCategory } from '@/worlds/danang/data/danang-landmarks';
-import { filterLandmarks, isInsideCoverage } from '../landmarks';
+import {
+  canTeleportToLandmark,
+  filterLandmarks,
+  isBuiltLandmark,
+  isInsideCoverage,
+  landmarkDistanceMeters,
+} from '../landmarks';
 import type { WorldExplorerModel } from '../hooks/useWorldExplorer';
 import { getActiveTerrainProvider } from '../runtime/world';
 import { HudButton } from './WorldHud';
@@ -135,6 +141,12 @@ export function LandmarkPanel({ model: m }: { model: WorldExplorerModel }) {
                   </span>
                   <span className={`world-landmark-badge ${isInsideCoverage(landmark) ? 'world-inside' : ''}`}>
                     {t(isInsideCoverage(landmark) ? 'landmarkInsideCoverage' : 'landmarkOutsideCoverage')}
+                    {' · '}
+                    {t(isBuiltLandmark(landmark) ? 'landmarkBuilt' : 'landmarkUnbuilt')}
+                    {landmarkDistanceMeters(landmark, m.snapshot) !== null &&
+                      ` · ${t('landmarkDistance', {
+                        distance: String(Math.round(landmarkDistanceMeters(landmark, m.snapshot)!)),
+                      })}`}
                   </span>
                 </div>
               ))}
@@ -186,6 +198,14 @@ export function LandmarkPanel({ model: m }: { model: WorldExplorerModel }) {
           {!isGeographic && <p className='world-landmark-note'>{t('landmarkSyntheticNote')}</p>}
           {isGeographic && !isInsideCoverage(selected) && (
             <p className='world-landmark-note'>{t('landmarkOutsideNote')}</p>
+          )}
+          {isGeographic && !canTeleportToLandmark(selected) && (
+            <p className='world-landmark-note' role='alert'>
+              {t('landmarkNoTeleport')}
+            </p>
+          )}
+          {isGeographic && canTeleportToLandmark(selected) && !isBuiltLandmark(selected) && (
+            <p className='world-landmark-note'>{t('landmarkUnbuiltNote')}</p>
           )}
           {m.selectedFlyTarget?.clamped && (
             <p className='world-landmark-note'>

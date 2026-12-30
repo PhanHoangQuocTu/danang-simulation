@@ -58,6 +58,8 @@ export interface VehicleInput {
   reverse: boolean;
   /** Space handbrake: strong rear brake + sharper turn-in, no reverse. */
   handbrake?: boolean;
+  /** 1 = paved, <1 off-road grass: less drive, more drag, lower cap. */
+  surfaceFactor?: number;
 }
 
 export const MAX_LEAN_RAD = Math.PI / 4;
@@ -141,13 +143,14 @@ export function stepVehicle(
   const brake = clamp(input.brake, 0, 1);
   const steerInput = clamp(input.steer, -1, 1);
   const reversing = input.reverse && spec.maxReverseMs > 0;
+  const surfaceFactor = clamp(input.surfaceFactor ?? 1, 0.25, 1);
   const speed = state.speedMs;
 
   // Steering: full lock is only available at low speed. The usable steer
   // angle shrinks as speed rises, so heading change per metre travelled is
   // sharpest at walking pace and gentle at top speed (bicycle-model yaw:
   // headingRate = speed / wheelbase * tan(steerAngle)).
-  const speedFactor = 1 / (1 + Math.abs(speed) / 2.4);
+  const speedFactor = 1 / (1 + (Math.abs(speed) / 4) ** 1.3);
   // Progressive curve: fine control near centre (joystick), full lock
   // still available at the edge. Binary keys reach full input either way.
   const curvedSteer = Math.sign(steerInput) * Math.abs(steerInput) ** 1.35;
@@ -169,7 +172,7 @@ export function stepVehicle(
     // Progressive drive: full shove from standstill, diminishing toward the
     // top-speed cap where engine force and losses balance.
     const headroom = clamp(1 - Math.max(speed, 0) / spec.topSpeedMs, 0, 1);
-    accelMs2 += throttle * spec.maxAccelMs2 * headroom;
+    accelMs2 += throttle * spec.maxAccelMs2 * headroom * surfaceFactor;
   }
 
   if (speed !== 0) {
@@ -179,7 +182,8 @@ export function stepVehicle(
     // decays gradually over several seconds instead of stopping abruptly.
     // While reversing the drive force above already accounts for losses.
     const coastShare = reversing ? 0 : 1 - throttle;
-    const coastDecel = spec.rollingDecelMs2 + spec.engineBrakeDecelMs2 + spec.dragCoeff * speed * speed;
+    const coastDecel =
+      (spec.rollingDecelMs2 + spec.engineBrakeDecelMs2) / surfaceFactor + spec.dragCoeff * speed * speed;
     accelMs2 -= direction * coastShare * coastDecel;
     // Braking is much stronger than coasting and opposes current motion.
     accelMs2 -= direction * brake * spec.brakeDecelMs2;
@@ -193,7 +197,7 @@ export function stepVehicle(
   // only an explicit reverse input on a motorbike crosses zero.
   if (!reversing && speed > 0 && nextSpeedMs < 0) nextSpeedMs = 0;
   if (speed < 0 && throttle === 0 && nextSpeedMs > 0) nextSpeedMs = 0;
-  nextSpeedMs = clamp(nextSpeedMs, -spec.maxReverseMs, spec.topSpeedMs);
+  nextSpeedMs = clamp(nextSpeedMs, -spec.maxReverseMs, spec.topSpeedMs * (0.35 + 0.65 * surfaceFactor));
 
   // Yaw from the bicycle model. Zero speed means zero heading change even at
   // full lock; reversing naturally steers the heading the other way.
@@ -213,7 +217,7 @@ export function stepVehicle(
 
 /** Steady-state turn radius (m) at a speed with full steer input. */
 export function turnRadiusMeters(spec: VehicleSpec, speedMs: number): number {
-  const speedFactor = 1 / (1 + Math.abs(speedMs) / 2.4);
+  const speedFactor = 1 / (1 + (Math.abs(speedMs) / 4) ** 1.3);
   const steerRad = spec.maxSteerRad * speedFactor;
   return spec.wheelbaseMeters / Math.tan(steerRad);
 }

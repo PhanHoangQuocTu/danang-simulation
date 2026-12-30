@@ -34,6 +34,7 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
   </NextIntlClientProvider>
 );
 beforeEach(() => {
+  window.localStorage.clear();
   mocks.fetch.mockReset();
   mocks.fetch.mockResolvedValue(observation());
 });
@@ -44,10 +45,10 @@ describe('HUD state and weather ownership', () => {
     await waitFor(() => expect(result.current.weatherStatus).toBe('ready'));
     const map = result.current.panels.miniMap;
     act(() => result.current.toggle('statusWidget'));
-    expect(result.current.panels.statusWidget).toBe('compact');
+    expect(result.current.panels.statusWidget).toBe('expanded');
     expect(result.current.panels.miniMap).toBe(map);
     act(() => result.current.toggle('statusWidget'));
-    expect(result.current.panels.statusWidget).toBe('expanded');
+    expect(result.current.panels.statusWidget).toBe('compact');
   });
   it('starts with compact panels on a narrow mouse-only window', async () => {
     // Regression: at 390px wide without touch, panels used to start

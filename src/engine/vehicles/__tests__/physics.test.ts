@@ -190,6 +190,29 @@ describe('vehicle physics', () => {
     expect(Math.abs(released.steerRad)).toBeLessThan(Math.abs(turned.steerRad) * 0.3);
   });
 
+  it('S held: brakes to stop then continues into reverse (motorbike)', () => {
+    let state: VehicleState = { ...createVehicleState(), speedMs: 8 };
+    for (let i = 0; i < 120 * 6; i++) {
+      state = stepVehicle(
+        state,
+        input({ brake: state.speedMs > 0.4 ? 1 : 0, reverse: state.speedMs <= 0.4 }),
+        MOTORBIKE,
+        1 / 120
+      );
+    }
+    expect(state.speedMs).toBeLessThan(-1);
+  });
+
+  it('off-road surface factor slows drive and caps speed', () => {
+    const paved = run(createVehicleState(), input({ throttle: 1 }), MOTORBIKE, 4);
+    const grass = run(createVehicleState(), input({ throttle: 1, surfaceFactor: 0.45 }), MOTORBIKE, 4);
+    expect(grass.speedMs).toBeLessThan(paved.speedMs * 0.75);
+  });
+
+  it('low-speed steering is strong', () => {
+    expect(turnRadiusMeters(MOTORBIKE, 10 / 3.6)).toBeLessThan(9);
+  });
+
   it('lean magnitude follows atan(v^2/(gR)) and grows with speed', () => {
     const slow: VehicleState = { ...createVehicleState(), speedMs: 6 };
     const fast: VehicleState = { ...createVehicleState(), speedMs: 20 };

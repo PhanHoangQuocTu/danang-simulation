@@ -1552,3 +1552,30 @@
     font-size: 2rem;
   }
 }
+
+/* Playtest fix 2026-12-30: smaller mount pill, horizontal follow label. */
+.world-root .world-interaction-prompt {
+  max-width: min(340px, 86vw);
+  padding: 6px 10px;
+}
+.world-root .world-interaction-prompt strong {
+  font-size: 0.82rem;
+}
+.world-root .world-interaction-prompt small {
+  font-size: 0.7rem;
+}
+.world-env-controls {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 0.75rem;
+}
+.world-env-controls .world-inline {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.world-map-heading,
+.world-map-heading button {
+  white-space: nowrap;
+  writing-mode: horizontal-tb;
+}
