@@ -46,7 +46,16 @@ export interface EastBankResult {
   shipWindowMaterial: THREE.MeshStandardMaterial;
   /** Carp-Dragon statue position, world XZ. */
   statuePosition: { x: number; z: number };
-  counts: { meshes: number; padlocks: number; heartPosts: number };
+  /** Emissive material of the promenade lamps (caller animates at night). */
+  promenadeLampMaterial: THREE.MeshStandardMaterial;
+  /**
+   * Walkable presentation surface Y at (x, z), or null off the
+   * east-bank dressing. Integrator: surfaceHeightAt must max() this
+   * in (like bridgeDeckHeightAt) or landmark teleports to the Love
+   * Bridge / statue / Marina ground on raw DEM/water (~0 m).
+   */
+  groundYAt: (x: number, z: number) => number | null;
+  counts: { meshes: number; padlocks: number; heartPosts: number; promenadeTrees: number };
 }
 
 /** Approximate east-bank waterline x in world metres. */
@@ -82,6 +91,14 @@ const LOVE_BRIDGE = {
   segments: 22,
 } as const;
 
+/** Love Bridge pier deck top Y (over water at y ~0). */
+export const LOVE_BRIDGE_DECK_Y = LOVE_BRIDGE.deckY;
+/** Landmark teleport spawn: promenade just south of the entrance
+ * stairwell (the old 2904,-980 viewpoint sits mid-stairwell), feet
+ * on the quay slab. Integrator: landmarks.ts cau-tinh-yeu viewpoint
+ * should move here. */
+export const LOVE_BRIDGE_SPAWN = { x: 2902, z: -970, y: EAST_BANK_QUAY.y } as const;
+
 const STATUE_POSITION = { x: 2898, z: -945 } as const;
 const MARINA_POSITION = { x: 2865, z: -900 } as const;
 
@@ -95,6 +112,53 @@ function loveBridgePoint(t: number): { x: number; z: number; tx: number; tz: num
   const dz = 2 * u * (control.z - start.z) + 2 * t * (end.z - control.z);
   const length = Math.hypot(dx, dz) || 1;
   return { x, z, tx: dx / length, tz: dz / length };
+}
+
+/**
+ * Walkable east-bank presentation surface: quay slab (y 4.9),
+ * entrance steps ramp down to the pier, the pier deck arc
+ * (y 2.2, within the 6 m deck width), statue plaza disc and the
+ * Marina gangway. Null elsewhere (river / street keep DEM ground).
+ */
+export function eastBankGroundYAt(x: number, z: number): number | null {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+  const q = EAST_BANK_QUAY;
+  let best: number | null = null;
+  const offer = (y: number) => {
+    best = best === null ? y : Math.max(best, y);
+  };
+  // Quay slab, minus the Love Bridge entrance stairwell notch
+  // (x 2886..2912, z -984..-976) where the steps ramp takes over.
+  const inStairwell = x >= q.westEdgeX && x <= 2912 && z >= -984 && z <= -976;
+  if (!inStairwell && x >= q.westEdgeX && x <= q.eastEdgeX && z >= q.minZ && z <= q.maxZ) offer(q.y);
+  // Entrance steps: x 2894..2912, z -983.2..-976.8, ramp quay -> deck.
+  if (x >= 2894 && x <= 2912 && z >= -983.2 && z <= -976.8) {
+    const t = Math.min(1, Math.max(0, (2911 - x) / 17));
+    offer(q.y - t * (q.y - LOVE_BRIDGE.deckY));
+  }
+  // Pier deck: distance to the arc polyline within half width.
+  let prev = loveBridgePoint(0);
+  for (let i = 1; i <= 44; i++) {
+    const next = loveBridgePoint(i / 44);
+    const vx = next.x - prev.x;
+    const vz = next.z - prev.z;
+    const len2 = vx * vx + vz * vz || 1;
+    const t = Math.min(1, Math.max(0, ((x - prev.x) * vx + (z - prev.z) * vz) / len2));
+    const dist = Math.hypot(x - (prev.x + vx * t), z - (prev.z + vz * t));
+    if (dist <= LOVE_BRIDGE.widthMeters / 2) {
+      offer(LOVE_BRIDGE.deckY);
+      break;
+    }
+    prev = next;
+  }
+  // Statue plaza disc (top ~quay + 0.16).
+  if (Math.hypot(x - STATUE_POSITION.x, z - STATUE_POSITION.z) <= 5.5) offer(q.y + 0.16);
+  // Marina gangway + steps (ship-local z 6 -> world z -894).
+  if (z >= -895.3 && z <= -892.7 && x >= 2870 && x <= 2892) offer(2.86);
+  if (z >= -895.3 && z <= -892.7 && x > 2892 && x <= 2910) {
+    offer(3.0 + Math.min(1, (x - 2892) / 14) * (q.y - 3.0));
+  }
+  return best;
 }
 
 /**
@@ -169,7 +233,15 @@ function textSignTexture(text: string, bg: string): THREE.CanvasTexture {
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 58px sans-serif';
+    // Auto-fit: 'CẦU TÌNH YÊU · LOVE BRIDGE' at a fixed 58px is
+    // ~950px wide on a 768px canvas and clipped both ends.
+    let fontPx = 58;
+    ctx.font = `bold ${fontPx}px sans-serif`;
+    const measured = typeof ctx.measureText === 'function' ? ctx.measureText(text).width : 0;
+    if (measured > canvas.width - 48) {
+      fontPx = Math.max(24, Math.floor((fontPx * (canvas.width - 48)) / measured));
+      ctx.font = `bold ${fontPx}px sans-serif`;
+    }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 2);
@@ -217,6 +289,8 @@ export function buildEastBank(scope: ResourceScope, sampleElevation: ElevationSa
     roughness: 0.3,
   });
 
+  let promenadeLampMaterial: THREE.MeshStandardMaterial | null = null;
+  let promenadeTrees = 0;
   const add = (
     parent: THREE.Object3D,
     geometry: THREE.BufferGeometry,
@@ -258,10 +332,31 @@ export function buildEastBank(scope: ResourceScope, sampleElevation: ElevationSa
     const railMat = material({ color: 0x2f4f4a, roughness: 0.5, metalness: 0.5 });
     const length = q.maxZ - q.minZ;
     const midZ = (q.minZ + q.maxZ) / 2;
-    // Paved slab + brick band + pale coping at the water edge.
-    box(quay, q.eastEdgeX - q.westEdgeX, 0.35, length, paving, (q.westEdgeX + q.eastEdgeX) / 2, q.y - 0.175, midZ);
-    box(quay, 3.2, 0.06, length, pavingBand, q.westEdgeX + 4.6, q.y + 0.03, midZ);
-    box(quay, 0.8, 0.14, length, copingMat, q.westEdgeX + 0.4, q.y + 0.05, midZ);
+    // Paved slab + brick band + pale coping, split around the
+    // Love Bridge entrance stairwell notch (z -984..-976): the
+    // solid slab previously buried the entrance steps entirely.
+    const slabSeg = (z0: number, z1: number) => {
+      box(
+        quay,
+        q.eastEdgeX - q.westEdgeX,
+        0.35,
+        z1 - z0,
+        paving,
+        (q.westEdgeX + q.eastEdgeX) / 2,
+        q.y - 0.175,
+        (z0 + z1) / 2
+      );
+      box(quay, 3.2, 0.06, z1 - z0, pavingBand, q.westEdgeX + 4.6, q.y + 0.03, (z0 + z1) / 2);
+      box(quay, 0.8, 0.14, z1 - z0, copingMat, q.westEdgeX + 0.4, q.y + 0.05, (z0 + z1) / 2);
+    };
+    slabSeg(q.minZ, -984);
+    slabSeg(-976, q.maxZ);
+    // East strip behind the stairwell (spawn terrace).
+    box(quay, q.eastEdgeX - 2912, 0.35, 8, paving, (2912 + q.eastEdgeX) / 2, q.y - 0.175, -980);
+    // Stairwell side walls.
+    for (const wallZ of [-984.2, -975.8]) {
+      box(quay, 26, q.y - 2.0, 0.4, wallMat, 2899, (q.y + 2.0) / 2, wallZ);
+    }
     // Vertical quay wall down into the water + foam waterline strip.
     box(quay, 0.7, q.y + 0.6, length, wallMat, q.westEdgeX - 0.2, (q.y - 0.6) / 2, midZ);
     const foamMat = material({ color: 0xe8f2ee, roughness: 0.6, emissive: 0x9fc4bb, emissiveIntensity: 0.25 });
@@ -295,8 +390,16 @@ export function buildEastBank(scope: ResourceScope, sampleElevation: ElevationSa
       box(quay, 0.85, 0.22, 5.5, copingMat, q.westEdgeX - 0.7 - i * 0.82, q.y - 0.35 - i * 0.52, -918);
     }
     box(quay, 3.4, 0.3, 6.5, wallMat, q.westEdgeX - 8.6, 0.85, -918);
+    // Paving joints across the slab so the promenade reads paved,
+    // not one flat slab, from the west bank.
+    const jointMat = material({ color: 0x6f6257, roughness: 0.95 });
+    for (let z = q.minZ + 8; z < q.maxZ; z += 8) {
+      if (z > -986 && z < -974) continue;
+      box(quay, q.eastEdgeX - q.westEdgeX - 1, 0.03, 0.14, jointMat, (q.westEdgeX + q.eastEdgeX) / 2, q.y + 0.015, z);
+    }
     // Promenade lamps + benches + planters dressing the slab.
-    const lampGlow = material({ color: 0xfff2c4, emissive: 0xffd27a, emissiveIntensity: 0.9, roughness: 0.4 });
+    const lampGlow = material({ color: 0xfff2c4, emissive: 0xffd27a, emissiveIntensity: 1.7, roughness: 0.4 });
+    promenadeLampMaterial = lampGlow;
     const benchMat = material({ color: 0x7a5230, roughness: 0.9 });
     const planterMat = material({ color: 0x3f6b3a, roughness: 1 });
     for (let z = q.minZ + 14; z < q.maxZ - 6; z += 24) {
@@ -306,6 +409,32 @@ export function buildEastBank(scope: ResourceScope, sampleElevation: ElevationSa
       box(quay, 0.55, 0.45, 0.5, wallMat, q.westEdgeX + 6.4, q.y + 0.22, z + 6.1);
       box(quay, 0.55, 0.45, 0.5, wallMat, q.westEdgeX + 6.4, q.y + 0.22, z + 7.9);
       box(quay, 1.6, 0.7, 1.6, planterMat, q.eastEdgeX - 3.4, q.y + 0.35, z + 12);
+      // Shade tree in each planter (Tran Hung Dao promenade row):
+      // trunk + two-tone canopy, clear of the railing sightline.
+      add(quay, new THREE.CylinderGeometry(0.14, 0.2, 3.2, 8), benchMat, q.eastEdgeX - 3.4, q.y + 2.2, z + 12);
+      const canopy = add(quay, new THREE.SphereGeometry(1.9, 14, 12), planterMat, q.eastEdgeX - 3.4, q.y + 4.9, z + 12);
+      canopy.scale.set(1, 0.82, 1);
+      const canopyTop = add(
+        quay,
+        new THREE.SphereGeometry(1.25, 12, 10),
+        material({ color: 0x4d7c43, roughness: 1 }),
+        q.eastEdgeX - 3.9,
+        q.y + 5.9,
+        z + 11.4
+      );
+      canopyTop.scale.set(1, 0.85, 1);
+      promenadeTrees++;
+    }
+    // Warm point lights so the promenade/pier entrance read lit at
+    // night (emissive globes alone cast no light on the paving).
+    for (const [lx, lz, color] of [
+      [2896, -980, 0xff9db4],
+      [2892, -945, 0xffd27a],
+      [2892, -900, 0xffd27a],
+    ] as const) {
+      const light = new THREE.PointLight(color, 26, 46, 1.8);
+      light.position.set(lx, q.y + 5.2, lz);
+      quay.add(light);
     }
     // Mooring bollards along the coping.
     for (let z = q.minZ + 10; z < q.maxZ - 4; z += 20) {
@@ -319,6 +448,14 @@ export function buildEastBank(scope: ResourceScope, sampleElevation: ElevationSa
   group.add(pier);
   const { deckY, widthMeters, segments } = LOVE_BRIDGE;
   const railOffset = widthMeters / 2 - 0.15;
+  const runnerMaterial = material({ color: 0xbe185d, roughness: 0.9 });
+  const heartInnerMaterial = material({
+    color: 0xffd6e0,
+    emissive: 0xff7aa8,
+    emissiveIntensity: 1.5,
+    roughness: 0.4,
+  });
+  const fasciaMaterial = material({ color: 0xe7dcc8, roughness: 0.8 });
 
   // Arc samples shared by deck, rails, posts and padlocks.
   const samples = Array.from({ length: segments + 1 }, (_, i) => loveBridgePoint(i / segments));
@@ -332,6 +469,25 @@ export function buildEastBank(scope: ResourceScope, sampleElevation: ElevationSa
     const yaw = Math.atan2(-(b.z - a.z), b.x - a.x);
     // Deck slab, top surface at deckY.
     box(pier, segLength, 0.35, widthMeters, deckMaterial, midX, deckY - 0.175, midZ, yaw);
+    // Plank groove + pale edge fascia + pink centre runner so the
+    // pier deck reads as a dressed walkway, not a plain slab.
+    box(pier, 0.09, 0.03, widthMeters - 0.3, pileMaterial, a.x, deckY + 0.015, a.z, yaw);
+    box(pier, segLength, 0.025, 1.7, runnerMaterial, midX, deckY + 0.012, midZ, yaw);
+    for (const side of [-1, 1]) {
+      const nx = -a.tz * side;
+      const nz = a.tx * side;
+      box(
+        pier,
+        segLength,
+        0.3,
+        0.14,
+        fasciaMaterial,
+        midX + nx * (widthMeters / 2),
+        deckY - 0.12,
+        midZ + nz * (widthMeters / 2),
+        yaw
+      );
+    }
     // Top and mid rails on both sides.
     for (const side of [-1, 1]) {
       const nx = -a.tz * side;
@@ -389,7 +545,7 @@ export function buildEastBank(scope: ResourceScope, sampleElevation: ElevationSa
   meshes++;
 
   // Padlock dots clustered along both rails (instanced, varied colours).
-  const padlockSpots: { x: number; y: number; z: number }[] = [];
+  const padlockSpots: { x: number; y: number; z: number; yaw: number }[] = [];
   for (let i = 0; i < segments; i++) {
     const a = samples[i]!;
     const b = samples[i + 1]!;
@@ -401,24 +557,44 @@ export function buildEastBank(scope: ResourceScope, sampleElevation: ElevationSa
           x: a.x + (b.x - a.x) * f - a.tz * side * railOffset,
           y: deckY + 0.82 + jitter * 0.22,
           z: a.z + (b.z - a.z) * f + a.tx * side * railOffset,
+          yaw: Math.atan2(-a.tz, a.tx),
         });
       }
     }
   }
-  const padlockGeometry = scope.own(new THREE.BoxGeometry(0.14, 0.18, 0.06));
+  const padlockGeometry = scope.own(new THREE.BoxGeometry(0.17, 0.21, 0.07));
   const padlockMaterial = material({ color: 0xffffff, roughness: 0.4, metalness: 0.6 });
   const padlocks = scope.own(new THREE.InstancedMesh(padlockGeometry, padlockMaterial, padlockSpots.length));
   padlocks.name = 'love-bridge-padlocks';
   {
     const matrix = new THREE.Matrix4();
-    const palette = [0xd4a017, 0xc0c0c0, 0xef4444, 0x3b82f6, 0xec4899].map((hex) => new THREE.Color(hex));
+    const quaternion = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    const palette = [0xd4a017, 0xc0c0c0, 0xef4444, 0x3b82f6, 0xec4899, 0x22c55e, 0xf97316].map(
+      (hex) => new THREE.Color(hex)
+    );
     padlockSpots.forEach((spot, index) => {
-      matrix.makeTranslation(spot.x, spot.y, spot.z);
+      // Face outward along the rail tangent (axis-aligned locks
+      // clipped through the curved railing).
+      quaternion.setFromAxisAngle(up, spot.yaw);
+      matrix.compose(new THREE.Vector3(spot.x, spot.y, spot.z), quaternion, new THREE.Vector3(1, 1, 1));
       padlocks.setMatrixAt(index, matrix);
       padlocks.setColorAt(index, palette[index % palette.length]!);
     });
     padlocks.instanceMatrix.needsUpdate = true;
     if (padlocks.instanceColor) padlocks.instanceColor.needsUpdate = true;
+    // Shackle arcs over each lock body, hooked on the rail.
+    const shackleGeometry = scope.own(new THREE.TorusGeometry(0.065, 0.02, 6, 12, Math.PI));
+    const shackles = scope.own(new THREE.InstancedMesh(shackleGeometry, steelMaterial, padlockSpots.length));
+    shackles.name = 'love-bridge-padlock-shackles';
+    padlockSpots.forEach((spot, index) => {
+      quaternion.setFromAxisAngle(up, spot.yaw);
+      matrix.compose(new THREE.Vector3(spot.x, spot.y + 0.1, spot.z), quaternion, new THREE.Vector3(1, 1, 1));
+      shackles.setMatrixAt(index, matrix);
+    });
+    shackles.instanceMatrix.needsUpdate = true;
+    pier.add(shackles);
+    meshes++;
   }
   pier.add(padlocks);
   meshes++;
@@ -435,6 +611,10 @@ export function buildEastBank(scope: ResourceScope, sampleElevation: ElevationSa
     post.rotation.y = Math.atan2(-sample.tz, sample.tx);
     pier.add(post);
     add(post, new THREE.CylinderGeometry(0.07, 0.09, 3.1, 8), poleMaterial, 0, 1.55, 0);
+    // Base flange + collar + support bracket under the heart.
+    add(post, new THREE.CylinderGeometry(0.3, 0.36, 0.16, 12), poleMaterial, 0, 0.08, 0);
+    add(post, new THREE.CylinderGeometry(0.13, 0.13, 0.22, 10), steelMaterial, 0, 2.62, 0);
+    box(post, 0.08, 0.7, 0.08, poleMaterial, 0, 2.95, 0);
     // Heart: two lobes over a downward cone, flattened front-to-back.
     for (const lobe of [-1, 1]) {
       const sphere = add(post, new THREE.SphereGeometry(0.42, 14, 12), heartMaterial, lobe * 0.34, 3.55, 0);
@@ -443,6 +623,27 @@ export function buildEastBank(scope: ResourceScope, sampleElevation: ElevationSa
     const tip = add(post, new THREE.ConeGeometry(0.62, 0.95, 14), heartMaterial, 0, 2.98, 0);
     tip.rotation.x = Math.PI;
     tip.scale.set(1.15, 1, 0.45);
+    // Inner glowing heart on both faces + a small hanging heart
+    // below, so the lamp reads detailed (not a red blob) close up.
+    for (const face of [-1, 1]) {
+      for (const lobe of [-1, 1]) {
+        const inner = add(
+          post,
+          new THREE.SphereGeometry(0.24, 12, 10),
+          heartInnerMaterial,
+          lobe * 0.19,
+          3.58,
+          face * 0.2
+        );
+        inner.scale.set(1, 1, 0.35);
+      }
+      const innerTip = add(post, new THREE.ConeGeometry(0.35, 0.55, 12), heartInnerMaterial, 0, 3.22, face * 0.2);
+      innerTip.rotation.x = Math.PI;
+      innerTip.scale.set(1.1, 1, 0.35);
+    }
+    add(post, new THREE.CylinderGeometry(0.02, 0.02, 0.4, 6), steelMaterial, 0, 2.42, 0);
+    const mini = add(post, new THREE.SphereGeometry(0.17, 12, 10), heartInnerMaterial, 0, 2.16, 0);
+    mini.scale.set(1.15, 1.1, 0.5);
     heartPosts++;
   }
 
@@ -644,6 +845,8 @@ export function buildEastBank(scope: ResourceScope, sampleElevation: ElevationSa
     heartMaterial,
     shipWindowMaterial,
     statuePosition: { x: STATUE_POSITION.x, z: STATUE_POSITION.z },
-    counts: { meshes, padlocks: padlockSpots.length, heartPosts },
+    promenadeLampMaterial: promenadeLampMaterial ?? heartMaterial,
+    groundYAt: eastBankGroundYAt,
+    counts: { meshes, padlocks: padlockSpots.length, heartPosts, promenadeTrees },
   };
 }

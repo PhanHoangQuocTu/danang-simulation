@@ -221,3 +221,57 @@ describe('Bach Dang collision + riverbank (fidelity v4)', () => {
     expect(bachDangGroundLiftMeters(spawn.x + 500, spawn.z)).toBe(0);
   });
 });
+
+describe('west corridor fixes (owner QA)', () => {
+  it('APEC park grounds, open entrance, people, big signs, small palms', () => {
+    const roads = decodeGisRoads(danangGisPilotAsset);
+    const buildings = decodeGisBuildings(danangGisPilotAsset);
+    const scope = new ResourceScope();
+    try {
+      const segment = buildBachDangSegment(
+        scope,
+        roads,
+        selectBachDangFrontage(buildings),
+        selectEastBankWaterfront(buildings),
+        () => 3
+      );
+      expect(segment).not.toBeNull();
+      expect(segment!.people).toBeGreaterThanOrEqual(20);
+      expect(segment!.cafeTerraces).toBeGreaterThanOrEqual(12);
+      expect(segment!.triangles).toBeLessThan(200_000);
+      expect(segment!.drawCalls).toBeLessThan(48);
+      const names = new Map<string, number>();
+      const signWidths: number[] = [];
+      let palmFrondRadius = 0;
+      segment!.group.traverse((object) => {
+        names.set(object.name, (names.get(object.name) ?? 0) + 1);
+        const geometry = (object as { geometry?: { parameters?: { width?: number; radius?: number } } }).geometry;
+        if (/^bach-dang-sign-\d+$/.test(object.name)) signWidths.push(geometry?.parameters?.width ?? 0);
+        if (object.name === 'bach-dang-palm-fronds') palmFrondRadius = geometry?.parameters?.radius ?? 0;
+      });
+      expect(names.get('apec-park-grounds')).toBe(1);
+      expect(names.get('apec-park-entrance-sign')).toBe(1);
+      expect(names.get('bach-dang-people')).toBe(1);
+      // Business signs are large boards, palms are small-canopied.
+      expect(signWidths.length).toBeGreaterThanOrEqual(3);
+      for (const width of signWidths) expect(width).toBeGreaterThanOrEqual(15);
+      expect(palmFrondRadius).toBeLessThan(2.2);
+      // East APEC entrance approach is walkable (no sealing collider):
+      // walking west through the arch into the shell mouth is not
+      // pushed back east of the arch line.
+      let pos = { x: 2312, z: -652 };
+      for (let step = 0; step < 40; step++) {
+        pos = resolveStaticColliders(pos.x - 0.4, pos.z, 0.38, segment!.colliders);
+      }
+      expect(pos.x).toBeLessThan(2300);
+      // No furniture collider stands in the underpass lanes/plazas
+      // except the tunnel structure itself (checked via people/cafe
+      // placement exclusion): spawn promenade stays free.
+      const spawn = bachDangSpawnWorld();
+      const resolved = resolveStaticColliders(spawn.x, spawn.z, 0.38, segment!.colliders);
+      expect(Math.hypot(resolved.x - spawn.x, resolved.z - spawn.z)).toBeLessThan(0.6);
+    } finally {
+      scope.dispose();
+    }
+  });
+});

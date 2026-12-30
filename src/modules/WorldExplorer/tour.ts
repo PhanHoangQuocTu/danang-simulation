@@ -1,5 +1,5 @@
 import type { DaNangLandmark } from '@/worlds/danang/data/danang-landmarks';
-import { ALL_LANDMARKS, isBuiltLandmark } from './landmarks';
+import { ALL_LANDMARKS, isBuiltLandmark, isCorridorLandmark } from './landmarks';
 
 /**
  * Pure guided-tour + landmark deep-link logic. No React, no Three.js —
@@ -32,6 +32,14 @@ export const LANDMARK_SLUG_ALIASES: Readonly<Record<string, string>> = {
   'love-bridge': 'cau-tinh-yeu',
   marina: 'tau-marina',
   'ca-chep': 'tuong-ca-chep-hoa-rong',
+  'bach-dang': 'pho-di-bo-bach-dang',
+  'pho-di-bo': 'pho-di-bo-bach-dang',
+  'walking-street': 'pho-di-bo-bach-dang',
+  hilton: 'hilton-da-nang',
+  courtyard: 'courtyard-by-marriott',
+  marriott: 'courtyard-by-marriott',
+  'green-plaza': 'green-plaza',
+  vtv8: 'vtv8',
 };
 
 export function landmarkSlug(landmark: DaNangLandmark): string {
@@ -127,25 +135,24 @@ export async function copyTextToClipboard(text: string, env: ClipboardEnvironmen
 }
 
 /**
- * Curated tour route: 10 highlight landmarks, all inside the 7.2 km
- * DEM/GIS coverage window, ordered as a geographic loop — airport
- * terminal (the airfield representative point itself is empty grass,
- * QA rendered 2026-12-28 P2-3, so the tour stops at the T2 terminal
- * building) → park → Con Market → cathedral → Han Market → Han River Bridge →
- * Dragon Bridge → Cham Museum → Tran Thi Ly Bridge → My Khe Beach.
- * The three still-outside-coverage landmarks (Ngu Hanh Son, Linh Ung,
- * Son Tra) are deliberately not tour stops; they stay reachable by
- * search and deep-link with their honest outside-coverage note.
+ * Curated tour route, corridor phase only (2026-12-30): Han River
+ * Bridge → Green Plaza → Bach Dang walking street → underpass →
+ * nga 6 → Dragon Bridge → APEC Park → Marina → Carp-Dragon statue →
+ * Love Bridge. My Khe / Tran Thi Ly and every other outside-corridor
+ * landmark are hidden until their phase: not tour stops, not in
+ * search, and deep-links to them show a notice without teleporting.
  */
 export const TOUR_ROUTE_IDS: readonly string[] = [
   'cau-song-han',
-  'song-han',
+  'green-plaza',
+  'pho-di-bo-bach-dang',
   'ham-bach-dang',
   'nga-6-cau-rong',
   'cau-rong',
   'cong-vien-apec',
+  'tau-marina',
+  'tuong-ca-chep-hoa-rong',
   'cau-tinh-yeu',
-  'bai-bien-my-khe',
 ];
 
 /**
@@ -202,6 +209,26 @@ export const TOUR_NARRATION: Readonly<Record<string, TourNarration>> = {
     vi: 'Tàu Marina là nhà hàng nổi neo bên bờ đông sông Hàn, cạnh cầu Tình Yêu và tượng Cá chép hóa rồng.',
     en: 'The Marina is a floating restaurant moored on the east bank of the Han River, beside the Love Bridge and the Carp-Dragon statue.',
   },
+  'pho-di-bo-bach-dang': {
+    vi: 'Phố đi bộ Bạch Đằng chạy dọc bờ tây sông Hàn, lát gạch đỏ, là nơi đi dạo, ngắm cầu Rồng và xem lễ hội bên sông.',
+    en: 'The Bach Dang walking street runs along the west bank of the Han River, brick-paved, for strolling, Dragon Bridge views and riverside festivals.',
+  },
+  'green-plaza': {
+    vi: 'Khách sạn Green Plaza trên đường Bạch Đằng, mặt tiền xanh lá đặc trưng nhìn ra sông Hàn và phố đi bộ.',
+    en: 'Green Plaza Hotel on Bach Dang street, its green facade facing the Han River and the walking street.',
+  },
+  vtv8: {
+    vi: 'Trụ sở VTV8 trên đường Bạch Đằng, đài truyền hình khu vực miền Trung – Tây Nguyên bên bờ sông Hàn.',
+    en: 'The VTV8 television station headquarters on Bach Dang street, the central-region broadcaster on the Han River bank.',
+  },
+  'hilton-da-nang': {
+    vi: 'Hilton Đà Nẵng tại 50 Bạch Đằng, phía bắc cầu Sông Hàn, nhìn ra sông Hàn và bờ đông Sơn Trà.',
+    en: 'Hilton Da Nang at 50 Bach Dang, north of Han River Bridge, overlooking the Han River and the Son Tra east bank.',
+  },
+  'courtyard-by-marriott': {
+    vi: 'Courtyard by Marriott tại 58 Bạch Đằng, gần cầu Sông Hàn, mặt tiền nhìn ra sông Hàn.',
+    en: 'Courtyard by Marriott at 58 Bach Dang, near Han River Bridge, facing the Han River.',
+  },
   'bai-bien-my-khe': {
     vi: 'Bãi biển Mỹ Khê ở phía đông Sơn Trà, bờ cát dài dọc đường Võ Nguyên Giáp hướng ra biển Đông.',
     en: 'My Khe Beach in eastern Son Tra, a long sandy shore along Vo Nguyen Giap street facing the East Sea.',
@@ -216,7 +243,7 @@ export function tourNarration(landmarkId: string): TourNarration | null {
 export function tourRouteLandmarks(landmarks: readonly DaNangLandmark[] = ALL_LANDMARKS): DaNangLandmark[] {
   return TOUR_ROUTE_IDS.flatMap((id) => {
     const landmark = landmarks.find((entry) => entry.id === id);
-    return landmark && isBuiltLandmark(landmark) ? [landmark] : [];
+    return landmark && isBuiltLandmark(landmark) && isCorridorLandmark(landmark) ? [landmark] : [];
   });
 }
 

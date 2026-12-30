@@ -171,3 +171,69 @@ describe('nga 6 west Dragon Bridge junction (owner 2026-12-30)', () => {
     }
   });
 });
+
+describe('west corridor fixes (owner QA)', () => {
+  it('coming-soon signs stand roadside, not across the carriageway', () => {
+    const scope = new ResourceScope();
+    try {
+      const { group } = buildNga6Junction(scope);
+      const names = new Map<string, { x: number; z: number }[]>();
+      group.traverse((object) => {
+        if (object.name.startsWith('nga6-barrier-sign-')) {
+          const list = names.get(object.name) ?? [];
+          list.push({ x: object.position.x, z: object.position.z });
+          names.set(object.name, list);
+        }
+      });
+      expect(names.size).toBe(4); // 3 coming-soon arms + NVL stub end
+      for (const [name, faces] of names) {
+        const armId = name.replace('nga6-barrier-sign-', '');
+        const a = NGA6_ARMS.find((arm) => arm.id === armId)!;
+        for (const face of faces) {
+          const relX = face.x - NGA6_CENTRE.x;
+          const relZ = face.z - NGA6_CENTRE.z;
+          const across = Math.abs(relX * a.dz - relZ * a.dx);
+          expect(across).toBeGreaterThan(a.widthMeters / 2 + 1.5);
+        }
+      }
+      // Islands, crossings, frontage shops and tunnel dressing exist.
+      const counts = new Map<string, number>();
+      group.traverse((object) => counts.set(object.name, (counts.get(object.name) ?? 0) + 1));
+      expect(counts.get('nga6-traffic-island')).toBe(6);
+      expect(counts.get('nga6-island-kerb-ring')).toBe(6);
+      expect(counts.get('nga6-frontage-building')).toBe(10);
+      expect(counts.get('nga6-frontage-shopfront')).toBe(10);
+      expect(counts.get('tunnel-ceiling-soffit')).toBe(1);
+      expect(counts.get('tunnel-ceiling-light-strip')).toBe(3);
+      expect(counts.get('tunnel-portal-shadow-frame')).toBe(2);
+      expect(counts.get('tunnel-plaza-railing')).toBeGreaterThanOrEqual(8);
+      for (const a of NGA6_ARMS) {
+        expect(counts.get(`nga6-crossing-${a.id}`) ?? 0).toBeGreaterThan(4);
+      }
+      // Portal height/access signs sit outside the opening width.
+      group.traverse((object) => {
+        if (object.name === 'tunnel-height-sign' || object.name === 'tunnel-access-sign') {
+          expect(Math.abs(object.position.x - BACH_DANG_TUNNEL.centreX)).toBeGreaterThan(
+            BACH_DANG_TUNNEL.halfWidthMeters
+          );
+        }
+      });
+      // Frontage buildings clear every arm carriageway + APEC dome.
+      group.traverse((object) => {
+        if (object.name !== 'nga6-frontage-building') return;
+        for (const a of NGA6_ARMS) {
+          const relX = object.position.x - NGA6_CENTRE.x;
+          const relZ = object.position.z - NGA6_CENTRE.z;
+          const along = relX * a.dx + relZ * a.dz;
+          const across = Math.abs(relX * a.dz - relZ * a.dx);
+          if (along > 0 && along < a.lengthMeters) expect(across).toBeGreaterThan(a.widthMeters / 2 + 6);
+        }
+        expect(Math.hypot(object.position.x - APEC_PARK_DOME.x, object.position.z - APEC_PARK_DOME.z)).toBeGreaterThan(
+          34
+        );
+      });
+    } finally {
+      scope.dispose();
+    }
+  });
+});

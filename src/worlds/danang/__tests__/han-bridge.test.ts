@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   HAN_DECK,
+  HAN_DECK_FURNITURE,
+  HAN_OPERATOR_HOUSE,
+  HAN_VEHICLE_TELEPORT,
   hanSpawnRailingClearanceMeters,
   hanSwingAngleAt,
   hanSwingStateAt,
@@ -70,5 +73,24 @@ describe('Han Bridge swing schedule (rebuild 2026-12-29)', () => {
     expect(parseSwingFraction('?swing=2')).toBe(1);
     expect(parseSwingFraction('?swing=abc')).toBeNull();
     expect(parseSwingFraction('')).toBeNull();
+  });
+});
+
+describe('Han deck furniture / operator house / vehicle teleport', () => {
+  it('lamps, flags and benches sit inside the railing', () => {
+    expect(HAN_DECK_FURNITURE.lampPoleLateralMeters).toBeCloseTo(5.6, 9);
+    expect(HAN_DECK_FURNITURE.benchLateralMeters).toBeLessThan(HAN_DECK_FURNITURE.railingLateralMeters);
+    expect(HAN_DECK_FURNITURE.flagLateralMeters).toBeLessThanOrEqual(HAN_DECK_FURNITURE.railingLateralMeters);
+  });
+  it('operator house is south of the pivot, clear of the swing deck', () => {
+    expect(HAN_OPERATOR_HOUSE.southOffsetMeters - HAN_OPERATOR_HOUSE.radiusMeters).toBeGreaterThan(
+      HAN_DECK.widthMeters / 2 - 2.7
+    );
+    expect(HAN_OPERATOR_HOUSE.roofTopBelowDeckMeters).toBeGreaterThan(0);
+  });
+  it('vehicle teleport is in the carriageway lane, inside the railing', () => {
+    expect(HAN_VEHICLE_TELEPORT.lateralMeters).toBeLessThan(HAN_DECK.carriagewayWidthMeters / 2);
+    expect(HAN_VEHICLE_TELEPORT.railingClearanceMeters).toBeGreaterThan(2.5);
+    expect(HAN_VEHICLE_TELEPORT.deckYMeters).toBeCloseTo(11.18, 9);
   });
 });

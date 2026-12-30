@@ -1157,11 +1157,11 @@ function buildDragonStructure(
     const spine = archPoint(t, 0, 0);
     if (prevSpine !== null) {
       const band = Math.floor(i / 3) % 2 === 0;
-      builder.ribSegment(prevSpine, spine, ribWidth, ribDepth, band ? DRAGON_GOLD : DRAGON_GOLD_LIGHT);
+      builder.ribSegment(prevSpine, spine, ribWidth, ribDepth, DRAGON_GOLD); // single body colour: banding read as repeated arches
       // Transverse ribbing collar every ~12 m.
       if (i % 3 === 0) {
         const collarFrom = prevSpine.clone().lerp(spine, 0.72);
-        builder.ribSegment(collarFrom, spine, ribWidth + 0.55, ribDepth + 0.55, DRAGON_GOLD_DARK);
+        builder.ribSegment(collarFrom, spine, ribWidth + 0.22, ribDepth + 0.22, DRAGON_GOLD);
       }
       // Overlapping scale plates on both flanks, staggered.
       if (i % 2 === 0) {
@@ -1206,22 +1206,6 @@ function buildDragonStructure(
     if (i > 0 && i < segments && i % 6 === 0 && rise < 9) {
       builder.beam(spine, deckEdgePoint(profile, d, lateralOffset, 0), 1.5, DRAGON_GOLD_DARK);
     }
-  }
-  // Yellow body segments BELOW the deck edge between piers at each
-  // sine trough: the body weaves over and under the deck.
-  for (let i = 4; i < segments - 4; i += 6) {
-    if (dragonBodyRiseAt((i + 2) / segments) > 6) continue;
-    const t0 = i / segments;
-    const t1 = (i + 4) / segments;
-    const d0 = spanStart + (spanEnd - spanStart) * t0;
-    const d1 = spanStart + (spanEnd - spanStart) * t1;
-    builder.ribSegment(
-      deckEdgePoint(profile, d0, lateralOffset, -2.7),
-      deckEdgePoint(profile, d1, lateralOffset, -2.7),
-      ribWidth * 0.92,
-      1.9,
-      i % 12 === 4 ? DRAGON_GOLD : DRAGON_GOLD_DARK
-    );
   }
   // Tall slender pale-grey lamp poles, curved arms over the
   // carriageways, evenly spaced on both outer edges.

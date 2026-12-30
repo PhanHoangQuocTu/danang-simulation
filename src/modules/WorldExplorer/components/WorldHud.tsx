@@ -25,6 +25,7 @@ import { danangSourceRegistry } from '@/worlds/danang/data-sources';
 import { getRealDataLoadState } from '@/worlds/danang/data-assets';
 import { DANANG_GEO_REFERENCE } from '@/worlds/danang/georeference';
 import { ImageryInspector } from './ImageryInspector';
+import { corridorMinimapLabels } from '../landmarks';
 import {
   Compass,
   ChevronDown,
@@ -157,7 +158,17 @@ export function WorldDialog({
 }
 export function MiniMap({ model: m }: { model: WorldExplorerModel }) {
   const { t } = m;
+  const locale = typeof document !== 'undefined' && document.documentElement.lang === 'en' ? 'en' : 'vi';
   const compact = m.panels.miniMap === 'compact';
+  // Corridor-phase labels only, clamped to the corridor bounds and
+  // dropped when outside the visible span (landmarks.ts). Raw XZ
+  // readout is diagnostics-only; the default map shows place names.
+  const mapCenter = m.map.follow && m.snapshot ? { x: m.snapshot.x, z: m.snapshot.z } : { x: 0, z: 0 };
+  const halfSpanMeters = resolveMiniMapHalfExtentMeters(getActiveTerrainProvider()) / m.map.zoom;
+  const mapLabels = corridorMinimapLabels(mapCenter, halfSpanMeters)
+    .sort((a, b) => Math.hypot(a.u - 0.5, a.v - 0.5) - Math.hypot(b.u - 0.5, b.v - 0.5))
+    .slice(0, compact ? 5 : 9);
+  const showRawCoords = m.panels.secondaryInfo !== 'hidden';
   return (
     <section
       className={`world-minimap-column ${compact ? 'world-map-compact' : ''}`}
@@ -207,11 +218,33 @@ export function MiniMap({ model: m }: { model: WorldExplorerModel }) {
               </span>
             </div>
             <div className='world-map-compass' aria-hidden='true'>
-              <span>-Z</span>
-              <span>-X</span>
-              <span>+X</span>
-              <span>+Z</span>
+              <span>{t('north')}</span>
+              <span>{t('west')}</span>
+              <span>{t('east')}</span>
+              <span>{t('south')}</span>
             </div>
+            {mapLabels.map((label) => (
+              <span
+                key={label.id}
+                data-testid={`minimap-label-${label.id}`}
+                style={{
+                  position: 'absolute',
+                  left: `${label.u * 100}%`,
+                  top: `${label.v * 100}%`,
+                  transform: 'translate(-50%, -140%)',
+                  fontSize: 8,
+                  lineHeight: 1.1,
+                  maxWidth: 64,
+                  textAlign: 'center',
+                  pointerEvents: 'none',
+                  textShadow: '0 1px 2px rgba(0,0,0,0.8)',
+                  color: '#fff',
+                  zIndex: 1,
+                }}
+              >
+                {locale === 'vi' ? label.nameVi : label.nameEn}
+              </span>
+            ))}
             {m.snapshot?.mapStatus !== 'ready' && (
               <div className='world-map-loading' role='status'>
                 {t(m.snapshot?.mapStatus === 'unavailable' ? 'mapUnavailable' : 'mapLoading')}
@@ -221,10 +254,14 @@ export function MiniMap({ model: m }: { model: WorldExplorerModel }) {
           <div className='world-map-controls'>
             {!compact && (
               <>
-                <small className='world-sky'>{t('position')}</small>
-                <strong data-testid='minimap-player-coords'>
-                  {m.snapshot?.x.toFixed(2) ?? '0.00'} m, {m.snapshot?.z.toFixed(2) ?? '0.00'} m
-                </strong>
+                {showRawCoords && (
+                  <>
+                    <small className='world-sky'>{t('position')}</small>
+                    <strong data-testid='minimap-player-coords'>
+                      {m.snapshot?.x.toFixed(2) ?? '0.00'} m, {m.snapshot?.z.toFixed(2) ?? '0.00'} m
+                    </strong>
+                  </>
+                )}
                 <small>
                   {t('span', {
                     value: computeMiniMapVisibleSpanMeters(
@@ -239,7 +276,7 @@ export function MiniMap({ model: m }: { model: WorldExplorerModel }) {
               <HudButton label={t('zoomIn')} onClick={() => m.zoom(0.35)} disabled={m.map.zoom >= 12}>
                 +
               </HudButton>
-              <HudButton label={t('zoomOut')} onClick={() => m.zoom(-0.35)} disabled={m.map.zoom <= 0.6}>
+              <HudButton label={t('zoomOut')} onClick={() => m.zoom(-0.35)} disabled={m.map.zoom <= 2}>
                 −
               </HudButton>
             </div>

@@ -380,6 +380,77 @@ export function buildRouteCompletion(scope: ResourceScope): {
     );
   }
 
+  // Promenade life on the north stretch (owner QA: empty corridor):
+  // small palms in planters, benches, cafe sets and people, all
+  // merged into the same vertex-coloured mesh (no extra draw call),
+  // on the promenade offsets only — never in the carriageway.
+  {
+    const boxAt = (x: number, y: number, z: number, w: number, h: number, d: number, color: Rgb, rotY = 0) => {
+      const geometry = new THREE.BoxGeometry(w, h, d);
+      geometry.rotateY(rotY);
+      geometry.translate(x, y, z);
+      geometries.push(paintGeometry(geometry, color));
+    };
+    const palmAt = (x: number, y: number, z: number) => {
+      boxAt(x, y + 0.25, z, 1.35, 0.5, 1.35, [0.62, 0.6, 0.56]);
+      const trunk = new THREE.CylinderGeometry(0.13, 0.2, 5.2, 6);
+      trunk.translate(x, y + 2.9, z);
+      geometries.push(paintGeometry(trunk, [0.36, 0.25, 0.2]));
+      const fronds = new THREE.ConeGeometry(1.85, 1.15, 8);
+      fronds.scale(1, 0.55, 1);
+      fronds.translate(x, y + 5.8, z);
+      geometries.push(paintGeometry(fronds, [0.26, 0.63, 0.28]));
+      colliders.push({ kind: 'circle', x, z, radius: 0.4 });
+    };
+    const personAt = (x: number, y: number, z: number, shirt: Rgb) => {
+      boxAt(x, y + 0.42, z, 0.36, 0.84, 0.3, [0.16, 0.18, 0.24]);
+      boxAt(x, y + 1.13, z, 0.4, 0.62, 0.54, shirt);
+      boxAt(x, y + 1.6, z, 0.27, 0.27, 0.27, [0.88, 0.64, 0.46]);
+      colliders.push({ kind: 'circle', x, z, radius: 0.34 });
+    };
+    const shirts: readonly Rgb[] = [
+      [0.78, 0.16, 0.16],
+      [0.08, 0.4, 0.75],
+      [0.98, 0.66, 0.15],
+      [0.18, 0.49, 0.2],
+      [0.93, 0.25, 0.48],
+    ];
+    let lifeIndex = 0;
+    for (let i = 8; i < samples.length - 8; i += 14) {
+      const sample = samples[i]!;
+      const palm = offset(sample, 19.4);
+      palmAt(palm.x, sample.y + 0.18, palm.z);
+      const bench = offset(sample, 17.6);
+      boxAt(bench.x, sample.y + 0.62, bench.z, 0.55, 0.12, 1.9, [0.45, 0.3, 0.18]);
+      boxAt(bench.x - 0.3, sample.y + 0.9, bench.z, 0.1, 0.5, 1.9, [0.45, 0.3, 0.18]);
+      colliders.push({ kind: 'segment', ax: bench.x, az: bench.z - 0.8, bx: bench.x, bz: bench.z + 0.8, radius: 0.38 });
+      if (lifeIndex % 2 === 0) {
+        const cafe = offset(samples[Math.min(samples.length - 1, i + 6)]!, 15.8);
+        const cafeY = samples[Math.min(samples.length - 1, i + 6)]!.y + 0.18;
+        boxAt(cafe.x, cafeY + 0.72, cafe.z, 1.15, 0.09, 1.15, [0.94, 0.94, 0.92]);
+        boxAt(cafe.x, cafeY + 0.36, cafe.z, 0.12, 0.72, 0.12, [0.25, 0.28, 0.32]);
+        for (const [cx, cz] of [
+          [-1.05, 0],
+          [1.05, 0],
+          [0, -1.05],
+          [0, 1.05],
+        ] as const) {
+          boxAt(cafe.x + cx, cafeY + 0.48, cafe.z + cz, 0.52, 0.1, 0.52, [0.25, 0.28, 0.32]);
+        }
+        const umbrella = new THREE.ConeGeometry(1.8, 0.62, 10);
+        umbrella.translate(cafe.x, cafeY + 2.6, cafe.z);
+        geometries.push(paintGeometry(umbrella, shirts[lifeIndex % shirts.length]!));
+        colliders.push({ kind: 'circle', x: cafe.x, z: cafe.z, radius: 1.35 });
+        personAt(cafe.x + 1.6, cafeY, cafe.z + 0.7, shirts[(lifeIndex + 1) % shirts.length]!);
+      }
+      const walker = offset(sample, 13.9);
+      personAt(walker.x, sample.y + 0.18, walker.z, shirts[lifeIndex % shirts.length]!);
+      const watcher = offset(sample, 21.6);
+      personAt(watcher.x, sample.y + 0.18, watcher.z, shirts[(lifeIndex + 2) % shirts.length]!);
+      lifeIndex++;
+    }
+  }
+
   let triangles = 0;
   if (geometries.length > 0) {
     const merged = scope.own(mergeGeometries(geometries));

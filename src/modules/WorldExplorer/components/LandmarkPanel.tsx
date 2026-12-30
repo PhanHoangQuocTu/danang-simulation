@@ -6,7 +6,7 @@ import type { DaNangLandmark, LandmarkCategory } from '@/worlds/danang/data/dana
 import {
   canTeleportToLandmark,
   filterLandmarks,
-  isBuiltLandmark,
+  isCorridorLandmark,
   isInsideCoverage,
   landmarkDistanceMeters,
   sortLandmarksByDistance,
@@ -93,6 +93,12 @@ export function LandmarkPanel({ model: m }: { model: WorldExplorerModel }) {
     }
   };
   const selectedNarration = selected ? tourNarration(selected.id) : null;
+  const categoryLabel = (landmark: DaNangLandmark) => {
+    if (landmark.id === 'pho-di-bo-bach-dang') return t('landmarkCatPromenade');
+    if (landmark.id === 'vtv8') return t('landmarkCatMedia');
+    if (['hilton-da-nang', 'courtyard-by-marriott', 'green-plaza'].includes(landmark.id)) return t('landmarkCatHotel');
+    return t(categoryKeys[landmark.category]);
+  };
   const displayName = (landmark: DaNangLandmark) => (locale === 'vi' ? landmark.nameVi : landmark.nameEn);
   const secondaryName = (landmark: DaNangLandmark) => (locale === 'vi' ? landmark.nameEn : landmark.nameVi);
 
@@ -112,6 +118,7 @@ export function LandmarkPanel({ model: m }: { model: WorldExplorerModel }) {
           <label className='world-landmark-search-label' htmlFor={`${listId}-input`}>
             {t('landmarkSearchLabel')}
           </label>
+          <p className='world-landmark-note'>{t('landmarkCorridorNote')}</p>
           <input
             ref={inputRef}
             id={`${listId}-input`}
@@ -148,18 +155,16 @@ export function LandmarkPanel({ model: m }: { model: WorldExplorerModel }) {
                   <span className='world-landmark-option-text'>
                     <strong title={displayName(landmark)}>{displayName(landmark)}</strong>
                     <small>
-                      {t(categoryKeys[landmark.category])} · {secondaryName(landmark)}
+                      {categoryLabel(landmark)} · {secondaryName(landmark)}
                     </small>
                   </span>
-                  <span className={`world-landmark-badge ${isInsideCoverage(landmark) ? 'world-inside' : ''}`}>
-                    {t(isInsideCoverage(landmark) ? 'landmarkInsideCoverage' : 'landmarkOutsideCoverage')}
-                    {' · '}
-                    {t(isBuiltLandmark(landmark) ? 'landmarkBuilt' : 'landmarkUnbuilt')}
-                    {landmarkDistanceMeters(landmark, m.snapshot) !== null &&
-                      ` · ${t('landmarkDistance', {
+                  {landmarkDistanceMeters(landmark, m.snapshot) !== null && (
+                    <span className='world-landmark-badge world-inside'>
+                      {t('landmarkDistance', {
                         distance: String(Math.round(landmarkDistanceMeters(landmark, m.snapshot)!)),
-                      })}`}
-                  </span>
+                      })}
+                    </span>
+                  )}
                 </div>
               ))}
             </div>
@@ -191,7 +196,7 @@ export function LandmarkPanel({ model: m }: { model: WorldExplorerModel }) {
             </HudButton>
           </header>
           <p className='world-landmark-card-meta'>
-            {t(categoryKeys[selected.category])} · {secondaryName(selected)}
+            {categoryLabel(selected)} · {secondaryName(selected)}
           </p>
           {selectedNarration && (
             <p className='world-landmark-narration'>{locale === 'vi' ? selectedNarration.vi : selectedNarration.en}</p>
@@ -210,17 +215,22 @@ export function LandmarkPanel({ model: m }: { model: WorldExplorerModel }) {
               {t('landmarkFlying')}
             </p>
           )}
-          {!isGeographic && <p className='world-landmark-note'>{t('landmarkSyntheticNote')}</p>}
-          {isGeographic && !isInsideCoverage(selected) && (
-            <p className='world-landmark-note'>{t('landmarkOutsideNote')}</p>
-          )}
-          {isGeographic && !canTeleportToLandmark(selected) && (
+          {!isCorridorLandmark(selected) ? (
             <p className='world-landmark-note' role='alert'>
-              {t('landmarkNoTeleport')}
+              {t('landmarkHiddenPhase')}
             </p>
-          )}
-          {isGeographic && canTeleportToLandmark(selected) && !isBuiltLandmark(selected) && (
-            <p className='world-landmark-note'>{t('landmarkUnbuiltNote')}</p>
+          ) : (
+            <>
+              {!isGeographic && <p className='world-landmark-note'>{t('landmarkSyntheticNote')}</p>}
+              {isGeographic && !isInsideCoverage(selected) && (
+                <p className='world-landmark-note'>{t('landmarkOutsideNote')}</p>
+              )}
+              {isGeographic && !canTeleportToLandmark(selected) && (
+                <p className='world-landmark-note' role='alert'>
+                  {t('landmarkNoTeleport')}
+                </p>
+              )}
+            </>
           )}
           {m.selectedFlyTarget?.clamped && (
             <p className='world-landmark-note'>

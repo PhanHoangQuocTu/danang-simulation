@@ -4,6 +4,9 @@ import { NextIntlClientProvider } from 'next-intl';
 import { messages } from '@/messages';
 import { DANANG_LANDMARKS } from '@/worlds/danang/data/danang-landmarks';
 import {
+  ALL_LANDMARKS,
+  CORRIDOR_LANDMARKS,
+  corridorMinimapLabels,
   easeInOutCubic,
   filterLandmarks,
   flyDurationMs,
@@ -66,7 +69,11 @@ describe('landmark search filtering', () => {
   it('matches without diacritics in both languages', () => {
     expect(filterLandmarks('cau rong').map((entry) => entry.id)).toContain('cau-rong');
     expect(filterLandmarks('dragon').map((entry) => entry.id)).toContain('cau-rong');
-    expect(filterLandmarks('CHO').length).toBeGreaterThanOrEqual(4);
+    // Corridor phase: markets are hidden from default search.
+    expect(filterLandmarks('CHO')).toEqual([]);
+    expect(filterLandmarks('CHO', ALL_LANDMARKS).length).toBeGreaterThanOrEqual(4);
+    expect(filterLandmarks('my khe')).toEqual([]);
+    expect(filterLandmarks('tran thi ly')).toEqual([]);
     expect(filterLandmarks('khong-ton-tai-xyz')).toEqual([]);
     // Hand-built waterfront places (playtest 2026-12-30).
     expect(filterLandmarks('apec').map((entry) => entry.id)).toContain('cong-vien-apec');
@@ -74,7 +81,15 @@ describe('landmark search filtering', () => {
     expect(filterLandmarks('love bridge').map((entry) => entry.id)).toContain('cau-tinh-yeu');
     expect(filterLandmarks('marina').map((entry) => entry.id)).toContain('tau-marina');
     expect(filterLandmarks('ca chep').map((entry) => entry.id)).toContain('tuong-ca-chep-hoa-rong');
-    expect(filterLandmarks('')).toHaveLength(DANANG_LANDMARKS.length + 6);
+    expect(filterLandmarks('')).toHaveLength(CORRIDOR_LANDMARKS.length);
+    expect(CORRIDOR_LANDMARKS).toHaveLength(14);
+    // New corridor entries are searchable by name and alias.
+    expect(filterLandmarks('pho di bo').map((e) => e.id)).toContain('pho-di-bo-bach-dang');
+    expect(filterLandmarks('bach dang').map((e) => e.id)).toContain('pho-di-bo-bach-dang');
+    expect(filterLandmarks('hilton').map((e) => e.id)).toContain('hilton-da-nang');
+    expect(filterLandmarks('marriott').map((e) => e.id)).toContain('courtyard-by-marriott');
+    expect(filterLandmarks('green plaza').map((e) => e.id)).toContain('green-plaza');
+    expect(filterLandmarks('vtv8').map((e) => e.id)).toContain('vtv8');
   });
 });
 
@@ -82,7 +97,7 @@ describe('landmark distance sorting', () => {
   it('sorts nearest first from the player and keeps order without a position', () => {
     const all = filterLandmarks('');
     // Standing at the Love Bridge viewpoint: it must come first.
-    const sorted = sortLandmarksByDistance(all, { x: 2904, z: -980 });
+    const sorted = sortLandmarksByDistance(all, { x: 2910, z: -980 });
     expect(sorted[0].id).toBe('cau-tinh-yeu');
     expect(sorted.map((entry) => entry.id)).toContain('cong-vien-apec');
     expect(sortLandmarksByDistance(all, null).map((entry) => entry.id)).toEqual(all.map((entry) => entry.id));
@@ -225,7 +240,7 @@ describe('landmark panel interaction', () => {
   it('moves the highlight with arrow keys and closes with Escape', () => {
     const { selectLandmark, setLandmarkPanelOpen } = renderPanel();
     const input = screen.getByRole('combobox');
-    fireEvent.change(input, { target: { value: 'cho' } });
+    fireEvent.change(input, { target: { value: 'cau' } });
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(selectLandmark).toHaveBeenCalledOnce();
@@ -237,5 +252,47 @@ describe('landmark panel interaction', () => {
     renderPanel();
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'xyz-khong-co' } });
     expect(screen.getByText(messages.vi.worldExplorer.landmarkNoResults)).toBeInTheDocument();
+  });
+});
+
+describe('corridor minimap labels', () => {
+  it('labels only corridor places inside the visible span, clamped to bounds', () => {
+    const labels = corridorMinimapLabels({ x: 2361, z: -880 }, 900);
+    const ids = labels.map((label) => label.id);
+    expect(ids).toContain('pho-di-bo-bach-dang');
+    expect(ids).toContain('cau-rong');
+    expect(ids).not.toContain('bai-bien-my-khe');
+    expect(ids).not.toContain('cau-tran-thi-ly');
+    for (const label of labels) {
+      expect(label.u).toBeGreaterThanOrEqual(0.02);
+      expect(label.u).toBeLessThanOrEqual(0.98);
+      expect(label.v).toBeGreaterThanOrEqual(0.02);
+      expect(label.v).toBeLessThanOrEqual(0.98);
+    }
+    // Far outside the corridor: no labels leak in.
+    expect(corridorMinimapLabels({ x: 0, z: 0 }, 200)).toEqual([]);
+    expect(corridorMinimapLabels({ x: 2361, z: -880 }, 0)).toEqual([]);
+  });
+
+  it('shows the hidden-phase notice on an outside-corridor card', () => {
+    const model = {
+      t: (key: string) => key,
+      landmarkPanelOpen: false,
+      setLandmarkPanelOpen: vi.fn(),
+      selectedLandmark: byId('bai-bien-my-khe'),
+      selectedFlyTarget: null,
+      selectLandmark: vi.fn(),
+      clearLandmark: vi.fn(),
+      copyLandmarkLink: vi.fn(async () => true),
+      landmarkMarkersVisible: true,
+      setLandmarkMarkersVisible: vi.fn(),
+      snapshot: null,
+    } as unknown as WorldExplorerModel;
+    render(
+      <NextIntlClientProvider locale='vi' messages={messages.vi}>
+        <LandmarkPanel model={model} />
+      </NextIntlClientProvider>
+    );
+    expect(screen.getByText(messages.vi.worldExplorer.landmarkHiddenPhase)).toBeInTheDocument();
   });
 });

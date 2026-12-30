@@ -26,14 +26,27 @@ export function normalizeSearchText(value: string): string {
 /**
  * Filter landmarks by a free-text query against the Vietnamese and English
  * names, diacritic- and case-insensitive. An empty query returns every
- * landmark (the panel's initial list). Results keep dataset order, which
- * puts in-coverage landmarks before the famous outside-coverage ones.
+ * landmark (the panel's initial list). The default set is the
+ * corridor phase only; pass ALL_LANDMARKS explicitly for the full
+ * dataset (deep-link resolution still sees every landmark).
  */
 /** Explorer landmark: dataset entry or hand-built scene place (nga 6 / underpass). */
 export interface ExplorerLandmark extends DaNangLandmark {
   readonly aliases?: readonly string[];
-  /** Hand-built viewpoint (world metres); bypasses geo projection. */
-  readonly viewpoint?: { readonly x: number; readonly z: number; readonly cameraYaw: number };
+  /**
+   * Hand-built viewpoint (world metres); bypasses geo projection.
+   * `groundYMeters` is the presentation-surface height at the viewpoint
+   * when the DEM sample there is not the walkable surface (east-bank
+   * quay slab over 0 m river cells, flattened promenade level). The
+   * runtime must land the character at this height instead of the raw
+   * terrain sample; see FlyTarget.groundYMeters.
+   */
+  readonly viewpoint?: {
+    readonly x: number;
+    readonly z: number;
+    readonly cameraYaw: number;
+    readonly groundYMeters?: number;
+  };
 }
 
 /**
@@ -104,7 +117,10 @@ export const EXTRA_LANDMARKS: readonly ExplorerLandmark[] = [
     source: 'nominatim',
     aliases: ['tinh yeu', 'cau tinh yeu', 'love bridge', 'love'],
     // East-bank promenade at the pier entrance, facing west along it.
-    viewpoint: { x: 2904, z: -980, cameraYaw: Math.PI / 2 },
+    // On the quay slab (east-bank.ts EAST_BANK_QUAY x2886..2916,
+    // y 4.9): the DEM sample here is a 0 m river cell, so the
+    // groundY override is what keeps the character on the deck.
+    viewpoint: { x: 2910, z: -980, cameraYaw: Math.PI / 2, groundYMeters: 4.9 },
   },
   {
     id: 'tuong-ca-chep-hoa-rong',
@@ -117,8 +133,9 @@ export const EXTRA_LANDMARKS: readonly ExplorerLandmark[] = [
     osmId: 0,
     source: 'nominatim',
     aliases: ['ca chep', 'ca chep hoa rong', 'tuong ca chep', 'carp', 'carp dragon'],
-    // Promenade west of the statue, facing east at it.
-    viewpoint: { x: 2884, z: -945, cameraYaw: -Math.PI / 2 },
+    // Quay slab east of the statue (x2884 was west of the slab edge
+    // 2886, over water), facing west at it; groundY = slab top.
+    viewpoint: { x: 2908, z: -945, cameraYaw: Math.PI / 2, groundYMeters: 4.9 },
   },
   {
     id: 'tau-marina',
@@ -132,31 +149,187 @@ export const EXTRA_LANDMARKS: readonly ExplorerLandmark[] = [
     source: 'nominatim',
     aliases: ['marina', 'tau marina', 'marina ship', 'tau nha hang'],
     // East-bank promenade by the gangway, facing west at the ship.
-    viewpoint: { x: 2894, z: -900, cameraYaw: Math.PI / 2 },
+    viewpoint: { x: 2908, z: -900, cameraYaw: Math.PI / 2, groundYMeters: 4.9 },
+  },
+  // Corridor phase (2026-12-30): the Bach Dang promenade entry and
+  // the signed west-frontage buildings. Footprint centroids / OSM ids
+  // are the real GIS-pilot buildings (bach-dang.ts
+  // BACH_DANG_BUSINESS_SIGNS): Green Plaza centroid (2305,-1017),
+  // VTV8 (2311,-810), Hilton (2367,-2013), Courtyard (2355,-1969).
+  // Hilton/Courtyard stand NORTH of Han River Bridge (50/58 Bach
+  // Dang), so their viewpoints are at their real z, not in the
+  // detailed segment. Viewpoints stand on the promenade east of the
+  // frontage facing west (cameraYaw +PI/2); groundY is the flattened
+  // promenade level 5.1 m (+0.18 m paving inside the segment).
+  {
+    id: 'pho-di-bo-bach-dang',
+    nameVi: 'Phố đi bộ Bạch Đằng',
+    nameEn: 'Bach Dang Walking Street',
+    category: 'park',
+    latitudeDeg: 16.062358,
+    longitudeDeg: 108.224265,
+    osmType: 'node',
+    osmId: 0,
+    source: 'nominatim',
+    aliases: ['pho di bo', 'bach dang', 'walking street', 'promenade', 'bo song'],
+    // Spawn promenade east of the road centreline, facing east
+    // across the Han River toward Dragon Bridge.
+    viewpoint: { x: 2361, z: -880, cameraYaw: -Math.PI / 2, groundYMeters: 5.28 },
+  },
+  {
+    id: 'green-plaza',
+    nameVi: 'Khách sạn Green Plaza',
+    nameEn: 'Green Plaza Hotel',
+    category: 'mall',
+    latitudeDeg: 16.063597,
+    longitudeDeg: 108.223742,
+    osmType: 'way',
+    osmId: 302770813,
+    source: 'osm-api-pilot',
+    aliases: ['green plaza', 'khach san green plaza'],
+    viewpoint: { x: 2355, z: -1017, cameraYaw: Math.PI / 2, groundYMeters: 5.28 },
+  },
+  {
+    id: 'vtv8',
+    nameVi: 'Đài Truyền hình VTV8',
+    nameEn: 'VTV8 Television Station',
+    category: 'museum',
+    latitudeDeg: 16.061725,
+    longitudeDeg: 108.223798,
+    osmType: 'way',
+    osmId: 302904473,
+    source: 'osm-api-pilot',
+    aliases: ['vtv8', 'vtv 8', 'dai truyen hinh'],
+    viewpoint: { x: 2355, z: -810, cameraYaw: Math.PI / 2, groundYMeters: 5.28 },
+  },
+  {
+    id: 'courtyard-by-marriott',
+    nameVi: 'Courtyard by Marriott Đà Nẵng',
+    nameEn: 'Courtyard by Marriott Da Nang Han River',
+    category: 'mall',
+    latitudeDeg: 16.072207,
+    longitudeDeg: 108.224209,
+    osmType: 'way',
+    osmId: 754677605,
+    source: 'osm-api-pilot',
+    aliases: ['courtyard', 'marriott', 'courtyard marriott'],
+    viewpoint: { x: 2440, z: -1969, cameraYaw: Math.PI / 2, groundYMeters: 5.1 },
+  },
+  {
+    id: 'hilton-da-nang',
+    nameVi: 'Hilton Đà Nẵng',
+    nameEn: 'Hilton Da Nang',
+    category: 'mall',
+    latitudeDeg: 16.072605,
+    longitudeDeg: 108.224321,
+    osmType: 'way',
+    osmId: 655921406,
+    source: 'osm-api-pilot',
+    aliases: ['hilton', 'hilton da nang'],
+    viewpoint: { x: 2440, z: -2012, cameraYaw: Math.PI / 2, groundYMeters: 5.1 },
   },
 ];
 
 export const ALL_LANDMARKS: readonly ExplorerLandmark[] = [...DANANG_LANDMARKS, ...EXTRA_LANDMARKS];
 
 /**
- * Landmarks with real built/dressed geometry in the scene. Everything
- * else in coverage is generic GIS massing (playtest: Cho Con, T2,
- * 29-3 park and cathedral read as blank), so the tour only stops at
- * built places and the panel badges the rest honestly.
+ * Corridor phase scope (2026-12-30): only the Han River corridor —
+ * Han River Bridge to Dragon Bridge along Bach Dang, plus the
+ * east-bank waterfront — is built/dressed. Landmark list, search,
+ * tour and minimap expose ONLY these entries; everything else (My
+ * Khe, Tran Thi Ly, markets, airport, …) is hidden until its phase,
+ * and deep-links to it show a notice instead of teleporting.
+ * Order is geographic, north to south then east bank.
  */
-export const BUILT_LANDMARK_IDS: ReadonlySet<string> = new Set([
-  'cau-rong',
+export const CORRIDOR_LANDMARK_IDS: readonly string[] = [
+  'hilton-da-nang',
+  'courtyard-by-marriott',
   'cau-song-han',
-  'cau-tran-thi-ly',
   'song-han',
-  'bai-bien-my-khe',
-  'nga-6-cau-rong',
+  'green-plaza',
+  'pho-di-bo-bach-dang',
+  'vtv8',
   'ham-bach-dang',
+  'nga-6-cau-rong',
+  'cau-rong',
   'cong-vien-apec',
-  'cau-tinh-yeu',
-  'tuong-ca-chep-hoa-rong',
   'tau-marina',
-]);
+  'tuong-ca-chep-hoa-rong',
+  'cau-tinh-yeu',
+];
+
+export const CORRIDOR_LANDMARK_ID_SET: ReadonlySet<string> = new Set(CORRIDOR_LANDMARK_IDS);
+
+/** Corridor entries resolved against the full dataset, in corridor order. */
+export const CORRIDOR_LANDMARKS: readonly ExplorerLandmark[] = CORRIDOR_LANDMARK_IDS.flatMap((id) => {
+  const landmark = ALL_LANDMARKS.find((entry) => entry.id === id);
+  return landmark ? [landmark] : [];
+});
+
+export function isCorridorLandmark(landmark: DaNangLandmark): boolean {
+  return CORRIDOR_LANDMARK_ID_SET.has(landmark.id);
+}
+
+/**
+ * Corridor bounds in world metres (west frontage to east-bank quay,
+ * Hilton/Han Bridge north to APEC/Dragon Bridge south). The minimap
+ * clamps its labels into this box and never labels anything outside.
+ */
+export const CORRIDOR_BOUNDS = {
+  minXMeters: 2200,
+  maxXMeters: 2950,
+  minZMeters: -2100,
+  maxZMeters: -600,
+} as const;
+
+export function clampToCorridorBounds(point: { x: number; z: number }): { x: number; z: number } {
+  return {
+    x: Math.min(Math.max(point.x, CORRIDOR_BOUNDS.minXMeters), CORRIDOR_BOUNDS.maxXMeters),
+    z: Math.min(Math.max(point.z, CORRIDOR_BOUNDS.minZMeters), CORRIDOR_BOUNDS.maxZMeters),
+  };
+}
+
+export interface CorridorMinimapLabel {
+  readonly id: string;
+  readonly nameVi: string;
+  readonly nameEn: string;
+  /** Normalized viewport position, 0..1 (only labels inside are returned). */
+  readonly u: number;
+  readonly v: number;
+}
+
+/**
+ * Project corridor landmarks to minimap viewport coordinates.
+ * `center` is the map centre (player when following), `halfSpanMeters`
+ * half the visible span. Landmark points are clamped into the
+ * corridor bounds first; labels outside the viewport are dropped so
+ * the compact map never shows off-corridor or off-screen names.
+ */
+export function corridorMinimapLabels(
+  center: { x: number; z: number },
+  halfSpanMeters: number,
+  landmarks: readonly ExplorerLandmark[] = CORRIDOR_LANDMARKS
+): CorridorMinimapLabel[] {
+  if (!Number.isFinite(halfSpanMeters) || halfSpanMeters <= 0) return [];
+  const labels: CorridorMinimapLabel[] = [];
+  for (const landmark of landmarks) {
+    if (!isCorridorLandmark(landmark)) continue;
+    const point = clampToCorridorBounds(landmark.viewpoint ?? landmarkWorldPosition(landmark));
+    const u = 0.5 + (point.x - center.x) / (2 * halfSpanMeters);
+    const v = 0.5 + (point.z - center.z) / (2 * halfSpanMeters);
+    if (u < 0.02 || u > 0.98 || v < 0.02 || v > 0.98) continue;
+    labels.push({ id: landmark.id, nameVi: landmark.nameVi, nameEn: landmark.nameEn, u, v });
+  }
+  return labels;
+}
+
+/**
+ * Landmarks with real built/dressed geometry in the scene. In the
+ * corridor phase that is exactly the corridor set: My Khe and Tran
+ * Thi Ly were removed here (their phases are hidden), so the tour
+ * and panel never present them as built.
+ */
+export const BUILT_LANDMARK_IDS: ReadonlySet<string> = CORRIDOR_LANDMARK_ID_SET;
 
 export function isBuiltLandmark(landmark: DaNangLandmark): boolean {
   return BUILT_LANDMARK_IDS.has(landmark.id);
@@ -164,7 +337,9 @@ export function isBuiltLandmark(landmark: DaNangLandmark): boolean {
 
 /** Out-of-coverage landmarks must not teleport to empty grass. */
 export function canTeleportToLandmark(landmark: DaNangLandmark): boolean {
-  return isInsideCoverage(landmark);
+  // Corridor phase: outside-corridor landmarks never teleport, even
+  // when inside DEM coverage (My Khe, Tran Thi Ly, markets, …).
+  return isCorridorLandmark(landmark) && isInsideCoverage(landmark);
 }
 
 export function landmarkDistanceMeters(
@@ -202,16 +377,22 @@ export function sortLandmarksByDistance<T extends DaNangLandmark>(
 
 export function filterLandmarks(
   query: string,
-  landmarks: readonly ExplorerLandmark[] = ALL_LANDMARKS
+  landmarks: readonly ExplorerLandmark[] = CORRIDOR_LANDMARKS
 ): ExplorerLandmark[] {
   const needle = normalizeSearchText(query);
   if (!needle) return [...landmarks];
-  return landmarks.filter(
-    (landmark) =>
-      normalizeSearchText(landmark.nameVi).includes(needle) ||
-      normalizeSearchText(landmark.nameEn).includes(needle) ||
-      (landmark.aliases ?? []).some((alias) => normalizeSearchText(alias).includes(needle))
-  );
+  // Rank: name-prefix, then name-contains, then alias-only — so
+  // "cau rong" selects Dragon Bridge, not "Nga 6 chan cau Rong" or
+  // the underpass alias "ham cau rong".
+  const tiers: ExplorerLandmark[][] = [[], [], []];
+  for (const landmark of landmarks) {
+    const names = [normalizeSearchText(landmark.nameVi), normalizeSearchText(landmark.nameEn)];
+    if (names.some((name) => name.startsWith(needle))) tiers[0]!.push(landmark);
+    else if (names.some((name) => name.includes(needle))) tiers[1]!.push(landmark);
+    else if ((landmark.aliases ?? []).some((alias) => normalizeSearchText(alias).includes(needle)))
+      tiers[2]!.push(landmark);
+  }
+  return tiers.flat();
 }
 
 /** True when the landmark's representative point lies in the DEM/GIS coverage bbox. */
@@ -259,6 +440,13 @@ export interface FlyTarget {
   readonly cameraPitchRadians: number;
   /** Bridge landmark: runtime snaps the viewpoint onto the deck sidewalk. */
   readonly snapToBridgeDeck?: boolean;
+  /**
+   * Presentation-surface height at the viewpoint (metres) when the raw
+   * DEM sample is not walkable there (east-bank quay slab over 0 m
+   * river cells). Runtime landing/grounding must prefer this over the
+   * terrain sample at (x, z).
+   */
+  readonly groundYMeters?: number;
 }
 
 /**
@@ -417,15 +605,43 @@ export function resolveFlyTarget(
   const framing = landmarkFraming(landmark);
   const extra = landmark as ExplorerLandmark;
   if (extra.viewpoint) {
+    // Synthetic world (180 m, not geographic): a corridor viewpoint at
+    // x~2400 would land off-terrain, so clamp into coverage/boundary
+    // and report it, exactly like the geo-projected path below.
+    let x = extra.viewpoint.x;
+    let z = extra.viewpoint.z;
+    let clamped = false;
+    const inset = 2;
+    const clampedX = Math.min(Math.max(x, coverage.minXMeters + inset), coverage.maxXMeters - inset);
+    const clampedZ = Math.min(Math.max(z, coverage.minZMeters + inset), coverage.maxZMeters - inset);
+    if (clampedX !== x || clampedZ !== z) clamped = true;
+    x = clampedX;
+    z = clampedZ;
+    if (boundary.kind === 'circle') {
+      const radius = Math.hypot(x, z);
+      if (radius > boundary.radiusMeters) {
+        const scale = boundary.radiusMeters / radius;
+        x *= scale;
+        z *= scale;
+        clamped = true;
+      }
+    } else {
+      const boundedX = Math.min(Math.max(x, boundary.minXMeters), boundary.maxXMeters);
+      const boundedZ = Math.min(Math.max(z, boundary.minZMeters), boundary.maxZMeters);
+      if (boundedX !== x || boundedZ !== z) clamped = true;
+      x = boundedX;
+      z = boundedZ;
+    }
     return {
-      x: extra.viewpoint.x,
-      z: extra.viewpoint.z,
+      x,
+      z,
       cameraYaw: extra.viewpoint.cameraYaw,
-      clamped: false,
-      distanceToLandmarkMeters: 0,
+      clamped,
+      distanceToLandmarkMeters: clamped ? Math.hypot(extra.viewpoint.x - x, extra.viewpoint.z - z) : 0,
       cameraDistanceMeters: 16,
       cameraPitchRadians: 0.22,
       snapToBridgeDeck: false,
+      groundYMeters: clamped ? undefined : extra.viewpoint.groundYMeters,
     };
   }
   const viewDistanceMeters = viewDistanceOverrideMeters ?? framing.viewDistanceMeters;

@@ -256,7 +256,7 @@ export function buildNga6Junction(scope: ResourceScope): {
   const barrierRed = mat(0xc62828, 0.7);
   const barrierWhite = mat(0xf5f5f5, 0.7);
   const coneMat = mat(0xe8641c, 0.8);
-  const tunnelWall = mat(0x66727a, 0.95);
+  const tunnelWall = mat(0x49525a, 0.95);
 
   const box = (
     w: number,
@@ -356,14 +356,21 @@ export function buildNga6Junction(scope: ResourceScope): {
     }
     // Zebra crossing across the arm near the junction (not across
     // the Bach Dang underpass bore).
-    for (
-      let off = a.id === 'bach-dang-north' ? a.widthMeters : -a.widthMeters / 2 + 1.2;
-      off < a.widthMeters / 2 - 0.6;
-      off += 1.7
-    ) {
-      const cx = NGA6_CENTRE.x + a.dx * 30 - a.dz * off;
-      const cz = NGA6_CENTRE.z + a.dz * 30 + a.dx * off;
-      box(3.4, 0.05, 0.8, cx, NGA6_GROUND_Y + 0.22, cz, marking, rotY);
+    // Bach Dang crossing sits north of the underpass portal plaza
+    // (58 m out), never across the bore; other arms cross at 26 m,
+    // clear of the traffic islands at 34 m.
+    const crossingAt = a.id === 'bach-dang-north' ? 58 : 26;
+    for (let off = -a.widthMeters / 2 + 1.1; off < a.widthMeters / 2 - 0.6; off += 1.9) {
+      const cx = NGA6_CENTRE.x + a.dx * crossingAt - a.dz * off;
+      const cz = NGA6_CENTRE.z + a.dz * crossingAt + a.dx * off;
+      const stripe = box(3.8, 0.06, 1.05, cx, NGA6_GROUND_Y + 0.23, cz, marking, rotY);
+      stripe.name = `nga6-crossing-${a.id}`;
+    }
+    // Stop line on the junction side of the crossing.
+    {
+      const cx = NGA6_CENTRE.x + a.dx * (crossingAt - 3.4);
+      const cz = NGA6_CENTRE.z + a.dz * (crossingAt - 3.4);
+      box(0.55, 0.06, a.widthMeters - 1.6, cx, NGA6_GROUND_Y + 0.23, cz, marking, rotY);
     }
     // Arm name sign on the right-hand side.
     const signX = NGA6_CENTRE.x + a.dx * 38 - a.dz * (a.widthMeters / 2 + 2.4);
@@ -373,6 +380,9 @@ export function buildNga6Junction(scope: ResourceScope): {
       signZ >= BACH_DANG_TUNNEL.northZ - 6 &&
       signZ <= BACH_DANG_TUNNEL.southZ + 6;
     if (!signInBore) {
+      // Roadside sign on twin posts with a solid backing board: the
+      // old single thin pole read as a floating billboard (owner QA).
+      box(9.3, 1.65, 0.12, signX, NGA6_GROUND_Y + 3.1, signZ, poleMat, rotY + Math.PI / 2);
       makeSign(
         9,
         1.35,
@@ -384,7 +394,9 @@ export function buildNga6Junction(scope: ResourceScope): {
         rotY + Math.PI / 2,
         `nga6-sign-${a.id}`
       );
-      box(0.14, 3.1, 0.14, signX, NGA6_GROUND_Y + 1.55, signZ, poleMat);
+      for (const alongOff of [-3.4, 3.4]) {
+        box(0.18, 3.1, 0.18, signX - a.dz * alongOff, NGA6_GROUND_Y + 1.55, signZ + a.dx * alongOff, poleMat);
+      }
     }
 
     // Coming-soon / stub-end barrier: striped panels, cones, sign.
@@ -418,17 +430,28 @@ export function buildNga6Junction(scope: ResourceScope): {
         cone.castShadow = true;
         group.add(cone);
       }
+      // Coming-soon sign stands ROADSIDE (same side as the arm name
+      // sign), on twin posts with a backing board, facing traffic
+      // leaving the junction. It previously floated across the whole
+      // carriageway as an unsupported billboard (owner QA).
+      const roadsideOff = a.widthMeters / 2 + 2.6;
+      const bsx = bx - a.dx * 3 - a.dz * roadsideOff;
+      const bsz = bz - a.dz * 3 + a.dx * roadsideOff;
+      box(7.3, 2.5, 0.12, bsx, NGA6_GROUND_Y + 2.35, bsz, poleMat, rotY - Math.PI / 2);
       makeSign(
-        11,
-        3.3,
+        7,
+        2.2,
         ['ĐANG THI CÔNG', 'COMING SOON'],
         '#b45309',
-        bx - a.dx * 1.2,
-        NGA6_GROUND_Y + 2.9,
-        bz - a.dz * 1.2,
+        bsx,
+        NGA6_GROUND_Y + 2.35,
+        bsz,
         rotY - Math.PI / 2,
         `nga6-barrier-sign-${a.id}`
       );
+      for (const alongOff of [-2.6, 2.6]) {
+        box(0.18, 2.4, 0.18, bsx - a.dz * alongOff, NGA6_GROUND_Y + 1.2, bsz + a.dx * alongOff, poleMat);
+      }
       colliders.push(barrier);
     }
   }
@@ -449,10 +472,29 @@ export function buildNga6Junction(scope: ResourceScope): {
     island.position.set(ix, NGA6_GROUND_Y + 0.42, iz);
     island.castShadow = true;
     island.receiveShadow = true;
+    island.name = 'nga6-traffic-island';
     group.add(island);
     const top = new THREE.Mesh(scope.own(new THREE.CylinderGeometry(3.9, 3.9, 0.2, 7)), grass);
     top.position.set(ix, NGA6_GROUND_Y + 0.78, iz);
     group.add(top);
+    // Yellow kerb ring + shrub + reflective bollards so each island
+    // reads as a raised refuge at driving speed, not a grey smudge.
+    const ring = new THREE.Mesh(scope.own(new THREE.TorusGeometry(4.85, 0.17, 6, 28)), mat(0xf5b301, 0.8));
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(ix, NGA6_GROUND_Y + 0.62, iz);
+    ring.name = 'nga6-island-kerb-ring';
+    group.add(ring);
+    const shrub = new THREE.Mesh(scope.own(new THREE.IcosahedronGeometry(1.35, 1)), grass);
+    shrub.scale.set(1, 0.72, 1);
+    shrub.position.set(ix, NGA6_GROUND_Y + 1.55, iz);
+    shrub.castShadow = true;
+    group.add(shrub);
+    for (let k = 0; k < 4; k++) {
+      const ang = (k / 4) * Math.PI * 2 + i;
+      const bollard = new THREE.Mesh(scope.own(new THREE.CylinderGeometry(0.13, 0.13, 0.85, 8)), barrierWhite);
+      bollard.position.set(ix + Math.cos(ang) * 4.3, NGA6_GROUND_Y + 1.05, iz + Math.sin(ang) * 4.3);
+      group.add(bollard);
+    }
     colliders.push({ kind: 'circle', x: ix, z: iz, radius: 4.4 });
   }
 
@@ -599,6 +641,28 @@ export function buildNga6Junction(scope: ResourceScope): {
       box(0.12, 1.1, length, t.centreX + side * (t.halfWidthMeters - 0.02), 5.6, midZ, muralMat);
     }
     box(t.halfWidthMeters * 2 + 2.4, 0.8, length, t.centreX, t.ceilingY + 0.4, midZ, mat(0x565e64, 1));
+    // Dark ceiling soffit + transverse beams: from either portal the
+    // bore now reads as a roofed, shadowed underpass, not an open
+    // trench (owner QA). The emissive light rows below carry the
+    // interior readability against this darkness.
+    const soffit = box(t.halfWidthMeters * 2, 0.14, length, t.centreX, t.ceilingY - 0.05, midZ, mat(0x23282d, 1));
+    soffit.name = 'tunnel-ceiling-soffit';
+    for (let z = t.northZ + 5; z < t.southZ; z += 9.5) {
+      const beam = box(t.halfWidthMeters * 2, 0.55, 0.7, t.centreX, t.ceilingY - 0.35, z, mat(0x31383f, 1));
+      beam.name = 'tunnel-ceiling-beam';
+    }
+    // Dark wainscot band low on both walls deepens the interior shade.
+    for (const side of [-1, 1]) {
+      box(
+        0.14,
+        1.5,
+        length,
+        t.centreX + side * (t.halfWidthMeters - 0.04),
+        t.sideBottomY + 0.75,
+        midZ,
+        mat(0x2c3339, 1)
+      );
+    }
     // Bridge support columns down the MIDDLE lane centre line.
     for (const cz of TUNNEL_COLUMN_ZS) {
       const baseY = tunnelGroundYAt(cz, t.centreX);
@@ -642,14 +706,21 @@ export function buildNga6Junction(scope: ResourceScope): {
     }
     // Real point lights so floors/stairs read lit, not black shadow.
     for (const lz of [-772, -745, -718]) {
-      const pl = new THREE.PointLight(0xfff1d6, 800, 60, 1.7);
+      const pl = new THREE.PointLight(0xfff1d6, 320, 52, 1.7);
       pl.position.set(t.centreX, t.ceilingY - 0.6, lz);
       group.add(pl);
     }
-    // Interior lights: three rows, one per lane.
+    // Interior lights: three rows, one per lane — continuous
+    // longitudinal strips (read as receding light lines from the
+    // portal) plus brighter cross bars every 10 m.
+    for (const off of [-7, 0, 7]) {
+      const strip = box(0.5, 0.09, length - 6, t.centreX + off, t.ceilingY - 0.16, midZ, lightMat);
+      strip.name = 'tunnel-ceiling-light-strip';
+    }
     for (let z = t.northZ + 6; z < t.southZ; z += 10) {
       for (const off of [-7, 0, 7]) {
-        box(2.2, 0.1, 0.55, t.centreX + off, t.ceilingY - 0.08, z, lightMat);
+        const bar = box(2.4, 0.1, 0.6, t.centreX + off, t.ceilingY - 0.2, z, lightMat);
+        bar.name = 'tunnel-ceiling-light';
       }
     }
     // Wide portal frames + signs (openings span all 3 lanes, clear).
@@ -669,6 +740,58 @@ export function buildNga6Junction(scope: ResourceScope): {
         );
       }
       box(t.halfWidthMeters * 2 + 3.6, 1.6, 1.5, t.centreX, t.ceilingY + 0.8, end.z, concrete);
+      // Portal framing: dark recessed inner frame just inside the
+      // opening + angled wing walls flaring to the plaza, so the
+      // mouth reads as a framed tunnel portal from the promenade.
+      const inward = end.facing === 0 ? -1 : 1;
+      const frameMat = mat(0x272d33, 1);
+      const lintelShadow = box(
+        t.halfWidthMeters * 2,
+        0.9,
+        0.5,
+        t.centreX,
+        t.ceilingY - 0.45,
+        end.z + inward * 1.1,
+        frameMat
+      );
+      lintelShadow.name = 'tunnel-portal-shadow-frame';
+      for (const side of [-1, 1]) {
+        box(
+          0.7,
+          t.ceilingY - t.groundY,
+          0.5,
+          t.centreX + side * (t.halfWidthMeters - 0.35),
+          (t.groundY + t.ceilingY) / 2,
+          end.z + inward * 1.1,
+          frameMat
+        );
+        const wing = box(
+          0.7,
+          3.4,
+          7,
+          t.centreX + side * (t.halfWidthMeters + 2.6),
+          t.groundY + 1.7,
+          end.z - inward * 3.2,
+          concrete,
+          side * inward * 0.5
+        );
+        wing.name = 'tunnel-portal-wing-wall';
+      }
+      // Continuous plaza guard railing along both plaza edges,
+      // joining the promenade railing line; gap only at the mouth.
+      for (const side of [-1, 1]) {
+        const rx = t.centreX + side * (t.halfWidthMeters + 3.4);
+        const z0 = end.z - inward * 1;
+        const z1 = end.z - inward * 17;
+        for (const railH of [1.05, 0.58]) {
+          const rail = box(0.12, 0.12, 16, rx, t.groundY + railH, (z0 + z1) / 2, whiteRail);
+          rail.name = 'tunnel-plaza-railing';
+        }
+        for (let d = 0; d <= 16; d += 2.7) {
+          box(0.13, 1.1, 0.13, rx, t.groundY + 0.55, z0 - inward * d, whiteRail);
+        }
+        colliders.push({ kind: 'segment', ax: rx, az: z0, bx: rx, bz: z1, radius: 0.18 });
+      }
       const signZ = end.z + (end.facing === 0 ? 0.8 : -0.8);
       makeSign(
         13,
@@ -682,28 +805,109 @@ export function buildNga6Junction(scope: ResourceScope): {
         'tunnel-portal-sign'
       );
       // Height-limit 1.6 m + wheelchair signs flanking the opening.
+      // Height/access signs mount ON the portal pillars, outside the
+      // opening: they previously floated inside the mouth and blocked
+      // the through-view to the river/promenade (owner QA).
       makeSign(
-        3.4,
-        2.2,
+        2.5,
+        1.7,
         ['1,6 m'],
         '#c62828',
-        t.centreX - t.halfWidthMeters + 2,
-        t.groundY + 3.4,
-        signZ,
+        t.centreX - (t.halfWidthMeters + 0.9),
+        t.groundY + 3.1,
+        signZ + (end.facing === 0 ? 0.35 : -0.35),
         end.facing,
         'tunnel-height-sign'
       );
       makeSign(
-        3.4,
-        2.2,
+        2.5,
+        1.7,
         ['♿'],
         '#0b4ea2',
-        t.centreX + t.halfWidthMeters - 2,
-        t.groundY + 3.4,
-        signZ,
+        t.centreX + (t.halfWidthMeters + 0.9),
+        t.groundY + 3.1,
+        signZ + (end.facing === 0 ? 0.35 : -0.35),
         end.facing,
         'tunnel-access-sign'
       );
+    }
+  }
+
+  // ---- Frontage buildings + ground-floor shops near the junction ----
+  // Generic shophouse rows on the Nguyen Van Linh frontages west of
+  // the junction (no invented brands: generic trade descriptors
+  // only), so the dead-end arms end against a built street wall
+  // instead of green void. Rows clear every arm carriageway and the
+  // APEC park dome (asserted in nga6.test.ts via named meshes).
+  {
+    const facadePalette = [0xe8e2d4, 0xd9e2e8, 0xf0dcc0, 0xcfe0d2, 0xe6d5d5, 0xdde6f2];
+    const awningPalette = [0xc62828, 0x00838f, 0xf9a825, 0x2e7d32, 0x1565c0, 0xef6c00];
+    const trades = ['CÀ PHÊ', 'NHÀ HÀNG', 'CỬA HÀNG', 'KHÁCH SẠN', 'TIỆM BÁNH', 'TRÀ SỮA'];
+    const glassMat = scope.own(
+      new THREE.MeshStandardMaterial({ color: 0x8a6f42, roughness: 0.35, emissive: 0x2a1e08, emissiveIntensity: 0.7 })
+    );
+    const windowMat = mat(0x33475c, 0.4);
+    const rows: readonly { z: number; faceDir: 1 | -1; xs: readonly number[] }[] = [
+      { z: -768, faceDir: 1, xs: [2206, 2220, 2234, 2248, 2262] },
+      { z: -718, faceDir: -1, xs: [2188, 2202, 2216, 2230, 2244] },
+    ];
+    let shopIndex = 0;
+    for (const row of rows) {
+      // Pavement strip in front of the shop row.
+      const midX = row.xs[Math.floor(row.xs.length / 2)]!;
+      box(74, 0.22, 5.5, midX, NGA6_GROUND_Y + 0.24, row.z + row.faceDir * 8.2, islandMat);
+      for (const bx of row.xs) {
+        const height = 12 + ((shopIndex * 7) % 5) * 3.6;
+        const body = box(
+          12.4,
+          height,
+          11,
+          bx,
+          NGA6_GROUND_Y + height / 2,
+          row.z,
+          mat(facadePalette[shopIndex % 6]!, 0.9)
+        );
+        body.name = 'nga6-frontage-building';
+        box(13, 0.7, 11.6, bx, NGA6_GROUND_Y + height + 0.35, row.z, concrete);
+        const frontZ = row.z + row.faceDir * 5.56;
+        // Window strips on the street facade.
+        for (let floorY = NGA6_GROUND_Y + 6.4; floorY < NGA6_GROUND_Y + height - 1; floorY += 3.2) {
+          box(10.6, 1.5, 0.14, bx, floorY, frontZ, windowMat);
+        }
+        // Ground-floor shop: warm glass, coloured awning, trade sign.
+        const glass = box(10.8, 3.1, 0.16, bx, NGA6_GROUND_Y + 1.75, frontZ, glassMat);
+        glass.name = 'nga6-frontage-shopfront';
+        const awning = box(
+          11.2,
+          0.16,
+          2.1,
+          bx,
+          NGA6_GROUND_Y + 3.55,
+          row.z + row.faceDir * 6.4,
+          mat(awningPalette[shopIndex % 6]!, 0.8)
+        );
+        awning.rotation.x = row.faceDir * 0.32;
+        makeSign(
+          7.5,
+          1.15,
+          [trades[shopIndex % trades.length]!],
+          '#12324a',
+          bx,
+          NGA6_GROUND_Y + 4.55,
+          frontZ + row.faceDir * 0.12,
+          row.faceDir === 1 ? 0 : Math.PI,
+          'nga6-frontage-shop-sign'
+        );
+        colliders.push({
+          kind: 'segment',
+          ax: bx - 6.2,
+          az: row.z + row.faceDir * 5.5,
+          bx: bx + 6.2,
+          bz: row.z + row.faceDir * 5.5,
+          radius: 0.3,
+        });
+        shopIndex++;
+      }
     }
   }
 
@@ -732,7 +936,7 @@ export function buildNga6Junction(scope: ResourceScope): {
     const headMat = mat(0x22262b, 0.7);
     for (const placement of nga6TrafficLightPlacements()) {
       const { x, z, baseY, faceDx, faceDz } = placement;
-      const poleHeight = placement.armId === 'cau-rong' ? 4.4 : 5.6;
+      const poleHeight = placement.armId === 'cau-rong' ? 4.8 : 6.0;
       const pole = new THREE.Mesh(scope.own(new THREE.CylinderGeometry(0.14, 0.18, poleHeight, 10)), poleMat);
       pole.position.set(x, baseY + poleHeight / 2, z);
       pole.castShadow = true;
@@ -750,7 +954,19 @@ export function buildNga6Junction(scope: ResourceScope): {
         const hx = x + leftX * headOffset;
         const hz = z + leftZ * headOffset;
         const hy = baseY + poleHeight - 0.95;
-        const head = box(0.58, 1.55, 0.38, hx, hy, hz, headMat, Math.atan2(faceDx, faceDz));
+        // Yellow backplate makes each head pop against sky/buildings.
+        const plate = box(
+          0.95,
+          2.15,
+          0.1,
+          hx - faceDx * 0.16,
+          hy,
+          hz - faceDz * 0.16,
+          mat(0xf5b301, 0.7),
+          Math.atan2(faceDx, faceDz)
+        );
+        plate.name = `nga6-signal-backplate-${placement.armId}`;
+        const head = box(0.74, 1.95, 0.42, hx, hy, hz, headMat, Math.atan2(faceDx, faceDz));
         head.name = `nga6-signal-head-${placement.armId}`;
         const materials = lampMaterials[placement.signalGroup];
         const offset = phaseOffset[placement.signalGroup];
@@ -761,8 +977,8 @@ export function buildNga6Junction(scope: ResourceScope): {
           }
         };
         (['red', 'yellow', 'green'] as const).forEach((phase, i) => {
-          const lamp = new THREE.Mesh(scope.own(new THREE.CircleGeometry(0.2, 20)), materials[phase]);
-          lamp.position.set(hx + faceDx * 0.21, hy + 0.48 - i * 0.48, hz + faceDz * 0.21);
+          const lamp = new THREE.Mesh(scope.own(new THREE.CircleGeometry(0.27, 20)), materials[phase]);
+          lamp.position.set(hx + faceDx * 0.23, hy + 0.62 - i * 0.62, hz + faceDz * 0.23);
           lamp.rotation.y = Math.atan2(faceDx, faceDz);
           lamp.name = `nga6-signal-lamp-${placement.armId}-${phase}`;
           group.add(lamp);

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { ResourceScope } from '@/engine/core/resources';
 import {
+  buildRouteCompletion,
   ROUTE_CROSS_STREETS,
   ROUTE_LEVEL_Y,
   ROUTE_WAYPOINTS,
@@ -67,6 +69,23 @@ describe('Han-Bach Dang-Dragon route', () => {
     expect(names).toContain('Đường Nguyễn Văn Linh');
     for (const cross of ROUTE_CROSS_STREETS) {
       expect(routeProfileAt(cross.x, cross.z).distanceMeters).toBeLessThan(30);
+    }
+  });
+});
+
+describe('route promenade life (owner QA)', () => {
+  it('north stretch builds merged with promenade furniture colliders', () => {
+    const scope = new ResourceScope();
+    try {
+      const built = buildRouteCompletion(scope);
+      expect(built.triangles).toBeGreaterThan(1000);
+      expect(built.triangles).toBeLessThan(60_000);
+      // Palm/bench/cafe/people colliders on the promenade (east of
+      // the carriageway) in addition to the railing line.
+      const promenadeColliders = built.colliders.filter((c) => c.kind === 'circle' && c.z < -1100 && c.z > -1900);
+      expect(promenadeColliders.length).toBeGreaterThan(20);
+    } finally {
+      scope.dispose();
     }
   });
 });

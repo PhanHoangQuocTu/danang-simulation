@@ -297,3 +297,23 @@ describe('bridge night palette', () => {
     expect(bridgeNightColorHex(-segment)).toBe(BRIDGE_NIGHT_PALETTE[BRIDGE_NIGHT_PALETTE.length - 1]);
   });
 });
+
+describe('sunset is not night-dark', () => {
+  it('sun at the horizon keeps a bright warm dome and working light', () => {
+    const sunset = resolveSkyMapping({
+      daylightFactor: 0.2,
+      twilightFactor: 0.95,
+      cloudCoverPct: 10,
+      cloudDarkness: 0.1,
+      sunAttenuation: 0.9,
+      altitudeDeg: 1,
+    });
+    const nightSky = resolveSkyMapping(night);
+    expect(luminance(sunset.topHex)).toBeGreaterThan(luminance(nightSky.topHex) + 0.15);
+    expect(luminance(sunset.horizonHex)).toBeGreaterThan(0.45);
+    expect(sunset.dirIntensity).toBeGreaterThan(0.8);
+    expect(sunset.hemiIntensity).toBeGreaterThan(nightSky.hemiIntensity + 0.2);
+    // Warm horizon (red channel dominant) at sunset.
+    expect(channels(sunset.horizonHex).r).toBeGreaterThan(channels(sunset.horizonHex).b);
+  });
+});

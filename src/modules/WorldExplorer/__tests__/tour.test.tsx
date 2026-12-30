@@ -99,10 +99,12 @@ describe('tour route', () => {
   it('is a curated built-places loop, every stop inside the coverage window', () => {
     const route = tourRouteLandmarks();
     expect(route.map((entry) => entry.id)).toEqual([...TOUR_ROUTE_IDS]);
-    expect(route).toHaveLength(8);
+    expect(route).toHaveLength(10);
     for (const stop of route) expect(isInsideCoverage(stop)).toBe(true);
     expect(route[0].id).toBe('cau-song-han');
-    expect(route[route.length - 1].id).toBe('bai-bien-my-khe');
+    expect(route[route.length - 1].id).toBe('cau-tinh-yeu');
+    expect(route.map((e) => e.id)).not.toContain('bai-bien-my-khe');
+    expect(route.map((e) => e.id)).not.toContain('cau-tran-thi-ly');
     expect(TOUR_DWELL_MS).toBeGreaterThanOrEqual(4000);
     expect(route.map((entry) => entry.id)).toContain('cong-vien-apec');
     expect(route.map((entry) => entry.id)).toContain('cau-tinh-yeu');
@@ -211,8 +213,8 @@ describe('tour panel and copy-link UI', () => {
         <TourPanel model={model} />
       </NextIntlClientProvider>
     );
-    const progress = screen.getByText(/Điểm 3\/8: Hầm chui Bạch Đằng/);
-    expect(screen.getByText(/phố đi bộ ven sông Hàn/)).toBeInTheDocument();
+    const progress = screen.getByText(/Điểm 3\/10: Phố đi bộ Bạch Đằng/);
+    expect(screen.getByText(/lát gạch đỏ/)).toBeInTheDocument();
     expect(progress).toHaveAttribute('aria-live', 'polite');
     fireEvent.click(screen.getByRole('button', { name: messages.vi.worldExplorer.tourPause }));
     expect(pauseTour).toHaveBeenCalledOnce();
@@ -225,7 +227,7 @@ describe('tour panel and copy-link UI', () => {
   it('shows the completion notice when finished and nothing when idle', () => {
     const { rerender } = render(
       <NextIntlClientProvider locale='vi' messages={messages.vi}>
-        <TourPanel model={baseModel({ tour: { status: 'finished', index: 7, phase: 'dwelling' } })} />
+        <TourPanel model={baseModel({ tour: { status: 'finished', index: 9, phase: 'dwelling' } })} />
       </NextIntlClientProvider>
     );
     expect(screen.getByText(messages.vi.worldExplorer.tourFinished)).toBeInTheDocument();

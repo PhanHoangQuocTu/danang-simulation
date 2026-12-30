@@ -99,7 +99,14 @@ export function resolveSkyMapping(input: SkyMappingInput): SkyMapping {
   // solar.ts daylightFactor = smoothstep(altitude, -6, 18), so consistent
   // inputs are unchanged; at altitude > 18° daylight is forced to 1.
   const altitudeDaylight = Number.isFinite(input.altitudeDeg) ? smoothstep(clamp01((input.altitudeDeg + 6) / 24)) : 0;
-  const daylight = Math.max(clamp01(finiteOr(input.daylightFactor, 0)), altitudeDaylight);
+  // Sunset floor: with the sun at the horizon (altitude ~0-2°,
+  // twilight ~1) daylightFactor is only ~0.16-0.25, which lerped
+  // the dome almost to night navy while the real sky is still
+  // bright orange/blue. Twilight warmth therefore floors the
+  // effective daylight so sunset never reads night-dark; true
+  // night (altitude < -6°, twilight ~0) is unaffected.
+  const twilightDaylightFloor = clamp01(finiteOr(input.twilightFactor, 0)) * 0.55;
+  const daylight = Math.max(clamp01(finiteOr(input.daylightFactor, 0)), altitudeDaylight, twilightDaylightFloor);
   // Likewise twilight warmth cannot darken/tint a high-sun sky.
   const twilight =
     clamp01(finiteOr(input.twilightFactor, 0)) * (1 - smoothstep(clamp01((finiteOr(input.altitudeDeg, -90) - 12) / 8)));

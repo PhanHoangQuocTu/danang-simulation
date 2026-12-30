@@ -29,7 +29,7 @@ import {
   type RealDataLoadState,
 } from '@/worlds/danang/data-assets';
 import type { DaNangLandmark } from '@/worlds/danang/data/danang-landmarks';
-import { canTeleportToLandmark, resolveFlyTarget, type FlyTarget } from '../landmarks';
+import { canTeleportToLandmark, isCorridorLandmark, resolveFlyTarget, type FlyTarget } from '../landmarks';
 import {
   copyTextToClipboard,
   landmarkDeepLinkUrl,
@@ -90,7 +90,9 @@ export function useWorldExplorer() {
   // Minimap follows the player by default at a readable zoom
   // (whole 7.2 km window at 1x made the marker meaningless).
   const [map, setMap] = useState({ zoom: 4, follow: true });
-  const [landmarkPanelOpen, setLandmarkPanelOpen] = useState(false);
+  const [landmarkPanelOpen, setLandmarkPanelOpen] = useState(
+    () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('panel') === 'landmarks'
+  );
   const [selectedLandmark, setSelectedLandmark] = useState<DaNangLandmark | null>(null);
   const [selectedFlyTarget, setSelectedFlyTarget] = useState<FlyTarget | null>(null);
   const [landmarkMarkersVisible, setLandmarkMarkersVisible] = useState(true);
@@ -148,6 +150,10 @@ export function useWorldExplorer() {
   });
   const envOverrideRef = useRef(envOverride);
   envOverrideRef.current = envOverride;
+  // Displayed weather (override or live) vs last live observation.
+  const weatherRef = useRef<NormalizedWeatherState | null>(weather);
+  const liveWeatherRef = useRef<NormalizedWeatherState | null>(null);
+  const refreshRef = useRef<(() => Promise<void>) | null>(null);
   const applyEnvOverride = useCallback((timeHours: number | null, weatherKey: string | null) => {
     setEnvOverride({ timeHours, weatherKey });
     const search = new URLSearchParams(window.location.search);
@@ -161,10 +167,19 @@ export function useWorldExplorer() {
     else search.set('weather', weatherKey);
     const parsed = parseEnvironmentOverrides(`?${search.toString()}`);
     runtime.current?.setEnvironmentOverride(parsed.timeHours, parsed.weather);
+    // Weather values must follow the mode: an override shows its
+    // pinned values, clearing back to Live restores the last live
+    // observation immediately and refetches fresh values.
     if (parsed.weather) {
       weatherRef.current = parsed.weather;
       setWeather(parsed.weather);
+    } else if (envOverrideRef.current.weatherKey !== null) {
+      // Returning to Live from a pinned mode (not a time-only change).
+      weatherRef.current = liveWeatherRef.current;
+      setWeather(liveWeatherRef.current);
+      void refreshRef.current?.();
     }
+    if (timeHours === null) setClock(getDaNangClockData());
     if (timeHours !== null) {
       const base = getDaNangClockData();
       const hour = Math.floor(timeHours);
@@ -181,7 +196,6 @@ export function useWorldExplorer() {
       });
     }
   }, []);
-  const weatherRef = useRef<NormalizedWeatherState | null>(null);
   const weatherRequest = useRef<AbortController | null>(null);
   const [touch, setTouch] = useState({
     x: 0,
@@ -352,6 +366,15 @@ export function useWorldExplorer() {
           string,
           { x: number; z: number; cameraYaw: number; cameraDistanceMeters: number; cameraPitchRadians: number }
         > = {
+          businesses: { x: 2368, z: -1000, cameraYaw: Math.PI / 2, cameraDistanceMeters: 26, cameraPitchRadians: 0.22 },
+          'love-bridge': {
+            x: 2910,
+            z: -980,
+            cameraYaw: Math.PI / 2,
+            cameraDistanceMeters: 18,
+            cameraPitchRadians: 0.2,
+          },
+          'apec-park': { x: 2248, z: -668, cameraYaw: -Math.PI / 2, cameraDistanceMeters: 34, cameraPitchRadians: 0.3 },
           'west-road': {
             x: 2361.6,
             z: -880,
@@ -577,12 +600,22 @@ export function useWorldExplorer() {
   const applyLandmarkSelection = useCallback(
     (landmark: DaNangLandmark) => {
       const terrain = getActiveTerrainProvider();
+      // Corridor phase: outside-corridor deep-links/selections show
+      // the hidden-phase notice card and never teleport (also in
+      // synthetic mode). The slug still resolves so the card can name
+      // the place honestly.
+      if (!isCorridorLandmark(landmark)) {
+        setSelectedLandmark(landmark);
+        setSelectedFlyTarget(null);
+        syncLandmarkUrl(landmark);
+        runtime.current?.setSelectedLandmark(null);
+        return false;
+      }
       const target = resolveFlyTarget(landmark, terrain.coverage, terrain.boundary);
       setSelectedLandmark(landmark);
       setSelectedFlyTarget(target);
       syncLandmarkUrl(landmark);
-      // Out-of-coverage: show the card + warning, never teleport to
-      // empty grass (playtest P1). Synthetic mode keeps old behaviour.
+      // Out-of-coverage corridor entry: card + warning, no teleport.
       if (terrain.metadata.isGeographic && !canTeleportToLandmark(landmark)) return false;
       const instant = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       runtime.current?.setSelectedLandmark(landmark.id);
@@ -714,19 +747,28 @@ export function useWorldExplorer() {
         ...observation,
         freshness: isWeatherStale(observation) ? ('stale' as const) : ('live' as const),
       };
-      weatherRef.current = current;
-      setWeather(current);
+      liveWeatherRef.current = current;
+      // A pinned weather mode keeps showing its override values; the
+      // live observation is cached for when the mode returns to Live.
+      if (!envOverrideRef.current.weatherKey) {
+        weatherRef.current = current;
+        setWeather(current);
+      }
       setWeatherStatus('ready');
     } catch {
       if (controller.signal.aborted) return;
       setWeatherStatus('error');
-      if (weatherRef.current) {
-        const stale = { ...weatherRef.current, freshness: 'stale' as const };
-        weatherRef.current = stale;
-        setWeather(stale);
+      if (liveWeatherRef.current) {
+        const stale = { ...liveWeatherRef.current, freshness: 'stale' as const };
+        liveWeatherRef.current = stale;
+        if (!envOverrideRef.current.weatherKey) {
+          weatherRef.current = stale;
+          setWeather(stale);
+        }
       }
     }
   }, []);
+  refreshRef.current = refresh;
   useEffect(() => {
     void refresh();
     const timer = setInterval(() => {
@@ -748,12 +790,14 @@ export function useWorldExplorer() {
   }, [refresh]);
   useEffect(() => {
     if (
+      !envOverrideRef.current.weatherKey &&
       weatherRef.current &&
       isWeatherStale(weatherRef.current, clock.timestampMs) &&
       weatherRef.current.freshness !== 'stale'
     ) {
       const stale = { ...weatherRef.current, freshness: 'stale' as const };
       weatherRef.current = stale;
+      liveWeatherRef.current = stale;
       setWeather(stale);
     }
   }, [clock.timestampMs]);
@@ -951,7 +995,10 @@ export function useWorldExplorer() {
       setStatus('loading');
       setGeneration((value) => value + 1);
     },
-    zoom: (delta: number) => setMap((current) => ({ ...current, zoom: clampMiniMapZoom(current.zoom + delta) })),
+    // Corridor phase minimap: zooming out past 2x would show mostly
+    // hidden-phase city, so clamp the readable corridor range.
+    zoom: (delta: number) =>
+      setMap((current) => ({ ...current, zoom: Math.max(2, clampMiniMapZoom(current.zoom + delta)) })),
   };
 }
 export type WorldExplorerModel = ReturnType<typeof useWorldExplorer>;

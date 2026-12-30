@@ -122,16 +122,39 @@ function bodyGeometry(kind: TrafficVehicleKind): THREE.BufferGeometry {
         // Rider torso + helmet (stylised, dark jacket).
         box(0.34, 0.62, 0.4, -0.15, 1.2, 0, 0x37474f),
         box(0.3, 0.3, 0.3, -0.08, 1.68, 0, 0xf9a825),
+        // Front fork + leg shield so wheels attach to the body.
+        box(0.12, 0.75, 0.12, 0.68, 0.55, 0, dark),
+        box(0.12, 0.6, 0.12, -0.68, 0.5, 0, dark),
       ]);
     case 'car':
-      return mergeBoxes([box(4.4, 0.62, 1.8, 0, 0.55, 0, white), box(2.3, 0.58, 1.64, -0.2, 1.12, 0, glass)]);
-    case 'bus':
-      return mergeBoxes([box(10.5, 2.7, 2.5, 0, 1.75, 0, white), box(10.54, 0.9, 2.54, 0, 2.2, 0, glass)]);
+      // Glasshouse with roof panel + A/B/C pillars over the glass so
+      // windows read as windows, not a solid dark block.
+      return mergeBoxes([
+        box(4.4, 0.62, 1.8, 0, 0.55, 0, white),
+        box(2.3, 0.58, 1.64, -0.2, 1.12, 0, glass),
+        box(2.44, 0.1, 1.72, -0.2, 1.45, 0, white),
+        box(0.14, 0.6, 1.68, 0.92, 1.12, 0, white),
+        box(0.14, 0.6, 1.68, -0.2, 1.12, 0, white),
+        box(0.14, 0.6, 1.68, -1.32, 1.12, 0, white),
+        box(4.46, 0.18, 1.84, 0, 0.3, 0, dark),
+      ]);
+    case 'bus': {
+      // Window band with white mullions + skirt stripe + door outline.
+      const parts = [
+        box(10.5, 2.7, 2.5, 0, 1.75, 0, white),
+        box(10.54, 0.9, 2.54, 0, 2.2, 0, glass),
+        box(10.54, 0.34, 2.54, 0, 0.62, 0, 0x1565c0),
+      ];
+      for (let i = 0; i < 7; i++) parts.push(box(0.16, 0.94, 2.58, -4.5 + i * 1.5, 2.2, 0, white));
+      return mergeBoxes(parts);
+    }
     case 'truck':
       return mergeBoxes([
         box(1.9, 1.9, 2.3, 2.6, 1.45, 0, white),
         box(0.2, 0.8, 2.1, 3.5, 1.9, 0, glass),
+        box(1.7, 0.75, 2.34, 2.55, 1.95, 0, glass),
         box(5.2, 2.4, 2.45, -0.9, 1.7, 0, 0xeceff1),
+        box(5.24, 0.3, 2.49, -0.9, 0.62, 0, 0x90a4ae),
       ]);
   }
 }
@@ -399,11 +422,11 @@ export function buildTrafficSystem(
   group.add(wheels);
   drawCalls++;
 
-  const headGeometry = scope.own(new THREE.BoxGeometry(0.12, 0.16, 1.1));
+  const headGeometry = scope.own(new THREE.BoxGeometry(0.14, 0.18, 0.34));
   const headMaterial = scope.own(
     new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffe9a8, emissiveIntensity: 0.15, roughness: 0.3 })
   );
-  const headlights = scope.own(new THREE.InstancedMesh(headGeometry, headMaterial, Math.max(1, vehicles.length)));
+  const headlights = scope.own(new THREE.InstancedMesh(headGeometry, headMaterial, Math.max(1, vehicles.length * 2)));
   headlights.frustumCulled = false;
   headlights.name = 'traffic-headlights';
   group.add(headlights);
@@ -411,7 +434,33 @@ export function buildTrafficSystem(
   const tailMaterial = scope.own(
     new THREE.MeshStandardMaterial({ color: 0x7f1d1d, emissive: 0xdc2626, emissiveIntensity: 0.2, roughness: 0.3 })
   );
-  const taillights = scope.own(new THREE.InstancedMesh(headGeometry, tailMaterial, Math.max(1, vehicles.length)));
+  const taillights = scope.own(new THREE.InstancedMesh(headGeometry, tailMaterial, Math.max(1, vehicles.length * 2)));
+  // Hubcaps riding each wheel + night headlight cones.
+  const hubGeometry = scope.own(new THREE.CylinderGeometry(0.45, 0.45, 0.26, 12));
+  hubGeometry.rotateX(Math.PI / 2);
+  const hubMaterial = scope.own(new THREE.MeshStandardMaterial({ color: 0xb8bec6, roughness: 0.35, metalness: 0.7 }));
+  const hubs = scope.own(new THREE.InstancedMesh(hubGeometry, hubMaterial, Math.max(1, wheelCount)));
+  hubs.frustumCulled = false;
+  hubs.name = 'traffic-hubcaps';
+  group.add(hubs);
+  drawCalls++;
+  const coneGeometry = scope.own(new THREE.ConeGeometry(0.85, 5.5, 14, 1, true));
+  coneGeometry.rotateZ(Math.PI / 2);
+  coneGeometry.translate(2.75, 0, 0);
+  const coneMaterial = scope.own(
+    new THREE.MeshBasicMaterial({
+      color: 0xffe9a8,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+  );
+  const headCones = scope.own(new THREE.InstancedMesh(coneGeometry, coneMaterial, Math.max(1, vehicles.length)));
+  headCones.frustumCulled = false;
+  headCones.name = 'traffic-headlight-cones';
+  group.add(headCones);
+  drawCalls++;
   taillights.frustumCulled = false;
   taillights.name = 'traffic-taillights';
   group.add(taillights);
@@ -441,15 +490,30 @@ export function buildTrafficSystem(
       dummy.updateMatrix();
       const mesh = bodyMeshes.get(vehicle.kind)!;
       mesh.setMatrixAt(kindIndex.get(vehicle.id)!, dummy.matrix);
-      // Head/tail lights at body ends.
+      // Twin head/tail lamps attached at the body ends (a single
+      // centred bar floated across the grille), plus a night cone.
       const half = vehicle.lengthMeters / 2;
+      const lampSpread = { motorbike: 0, car: 0.62, bus: 0.85, truck: 0.85 }[vehicle.kind];
       dummy.rotation.set(0, heading - Math.PI / 2, 0, 'YXZ');
+      for (const side of [-1, 1]) {
+        dummy.position.set(
+          x + dirX * (half + 0.02) + rightX * side * lampSpread,
+          sample.y + 0.62,
+          z + dirZ * (half + 0.02) + rightZ * side * lampSpread
+        );
+        dummy.updateMatrix();
+        headlights.setMatrixAt(vehicleIndex * 2 + (side + 1) / 2, dummy.matrix);
+        dummy.position.set(
+          x - dirX * (half + 0.02) + rightX * side * lampSpread,
+          sample.y + 0.68,
+          z - dirZ * (half + 0.02) + rightZ * side * lampSpread
+        );
+        dummy.updateMatrix();
+        taillights.setMatrixAt(vehicleIndex * 2 + (side + 1) / 2, dummy.matrix);
+      }
       dummy.position.set(x + dirX * half, sample.y + 0.62, z + dirZ * half);
       dummy.updateMatrix();
-      headlights.setMatrixAt(vehicleIndex, dummy.matrix);
-      dummy.position.set(x - dirX * half, sample.y + 0.68, z - dirZ * half);
-      dummy.updateMatrix();
-      taillights.setMatrixAt(vehicleIndex, dummy.matrix);
+      headCones.setMatrixAt(vehicleIndex, dummy.matrix);
       // Wheels: local +X forward, spin about local Z axle.
       const spin = wheelSpin.get(vehicle.id) ?? 0;
       for (const [localX, localZ] of WHEEL_OFFSETS[vehicle.kind]) {
@@ -460,14 +524,18 @@ export function buildTrafficSystem(
         const r = WHEEL_RADIUS[vehicle.kind];
         dummy.scale.set(r, r, vehicle.kind === 'motorbike' ? 0.5 : 1);
         dummy.updateMatrix();
-        wheels.setMatrixAt(wheelIndex++, dummy.matrix);
+        wheels.setMatrixAt(wheelIndex, dummy.matrix);
+        hubs.setMatrixAt(wheelIndex, dummy.matrix);
+        wheelIndex++;
       }
       dummy.scale.set(1, 1, 1);
     });
     for (const mesh of bodyMeshes.values()) mesh.instanceMatrix.needsUpdate = true;
     wheels.instanceMatrix.needsUpdate = true;
+    hubs.instanceMatrix.needsUpdate = true;
     headlights.instanceMatrix.needsUpdate = true;
     taillights.instanceMatrix.needsUpdate = true;
+    headCones.instanceMatrix.needsUpdate = true;
   };
   place();
 
@@ -762,6 +830,7 @@ export function buildTrafficSystem(
       }
       headMaterial.emissiveIntensity = 0.15 + nightFactor * 2.6;
       tailMaterial.emissiveIntensity = 0.2 + nightFactor * 2.0;
+      coneMaterial.opacity = nightFactor * 0.16;
       place();
     },
     positions() {

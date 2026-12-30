@@ -86,6 +86,22 @@ describe('HUD state and weather ownership', () => {
       Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
     }
   });
+  it('weather values follow the pinned mode and return to live values', async () => {
+    const { result } = renderHook(() => useWorldExplorer(), { wrapper });
+    await waitFor(() => expect(result.current.weather?.temperature).toBe(28));
+    act(() => result.current.applyEnvOverride(null, 'rain'));
+    expect(result.current.weather?.weatherCode).toBe(63);
+    expect(result.current.weather?.temperature).toBe(25);
+    // A live refresh while pinned must not overwrite the pinned values.
+    await act(async () => {
+      await result.current.refresh();
+    });
+    expect(result.current.weather?.weatherCode).toBe(63);
+    // Back to Live: cached live observation returns immediately.
+    act(() => result.current.applyEnvOverride(null, null));
+    expect(result.current.weather?.temperature).toBe(28);
+    expect(result.current.weather?.weatherCode).toBe(2);
+  });
   it('preserves last valid observation as stale when refresh fails', async () => {
     const { result } = renderHook(() => useWorldExplorer(), { wrapper });
     await waitFor(() => expect(result.current.weather).not.toBeNull());

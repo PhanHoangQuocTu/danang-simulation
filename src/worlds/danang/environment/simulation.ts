@@ -21,6 +21,9 @@ export function createEnvironmentSystem(world: ReturnType<typeof createDaNangSce
     cloudClusters,
     rainGeo,
     rainDropMeta,
+    splashMesh,
+    splashMat,
+    splashSeeds,
     ambientLight,
     hemiLight,
     mainDirLight,
@@ -252,7 +255,7 @@ export function createEnvironmentSystem(world: ReturnType<typeof createDaNangSce
       cloudMat.opacity = THREE.MathUtils.lerp(cloudMat.opacity, sky.cloudOpacity, envLerp);
 
       const cloudDriftSpeed = Math.max(0.45, windSpeedMs * 0.45);
-      const cloudScaleMultiplier = THREE.MathUtils.lerp(0.65, 1.35, cloudRatio);
+      const cloudScaleMultiplier = THREE.MathUtils.lerp(0.45, 0.9, cloudRatio);
 
       for (const item of cloudClusters) {
         const cGroup = item.group;
@@ -314,6 +317,25 @@ export function createEnvironmentSystem(world: ReturnType<typeof createDaNangSce
           posArray[baseIdx + 5] = wz - streakTiltZ;
         }
         rainGeo.attributes.position.needsUpdate = true;
+      }
+
+      // Splash rings: expand/fade cycles on the ground while
+      // raining, invisible otherwise (wet sheen handled above).
+      const splashActive = activeRainDrops > 0;
+      splashMat.opacity = THREE.MathUtils.lerp(splashMat.opacity, splashActive ? 0.55 : 0, envLerp);
+      if (splashMat.opacity > 0.01) {
+        const tSec = now / 1000;
+        splashSeeds.forEach((seed, index) => {
+          const cycle = (tSec * 1.6 + seed.phase) % 1;
+          dummy.position.set(state.position.x + seed.dx, state.position.y + 0.06, state.position.z + seed.dz);
+          dummy.rotation.set(0, 0, 0);
+          const scale = 0.5 + cycle * 1.9;
+          dummy.scale.set(scale, 1, scale);
+          dummy.updateMatrix();
+          splashMesh.setMatrixAt(index, dummy.matrix);
+        });
+        splashMesh.instanceMatrix.needsUpdate = true;
+        dummy.scale.set(1, 1, 1);
       }
 
       const effectiveWindKmh = windSpeedKmh * 0.7 + windGustsKmh * 0.3;

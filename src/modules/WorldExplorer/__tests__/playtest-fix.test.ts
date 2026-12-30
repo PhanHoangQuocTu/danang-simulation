@@ -31,9 +31,16 @@ describe('playtest fix landmarks', () => {
   it('waterfront landmarks teleport to safe promenade viewpoints, built and in coverage', () => {
     const expected: Record<string, { x: number; z: number }> = {
       'cong-vien-apec': { x: 2248, z: -668 },
-      'cau-tinh-yeu': { x: 2904, z: -980 },
-      'tuong-ca-chep-hoa-rong': { x: 2884, z: -945 },
-      'tau-marina': { x: 2894, z: -900 },
+      // East-bank quay slab x2886..2916 (east-bank.ts): viewpoints on
+      // the slab, not over the 0 m river DEM cells.
+      'cau-tinh-yeu': { x: 2910, z: -980 },
+      'tuong-ca-chep-hoa-rong': { x: 2908, z: -945 },
+      'tau-marina': { x: 2908, z: -900 },
+      'pho-di-bo-bach-dang': { x: 2361, z: -880 },
+      'green-plaza': { x: 2355, z: -1017 },
+      vtv8: { x: 2355, z: -810 },
+      'courtyard-by-marriott': { x: 2440, z: -1969 },
+      'hilton-da-nang': { x: 2440, z: -2012 },
     };
     for (const [id, viewpoint] of Object.entries(expected)) {
       const landmark = ALL_LANDMARKS.find((l) => l.id === id)!;
@@ -44,6 +51,30 @@ describe('playtest fix landmarks', () => {
       expect(target.z).toBe(viewpoint.z);
       expect(target.snapToBridgeDeck).toBe(false);
     }
+  });
+
+  it('east-bank viewpoints carry the quay-deck groundY override', () => {
+    for (const id of ['cau-tinh-yeu', 'tuong-ca-chep-hoa-rong', 'tau-marina']) {
+      const landmark = ALL_LANDMARKS.find((l) => l.id === id)!;
+      const target = resolveFlyTarget(landmark, coverage, boundary);
+      expect(target.groundYMeters).toBe(4.9);
+      expect(target.x).toBeGreaterThanOrEqual(2886);
+      expect(target.x).toBeLessThanOrEqual(2916);
+    }
+  });
+
+  it('corridor phase hides My Khe and Tran Thi Ly from built/teleport/tour', () => {
+    for (const id of ['bai-bien-my-khe', 'cau-tran-thi-ly', 'cho-han', 'san-bay-quoc-te-da-nang']) {
+      const landmark = ALL_LANDMARKS.find((l) => l.id === id)!;
+      expect(isBuiltLandmark(landmark)).toBe(false);
+      expect(canTeleportToLandmark(landmark)).toBe(false);
+      expect(tourRouteLandmarks().map((l) => l.id)).not.toContain(id);
+      expect(filterLandmarks(landmark.nameVi).map((l) => l.id)).not.toContain(id);
+    }
+    // Deep-link slugs still resolve so the notice can name the place.
+    expect(findLandmarkBySlug('my-khe')?.id).toBe('bai-bien-my-khe');
+    expect(findLandmarkBySlug('hilton')?.id).toBe('hilton-da-nang');
+    expect(findLandmarkBySlug('bach-dang')?.id).toBe('pho-di-bo-bach-dang');
   });
 
   it('out-of-coverage landmarks cannot teleport', () => {

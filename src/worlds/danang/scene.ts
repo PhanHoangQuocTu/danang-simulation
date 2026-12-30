@@ -274,6 +274,87 @@ function buildRiverfrontDressing(scope: ResourceScope, gisGroup: THREE.Group | n
   return group;
 }
 
+/**
+ * Han swing pivot dressing (owner QA: pivot/operator house not
+ * visible, deck furniture inside railing): a lit circular operator
+ * annex south of the pivot with window band + sign + roof beacon,
+ * a pale pivot bearing ring on the pier, and — added INTO the
+ * rotating swing group so they travel with the span — sidewalk
+ * benches and globe lamps inside the railing (lateral 5.15 m <
+ * railing 6.27 m; see han-bridge.ts HAN_DECK_FURNITURE).
+ */
+function buildHanPivotDressing(scope: ResourceScope, gisLayer: GisLayerResult): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'han-pivot-dressing';
+  const pivot = gisLayer.bridgeNight.hanSwingPivot;
+  if (!pivot) return group;
+  const wall = scope.own(new THREE.MeshStandardMaterial({ color: 0xe8edf2, roughness: 0.7 }));
+  const blue = scope.own(new THREE.MeshStandardMaterial({ color: 0x1d5fa8, roughness: 0.55 }));
+  const glass = scope.own(
+    new THREE.MeshStandardMaterial({ color: 0x1e3a4c, emissive: 0xffc46b, emissiveIntensity: 1.1, roughness: 0.3 })
+  );
+  const beacon = scope.own(
+    new THREE.MeshStandardMaterial({ color: 0xffdddd, emissive: 0xef4444, emissiveIntensity: 2.2, roughness: 0.4 })
+  );
+  const add = (
+    parent: THREE.Object3D,
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    x: number,
+    y: number,
+    z: number
+  ) => {
+    const mesh = new THREE.Mesh(scope.own(geo), mat);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    parent.add(mesh);
+    return mesh;
+  };
+  // Operator annex on the pier south of the turntable: taller than
+  // the buried control house so its lit windows/roof read from the
+  // promenade and deck, still clear of the rotating deck skirt
+  // (centre 11.5 m south of pivot, deck half width 6.45 m).
+  const house = new THREE.Group();
+  house.position.set(pivot.x, pivot.deckY, pivot.z + 11.5);
+  house.name = 'han-operator-house';
+  group.add(house);
+  add(house, new THREE.CylinderGeometry(3.4, 3.7, 5.6, 20), wall, 0, -6.4, 0);
+  add(house, new THREE.CylinderGeometry(3.55, 3.55, 1.5, 20), glass, 0, -4.6, 0);
+  add(house, new THREE.CylinderGeometry(3.9, 3.5, 0.5, 20), blue, 0, -3.35, 0);
+  add(house, new THREE.ConeGeometry(3.2, 1.7, 20), blue, 0, -2.25, 0);
+  add(house, new THREE.SphereGeometry(0.32, 12, 10), beacon, 0, -1.15, 0);
+  add(house, new THREE.BoxGeometry(4.6, 0.9, 0.18), blue, 0, -5.9, 3.62);
+  // Pivot bearing ring: pale disc + blue rim under the turntable,
+  // visible in the gap between pier top and rotating deck.
+  add(group, new THREE.CylinderGeometry(10.6, 10.6, 0.55, 36), wall, pivot.x, pivot.deckY - 3.55, pivot.z);
+  add(group, new THREE.CylinderGeometry(10.9, 10.9, 0.3, 36), blue, pivot.x, pivot.deckY - 3.95, pivot.z);
+  // Deck furniture inside the railing, riding the swing span.
+  const swing = gisLayer.bridgeNight.hanSwing;
+  if (swing) {
+    const benchMat = scope.own(new THREE.MeshStandardMaterial({ color: 0x7a5230, roughness: 0.9 }));
+    const globeMat = scope.own(
+      new THREE.MeshStandardMaterial({ color: 0xfff2c4, emissive: 0xffd27a, emissiveIntensity: 1.9, roughness: 0.4 })
+    );
+    const poleMat = scope.own(new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.55, metalness: 0.5 }));
+    for (const side of [-1, 1]) {
+      for (const along of [-44, -24, 24, 44]) {
+        const bench = add(swing, new THREE.BoxGeometry(2.2, 0.14, 0.62), benchMat, along, 0.55, side * 5.15);
+        bench.name = 'han-deck-bench';
+        add(swing, new THREE.BoxGeometry(2.2, 0.5, 0.12), benchMat, along, 0.85, side * 5.48);
+        add(swing, new THREE.BoxGeometry(0.5, 0.5, 0.5), poleMat, along - 0.8, 0.28, side * 5.15);
+        add(swing, new THREE.BoxGeometry(0.5, 0.5, 0.5), poleMat, along + 0.8, 0.28, side * 5.15);
+      }
+      for (const along of [-34, 0, 34]) {
+        if (along === 0) continue; // pylon legs occupy the centre
+        add(swing, new THREE.CylinderGeometry(0.06, 0.09, 3.4, 8), poleMat, along, 1.73, side * 5.6);
+        const globe = add(swing, new THREE.SphereGeometry(0.3, 14, 12), globeMat, along, 3.62, side * 5.6);
+        globe.name = 'han-deck-globe-lamp';
+      }
+    }
+  }
+  return group;
+}
+
 /** The archived test environment uses synthetic local meters, not surveyed city geometry. */
 export function createDaNangScene(
   registry: InteractableRegistry,
@@ -424,13 +505,15 @@ export function createDaNangScene(
     const dist = 28 + (i % 6) * 24;
     const baseX = Math.cos(angle) * dist;
     const baseZ = Math.sin(angle) * dist;
-    cluster.position.set(baseX, 34 + (i % 5) * 4.5, baseZ);
+    // Higher + smaller puffs: y 34-52 m with ~9 m puffs read as
+    // low grey boulders over the promenade (owner QA).
+    cluster.position.set(baseX, 95 + (i % 5) * 16, baseZ);
 
     const puffCount = 4 + (i % 3);
     for (let p = 0; p < puffCount; p++) {
       const puff = new THREE.Mesh(cloudGeo, cloudMat);
-      puff.position.set((p - 1.5) * 3.4, (p % 2) * 1.1, ((p + i) % 2) * 2.1);
-      puff.scale.set(4.6 + (p % 2) * 1.8, 2.3, 3.8 + (p % 3) * 1.2);
+      puff.position.set((p - 1.5) * 5.2, (p % 2) * 1.6, ((p + i) % 2) * 3.2);
+      puff.scale.set(3.1 + (p % 2) * 1.2, 1.35, 2.6 + (p % 3) * 0.8);
       cluster.add(puff);
     }
     cloudsGroup.add(cluster);
@@ -479,6 +562,25 @@ export function createDaNangScene(
   const rainLines = new THREE.LineSegments(rainGeo, rainMat);
   rainLines.frustumCulled = false;
   scene.add(rainLines);
+
+  // Rain splash rings on the ground around the player (animated by
+  // environment/simulation.ts only while it is raining; wet ground
+  // itself is the terrain roughness/metalness lerp there).
+  const splashCount = 140;
+  const splashGeo = scope.own(new THREE.RingGeometry(0.32, 0.42, 18));
+  splashGeo.rotateX(-Math.PI / 2);
+  const splashMat = scope.own(
+    new THREE.MeshBasicMaterial({ color: 0xdff3ff, transparent: true, opacity: 0, depthWrite: false })
+  );
+  const splashMesh = scope.own(new THREE.InstancedMesh(splashGeo, splashMat, splashCount));
+  splashMesh.frustumCulled = false;
+  splashMesh.name = 'rain-splash-rings';
+  const splashSeeds = Array.from({ length: splashCount }, (_, i) => ({
+    dx: ((i * 37) % 41) - 20 + ((i * 13) % 7) * 0.3,
+    dz: ((i * 53) % 41) - 20 + ((i * 17) % 7) * 0.3,
+    phase: (i % 20) / 20,
+  }));
+  scene.add(splashMesh);
 
   // 9. Dynamic Lighting Setup
   const ambientLight = new THREE.AmbientLight(0xdbeafe, 0.38);
@@ -553,6 +655,7 @@ export function createDaNangScene(
   // cruise boats, APEC dome placement) for every DEM scene, with
   // or without the GIS layer.
   if (isDem) scene.add(buildRiverfrontDressing(scope, gisLayer?.group ?? null));
+  if (isDem && gisLayer) scene.add(buildHanPivotDressing(scope, gisLayer));
 
   // 11. Origin Compass Plaza & Winding Cobblestone Trail
   const envGroup = new THREE.Group();
@@ -997,6 +1100,9 @@ export function createDaNangScene(
     rainGeo,
     rainDropMeta,
     rainLines,
+    splashMesh,
+    splashMat,
+    splashSeeds,
     ambientLight,
     hemiLight,
     mainDirLight,

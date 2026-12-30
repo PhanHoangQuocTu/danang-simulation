@@ -155,3 +155,45 @@ export function parseSwingFraction(search: string | URLSearchParams): number | n
   const value = Number(raw);
   return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : null;
 }
+
+/**
+ * Deck furniture + operator house placement (owner QA: pivot /
+ * operator house not visible, furniture must sit inside railing).
+ * Geometry builders live in engine/gis/bridge.ts (swing assembly:
+ * lamp poles at lateral halfWidth-0.85 = 5.6 m, flags on the
+ * railing at 6.27 m, turntable disc r 9.4 m under deck; static
+ * structure: circular control house r 3.6 m, centre 7.4 m south of
+ * the pivot, roof top at deckY-1.9). The house top below deck
+ * level is why it hides from the deck/promenade; scene.ts adds a
+ * visible lit operator annex + pivot ring at these coordinates.
+ */
+export const HAN_OPERATOR_HOUSE = {
+  /** Centre offset south of the swing pivot (m). */
+  southOffsetMeters: 7.4,
+  radiusMeters: 3.6,
+  /** Roof top relative to deck Y (below deck: hidden from deck). */
+  roofTopBelowDeckMeters: 1.9,
+  /** Visible annex added by scene.ts: window band centre rel. deck. */
+  annexWindowBandBelowDeckMeters: 3.9,
+} as const;
+
+/** Lateral positions of swing-deck furniture, all inside the railing. */
+export const HAN_DECK_FURNITURE = {
+  lampPoleLateralMeters: 12.9 / 2 - 0.85,
+  flagLateralMeters: HAN_DECK.railingLateralMeters,
+  benchLateralMeters: 5.15,
+  railingLateralMeters: HAN_DECK.railingLateralMeters,
+} as const;
+
+/**
+ * Vehicle teleport/parking spot on the Han deck: right lane centre
+ * of the carriageway, wheels on deck Y, well inside the railing
+ * (never the sidewalk spawn ledge, never outside the railing).
+ * Integrator: follower placement in world.ts flyTo should use this
+ * lateral offset when the target is a Han deck snap.
+ */
+export const HAN_VEHICLE_TELEPORT = {
+  lateralMeters: 2.3,
+  deckYMeters: HAN_DECK.deckYMeters,
+  railingClearanceMeters: HAN_DECK.railingLateralMeters - 2.3 - 0.9,
+} as const;

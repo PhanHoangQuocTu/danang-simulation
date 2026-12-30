@@ -21,7 +21,7 @@ import { getDaNangClockData, calculateDaNangSolarData } from '@/worlds/danang/en
 import type { NormalizedWeatherState } from '@/integrations/weather/type';
 import type { GisMode } from '@/worlds/danang/gis-mode';
 import type { GisLayerResult } from '@/worlds/danang/gis-layer';
-import { DANANG_LANDMARKS } from '@/worlds/danang/data/danang-landmarks';
+import { CORRIDOR_LANDMARKS } from '../landmarks';
 import {
   bachDangEntryCameraYaw,
   bachDangGroundLiftMeters,
@@ -287,6 +287,8 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
           surface = Math.max(surface, pivot.deckY);
         }
       }
+      const eastY = world.gisLayer?.eastBank?.groundYAt(x, z) ?? null;
+      if (eastY !== null) surface = Math.max(surface, eastY);
       return surface;
     };
     // Landmark markers: one merged THREE.Points draw call for every
@@ -299,8 +301,8 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
     // world (180 m, not geographic) no landmark is on-terrain, so the
     // points cloud is empty instead of faking geographic placement.
     const landmarkPositions = new Map<string, { x: number; y: number; z: number }>();
-    for (const landmark of DANANG_LANDMARKS) {
-      const point = landmarkWorldPosition(landmark);
+    for (const landmark of CORRIDOR_LANDMARKS) {
+      const point = landmark.viewpoint ?? landmarkWorldPosition(landmark);
       const sample = terrain.sampleElevation(point.x, point.z);
       if (sample.status === 'ok' && sample.elevationMeters !== null) {
         landmarkPositions.set(landmark.id, { x: point.x, y: sample.elevationMeters, z: point.z });
@@ -314,13 +316,30 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
         3
       )
     );
+    // Round sprite so points never render as cyan squares in the sky
+    // (playtest 2026-12-30 cyan rectangle artifact).
+    const spriteCanvas = document.createElement('canvas');
+    spriteCanvas.width = 64;
+    spriteCanvas.height = 64;
+    const spriteCtx = spriteCanvas.getContext('2d');
+    if (spriteCtx && typeof spriteCtx.createRadialGradient === 'function') {
+      const grad = spriteCtx.createRadialGradient(32, 32, 4, 32, 32, 30);
+      grad.addColorStop(0, 'rgba(255,255,255,1)');
+      grad.addColorStop(0.7, 'rgba(255,255,255,0.9)');
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      spriteCtx.fillStyle = grad;
+      spriteCtx.fillRect(0, 0, 64, 64);
+    }
+    const roundSprite = scope.own(new THREE.CanvasTexture(spriteCanvas));
     const markerMaterial = scope.own(
       new THREE.PointsMaterial({
+        map: roundSprite,
+        alphaTest: 0.05,
         color: 0x38bdf8,
-        size: 7,
+        size: 2.2,
         sizeAttenuation: true,
         transparent: true,
-        opacity: 0.9,
+        opacity: 0.55,
         depthTest: true,
       })
     );
@@ -499,6 +518,8 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
     showGeometry.setAttribute('color', new THREE.BufferAttribute(showColors, 3));
     const showMaterial = scope.own(
       new THREE.PointsMaterial({
+        map: roundSprite,
+        alphaTest: 0.05,
         size: 2.6,
         sizeAttenuation: true,
         vertexColors: true,
@@ -701,9 +722,13 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
                 state.position.x = flight.fromX + (flight.target.x - flight.fromX) * eased;
                 state.position.z = flight.fromZ + (flight.target.z - flight.fromZ) * eased;
                 const surface = surfaceHeightAt(state.position.x, state.position.z);
-                if (surface !== null) {
-                  state.position.y = surface;
-                  state.surfaceHeight = surface;
+                const landed =
+                  progress >= 1 && flight.target.groundYMeters !== undefined
+                    ? Math.max(surface ?? flight.target.groundYMeters, flight.target.groundYMeters)
+                    : surface;
+                if (landed !== null) {
+                  state.position.y = landed;
+                  state.surfaceHeight = landed;
                 }
                 state.velocity.set(0, 0, 0);
                 state.horizontalSpeed = 0;
@@ -1322,7 +1347,11 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
           const sideZ = -Math.sin(target.cameraYaw);
           const vx = target.x + sideX * 2.4;
           const vz = target.z + sideZ * 2.4;
-          const vy = surfaceHeightAt(vx, vz) ?? surfaceHeightAt(target.x, target.z) ?? follower.group.position.y;
+          const followerSurface = surfaceHeightAt(vx, vz);
+          const vy =
+            followerSurface === null && target.groundYMeters === undefined
+              ? follower.group.position.y
+              : Math.max(followerSurface ?? Number.NEGATIVE_INFINITY, target.groundYMeters ?? Number.NEGATIVE_INFINITY);
           follower.group.position.set(vx, vy, vz);
           follower.group.rotation.set(0, target.cameraYaw + Math.PI, 0);
           follower.setParked(true);
@@ -1336,7 +1365,11 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
           flight = null;
           state.position.x = target.x;
           state.position.z = target.z;
-          const surface = surfaceHeightAt(target.x, target.z);
+          const rawSurface = surfaceHeightAt(target.x, target.z);
+          const surface =
+            target.groundYMeters !== undefined
+              ? Math.max(rawSurface ?? target.groundYMeters, target.groundYMeters)
+              : rawSurface;
           if (surface !== null) {
             state.position.y = surface;
             state.surfaceHeight = surface;
