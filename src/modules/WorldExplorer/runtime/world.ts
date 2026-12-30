@@ -27,6 +27,7 @@ import { isInBachDangTunnel, tunnelGroundYAt } from '@/worlds/danang/nga6';
 import { easeInOutCubic, flyDurationMs, interpolateYaw, landmarkWorldPosition, type FlyTarget } from '../landmarks';
 import { stepVehicle, VEHICLE_SPECS, type VehicleKind, type VehicleState } from '@/engine/vehicles/physics';
 import { resolveStaticColliders } from '@/engine/character/colliders';
+import { cameraFeel, dampFactor, dampYaw } from '@/engine/controls/camera-feel';
 import { buildRideables, type RideableVehicle } from '@/worlds/danang/rideables';
 import { bridgeNightColorHex, nightFactorFromAltitude } from '@/worlds/danang/environment/sky-mapping';
 import { dragonShowPhaseAt, type DragonShowPhase } from '@/worlds/danang/dragon-show';
@@ -426,9 +427,10 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
       : [];
     for (const rideable of rideables) scene.add(rideable.group);
     let riding: { vehicle: RideableVehicle; physics: VehicleState; wheelSpin: number } | null = null;
+    let impactCooldownSeconds = 0;
     const nearRideable = (): RideableVehicle | null => {
       let best: RideableVehicle | null = null;
-      let bestDistance = 5.0;
+      let bestDistance = 4.2;
       for (const rideable of rideables) {
         const distance = Math.hypot(
           rideable.group.position.x - state.position.x,
@@ -694,8 +696,9 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
               // turn scrub, gradual coast-down (engine/vehicles).
               const joyThrottle = joystick.active ? Math.max(0, joystick.y) : 0;
               const joyBrake = joystick.active ? Math.max(0, -joystick.y) : 0;
-              const throttle = keyboard.forward ? 1 : joyThrottle;
-              const brakeInput = keyboard.jump || actions.jump ? 1 : joyBrake;
+              const throttle = keyboard.forward || actions.sprint ? 1 : joyThrottle;
+              const brakeInput = joyBrake;
+              const handbrake = keyboard.jump || actions.jump;
               // Physics steer: positive = left (heading increases).
               const steer = (keyboard.left ? 1 : 0) + (keyboard.right ? -1 : 0) - (joystick.active ? joystick.x : 0);
               const reverse = keyboard.backward || joyBrake > 0.55;
@@ -707,6 +710,7 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
                   brake: keyboard.backward && riding.physics.speedMs > 0.4 ? 1 : brakeInput,
                   steer: THREE.MathUtils.clamp(steer, -1, 1),
                   reverse: reverse && riding.physics.speedMs <= 0.4,
+                  handbrake,
                 },
                 spec,
                 dt
@@ -714,26 +718,66 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
               const physics = riding.physics;
               const dirX = Math.sin(physics.headingRad);
               const dirZ = Math.cos(physics.headingRad);
-              let nextX = state.position.x + dirX * physics.speedMs * dt;
-              let nextZ = state.position.z + dirZ * physics.speedMs * dt;
               const colliders = [
                 ...(world.gisLayer?.bachDang?.colliders ?? []),
                 ...(world.gisLayer?.nga6Colliders ?? []),
                 ...(world.gisLayer?.routeColliders ?? []),
               ];
-              if (colliders.length > 0) {
-                const resolved = resolveStaticColliders(nextX, nextZ, 0.55, colliders);
-                if (Math.hypot(resolved.x - nextX, resolved.z - nextZ) > 0.02) {
-                  // Hit something solid: stop, do not tunnel through.
-                  physics.speedMs = 0;
+              // Substep so a fast bike (36 m/s) cannot tunnel through
+              // railings/trees in one frame, and SLIDE along obstacles:
+              // only the into-wall speed share is lost, tangential
+              // motion survives (old code dead-stopped on any touch).
+              let nextX = state.position.x;
+              let nextZ = state.position.z;
+              impactCooldownSeconds = Math.max(0, impactCooldownSeconds - dt);
+              const travel = Math.abs(physics.speedMs) * dt;
+              const substeps = Math.max(1, Math.ceil(travel / 0.35));
+              for (let step = 0; step < substeps; step++) {
+                const fromX = nextX;
+                const fromZ = nextZ;
+                nextX += (dirX * physics.speedMs * dt) / substeps;
+                nextZ += (dirZ * physics.speedMs * dt) / substeps;
+                if (colliders.length > 0) {
+                  const resolved = resolveStaticColliders(nextX, nextZ, 0.55, colliders);
+                  const pushX = resolved.x - nextX;
+                  const pushZ = resolved.z - nextZ;
+                  const push = Math.hypot(pushX, pushZ);
+                  if (push > 0.005) {
+                    // Impact angle: head-on loses most speed, a graze
+                    // keeps rolling along the railing/wall.
+                    const intoWall = Math.abs((pushX / push) * dirX + (pushZ / push) * dirZ);
+                    // Scale by penetration depth: a continuous graze must not
+                    // crush speed every frame (snagging at spawn props).
+                    if (impactCooldownSeconds <= 0) {
+                      physics.speedMs *= Math.max(0, 1 - intoWall * 0.85 * Math.min(1, push / 0.18));
+                      if (Math.abs(physics.speedMs) < 0.4) physics.speedMs = 0;
+                      impactCooldownSeconds = 0.5;
+                    }
+                  }
+                  nextX = resolved.x;
+                  nextZ = resolved.z;
                 }
-                nextX = resolved.x;
-                nextZ = resolved.z;
+                // Cliff/wall guard: a surface jump far above ramp
+                // grade blocks forward motion instead of teleporting
+                // the bike up a wall; kerbs (<=0.25 m) roll over.
+                const aheadSurface = surfaceHeightAt(nextX, nextZ);
+                if (aheadSurface !== null && aheadSurface - state.position.y > 0.55) {
+                  nextX = fromX;
+                  nextZ = fromZ;
+                  physics.speedMs *= 0.4;
+                  break;
+                }
               }
               // Ambient traffic: slow/stop instead of passing through.
               for (const other of world.gisLayer?.traffic?.positions() ?? []) {
-                const distance = Math.hypot(other.x - nextX, other.z - nextZ);
-                if (distance < other.radius + 0.7) {
+                // Only traffic AHEAD in our lane slows us; the old
+                // radius check capped speed near any passing vehicle
+                // (spawn promenade sat inside a traffic radius).
+                const relX = other.x - nextX;
+                const relZ = other.z - nextZ;
+                const ahead = relX * dirX + relZ * dirZ;
+                const lateral = Math.abs(relX * dirZ - relZ * dirX);
+                if (ahead > 0 && ahead < other.radius + 2.2 && lateral < 1.3) {
                   physics.speedMs = Math.min(physics.speedMs, 1.2);
                   break;
                 }
@@ -750,10 +794,10 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
               state.isGrounded = true;
               state.animationState = 'IDLE';
               state.rotationY = physics.headingRad;
-              // Camera eases behind the vehicle while riding.
-              state.cameraYaw +=
-                (((physics.headingRad + Math.PI - state.cameraYaw + Math.PI) % (Math.PI * 2)) - Math.PI) *
-                Math.min(1, dt * 1.6);
+              // Camera swings behind the vehicle; alignment urgency
+              // grows with speed and steering (camera-feel model).
+              const feel = cameraFeel(physics.speedMs, true, steer);
+              state.cameraYaw = dampYaw(state.cameraYaw, physics.headingRad + Math.PI, feel.yawAlignLambda, dt);
               riding.wheelSpin =
                 (riding.wheelSpin + (physics.speedMs * dt) / (riding.vehicle.kind === 'bicycle' ? 0.34 : 0.31)) %
                 (Math.PI * 2);
@@ -927,15 +971,24 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
               }
             }
             dustParticles.update(dt);
+            const feelNow = cameraFeel(state.horizontalSpeed, riding !== null);
             state.cameraDistance = THREE.MathUtils.damp(
               state.cameraDistance,
-              targetDistance,
+              targetDistance * feelNow.distanceScale,
               GAME_CONFIG.camera.zoomSmoothing,
               dt
             );
+            if (Math.abs(camera.fov - feelNow.fovDeg) > 0.05) {
+              camera.fov = THREE.MathUtils.damp(camera.fov, feelNow.fovDeg, 3.5, dt);
+              camera.updateProjectionMatrix();
+            }
             desired.copy(state.position);
+            if (riding && feelNow.lookAheadMeters > 0) {
+              desired.x += Math.sin(riding.physics.headingRad) * feelNow.lookAheadMeters;
+              desired.z += Math.cos(riding.physics.headingRad) * feelNow.lookAheadMeters;
+            }
             desired.y += GAME_CONFIG.camera.lookAtHeightOffset;
-            const smoothing = 1 - Math.exp(-GAME_CONFIG.camera.followSmoothing * dt);
+            const smoothing = dampFactor(feelNow.followLambda, dt);
             const snapCamera = flight !== null || snapCameraNextFrame;
             if (snapCamera) {
               lookAt.copy(desired);
@@ -1076,7 +1129,7 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
                 vehicle: {
                   riding: riding?.vehicle.kind ?? null,
                   near: riding ? null : (nearRideable()?.kind ?? null),
-                  speedKmh: riding ? Math.abs(riding.physics.speedMs) * 3.6 : 0,
+                  speedKmh: riding ? riding.physics.speedMs * 3.6 : 0,
                 },
                 showPhase,
               });
@@ -1261,6 +1314,9 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
         if (blocked) return { status: 'rejected' as const, reason: 'blocked' as const };
         // E mounts/dismounts a nearby bicycle/motorbike first.
         if (riding) {
+          // No bailing out at speed: brake below ~7 km/h first.
+          if (Math.abs(riding.physics.speedMs) > 2)
+            return { status: 'rejected' as const, reason: 'ineligible' as const };
           const kind = riding.vehicle.kind;
           dismount();
           return { status: 'vehicle' as const, kind, riding: false };

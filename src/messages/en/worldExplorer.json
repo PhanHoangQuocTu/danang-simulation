@@ -321,5 +321,9 @@
   "vehicleNearHint": "{vehicle} nearby — press E to ride",
   "dragonShowFire": "Dragon Bridge fire show",
   "dragonShowWater": "Dragon Bridge water spray",
-  "dragonShowClosed": "Dragon Bridge closed for the fire/water show (Fri–Sun 21:00)"
+  "dragonShowClosed": "Dragon Bridge closed for the fire/water show (Fri–Sun 21:00)",
+  "vehicleThrottle": "Throttle",
+  "vehicleBrake": "Brake",
+  "vehicleSpeedLabel": "Speed",
+  "vehicleReverse": "R"
 }

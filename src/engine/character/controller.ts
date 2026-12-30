@@ -41,6 +41,11 @@ export function createCharacterController(state: PlayerRuntimeState, environment
   const moveDir = new Vector3();
   const upAxis = new Vector3(0, 1, 0);
   const physics = GAME_CONFIG.physics;
+  // Jump feel: coyote time (jump shortly after leaving a ledge) and
+  // input buffering (press slightly before landing still jumps).
+  let coyoteTimer = 0;
+  let jumpBufferTimer = 0;
+  let jumpWasHeld = false;
   return {
     update(
       rawDelta: number,
@@ -110,10 +115,16 @@ export function createCharacterController(state: PlayerRuntimeState, environment
       }
 
       const wasGrounded = state.isGrounded;
-      if (isJumping && state.isGrounded) {
+      coyoteTimer = state.isGrounded ? 0.12 : Math.max(0, coyoteTimer - dt);
+      if (isJumping && !jumpWasHeld) jumpBufferTimer = 0.15;
+      else jumpBufferTimer = Math.max(0, jumpBufferTimer - dt);
+      jumpWasHeld = isJumping;
+      if (jumpBufferTimer > 0 && (state.isGrounded || coyoteTimer > 0)) {
         state.velocity.y = physics.jumpVelocity;
         state.isGrounded = false;
         state.landingTimer = 0;
+        coyoteTimer = 0;
+        jumpBufferTimer = 0;
       }
 
       if (!state.isGrounded) {
@@ -157,7 +168,10 @@ export function createCharacterController(state: PlayerRuntimeState, environment
       state.surfaceHeight = surfaceY;
 
       if (nextY <= surfaceY + 0.04 && state.velocity.y <= 0 && prevY >= surfaceY - 0.55) {
-        nextY = surfaceY;
+        // Kerb/step-up (<=0.25 m) eases up over a few frames instead
+        // of snapping; bigger rises (ramps) still track the surface.
+        const rise = surfaceY - prevY;
+        nextY = wasGrounded && rise > 0 && rise <= 0.25 ? prevY + rise * (1 - Math.exp(-dt * 18)) : surfaceY;
         if (!wasGrounded && state.velocity.y < -3.2) {
           state.landingTimer = physics.landingDuration;
           environment.onLanding?.(nextX, surfaceY, nextZ);

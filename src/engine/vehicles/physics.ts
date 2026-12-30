@@ -56,6 +56,8 @@ export interface VehicleInput {
   /** -1 (full right) .. 1 (full left) */
   steer: number;
   reverse: boolean;
+  /** Space handbrake: strong rear brake + sharper turn-in, no reverse. */
+  handbrake?: boolean;
 }
 
 export const MAX_LEAN_RAD = Math.PI / 4;
@@ -146,8 +148,14 @@ export function stepVehicle(
   // sharpest at walking pace and gentle at top speed (bicycle-model yaw:
   // headingRate = speed / wheelbase * tan(steerAngle)).
   const speedFactor = 1 / (1 + Math.abs(speed) / 2.4);
-  const targetSteerRad = steerInput * spec.maxSteerRad * speedFactor;
-  const steerRad = state.steerRad + (targetSteerRad - state.steerRad) * (1 - Math.exp(-dt * 10));
+  // Progressive curve: fine control near centre (joystick), full lock
+  // still available at the edge. Binary keys reach full input either way.
+  const curvedSteer = Math.sign(steerInput) * Math.abs(steerInput) ** 1.35;
+  const targetSteerRad = curvedSteer * spec.maxSteerRad * speedFactor;
+  // Fast attack (responsive turn-in), slightly slower return to centre
+  // so releasing A/D does not snap the bike upright.
+  const steerRate = Math.abs(targetSteerRad) > Math.abs(state.steerRad) ? 14 : 9;
+  const steerRad = state.steerRad + (targetSteerRad - state.steerRad) * (1 - Math.exp(-dt * steerRate));
 
   let accelMs2 = 0;
   if (reversing) {
@@ -175,6 +183,7 @@ export function stepVehicle(
     accelMs2 -= direction * coastShare * coastDecel;
     // Braking is much stronger than coasting and opposes current motion.
     accelMs2 -= direction * brake * spec.brakeDecelMs2;
+    if (input.handbrake) accelMs2 -= direction * spec.brakeDecelMs2 * 0.85;
     // Turning scrubs speed through lateral tyre friction.
     accelMs2 -= direction * spec.turnScrubCoeff * steerInput * steerInput * Math.abs(speed);
   }
@@ -197,7 +206,26 @@ export function stepVehicle(
   // Capped per vehicle; eases back upright going straight/stopped.
   const lateralAccelMs2 = Math.abs(nextSpeedMs * headingRateRadPerSecond);
   const targetLeanRad = clamp(Math.atan(lateralAccelMs2 / GRAVITY_MS2), 0, spec.maxLeanRad) * Math.sign(steerInput);
-  const leanRad = state.leanRad + (targetLeanRad - state.leanRad) * (1 - Math.exp(-dt * 6));
+  const leanRad = state.leanRad + (targetLeanRad - state.leanRad) * (1 - Math.exp(-dt * 8));
 
   return { speedMs: nextSpeedMs, headingRad, leanRad, steerRad };
+}
+
+/** Steady-state turn radius (m) at a speed with full steer input. */
+export function turnRadiusMeters(spec: VehicleSpec, speedMs: number): number {
+  const speedFactor = 1 / (1 + Math.abs(speedMs) / 2.4);
+  const steerRad = spec.maxSteerRad * speedFactor;
+  return spec.wheelbaseMeters / Math.tan(steerRad);
+}
+
+/** Distance to stop from a speed under full brake (m), simulated. */
+export function stoppingDistanceMeters(spec: VehicleSpec, speedMs: number): number {
+  let state: VehicleState = { speedMs, headingRad: 0, leanRad: 0, steerRad: 0 };
+  let distance = 0;
+  const dt = 1 / 120;
+  for (let i = 0; i < 120 * 30 && state.speedMs > 0.01; i++) {
+    distance += state.speedMs * dt;
+    state = stepVehicle(state, { throttle: 0, brake: 1, steer: 0, reverse: false }, spec, dt);
+  }
+  return distance;
 }

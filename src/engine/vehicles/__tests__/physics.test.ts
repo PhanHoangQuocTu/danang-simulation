@@ -4,6 +4,8 @@ import {
   MAX_LEAN_RAD,
   speedKmh,
   stepVehicle,
+  stoppingDistanceMeters,
+  turnRadiusMeters,
   VEHICLE_SPECS,
   type VehicleInput,
   type VehicleSpec,
@@ -152,6 +154,40 @@ describe('vehicle physics', () => {
     expect(speedKmh(motorbike4s)).toBeLessThan(75);
     const bicycle10s = run(createVehicleState(), input({ throttle: 1 }), BICYCLE, 10);
     expect(speedKmh(bicycle10s)).toBeGreaterThan(30); // >> run ~12 km/h
+  });
+
+  it('turn radius grows with speed: tight in town, stable fast', () => {
+    const r30 = turnRadiusMeters(MOTORBIKE, 30 / 3.6);
+    const r60 = turnRadiusMeters(MOTORBIKE, 60 / 3.6);
+    const r100 = turnRadiusMeters(MOTORBIKE, 100 / 3.6);
+    expect(r30).toBeGreaterThan(8);
+    expect(r30).toBeLessThan(15);
+    expect(r60).toBeGreaterThan(r30);
+    expect(r100).toBeGreaterThan(r60);
+    expect(r100).toBeLessThan(45);
+  });
+
+  it('stopping distance from 60 and 100 km/h is sane', () => {
+    const d60 = stoppingDistanceMeters(MOTORBIKE, 60 / 3.6);
+    const d100 = stoppingDistanceMeters(MOTORBIKE, 100 / 3.6);
+    expect(d60).toBeGreaterThan(8);
+    expect(d60).toBeLessThan(22);
+    expect(d100).toBeGreaterThan(d60 * 2);
+    expect(d100).toBeLessThan(60);
+  });
+
+  it('handbrake stops harder than coasting and never reverses', () => {
+    const start: VehicleState = { ...createVehicleState(), speedMs: 15 };
+    const coasted = run(start, input(), MOTORBIKE, 1);
+    const handbraked = run(start, input({ handbrake: true }), MOTORBIKE, 1);
+    expect(handbraked.speedMs).toBeLessThan(coasted.speedMs - 3);
+    expect(run(start, input({ handbrake: true }), MOTORBIKE, 6).speedMs).toBe(0);
+  });
+
+  it('steer returns toward centre when input released', () => {
+    const turned = run({ ...createVehicleState(), speedMs: 10 }, input({ throttle: 1, steer: 1 }), MOTORBIKE, 0.5);
+    const released = run(turned, input({ throttle: 1, steer: 0 }), MOTORBIKE, 0.5);
+    expect(Math.abs(released.steerRad)).toBeLessThan(Math.abs(turned.steerRad) * 0.3);
   });
 
   it('lean magnitude follows atan(v^2/(gR)) and grows with speed', () => {

@@ -192,7 +192,8 @@ export function buildRideables(
     group.add(box(scope, 0.3, 0.025, 0.34, chromeMat, 0, 0.76, -0.52));
     const kickstand = tube(scope, [-0.05, 0.3, -0.14], [-0.3, 0.01, -0.3], 0.014, chromeMat);
     group.add(kickstand);
-    const home = { x: spawn.x - 2.2, z: spawn.z + 3.2, headingRad: Math.PI };
+    // Beside spawn, inside mount radius: prompt visible immediately.
+    const home = { x: spawn.x - 1.9, z: spawn.z + 2.3, headingRad: Math.PI };
     group.position.set(home.x, groundY(home.x, home.z), home.z);
     group.rotation.y = home.headingRad;
     return {
@@ -280,7 +281,7 @@ export function buildRideables(
     // Side stand when parked.
     const stand = tube(scope, [-0.1, 0.32, -0.2], [-0.38, 0.01, -0.34], 0.018, darkMat);
     group.add(stand);
-    const home = { x: spawn.x - 2.8, z: spawn.z + 8.6, headingRad: Math.PI };
+    const home = { x: spawn.x + 2.1, z: spawn.z + 2.6, headingRad: Math.PI };
     group.position.set(home.x, groundY(home.x, home.z), home.z);
     group.rotation.y = home.headingRad;
     return {

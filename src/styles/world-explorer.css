@@ -1519,3 +1519,36 @@
     display: none;
   }
 }
+
+/* Big readable speedometer while riding (movement overhaul). */
+.world-speedometer {
+  position: absolute;
+  right: 1rem;
+  bottom: 6.5rem;
+  z-index: 20;
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  padding: 0.5rem 0.9rem;
+  border-radius: 1rem;
+  background: rgb(2 6 23 / 0.78);
+  color: #f8fafc;
+  pointer-events: none;
+}
+.world-speedometer strong {
+  font-size: 2.6rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.world-speedometer span {
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+@media (max-width: 640px) {
+  .world-speedometer {
+    bottom: 15rem;
+  }
+  .world-speedometer strong {
+    font-size: 2rem;
+  }
+}

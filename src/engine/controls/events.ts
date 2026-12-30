@@ -68,15 +68,13 @@ export function bindWorldInput(
         options.command('escape');
         return;
       }
-      if (
-        options.blocked() ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.altKey ||
-        isInteractiveInputElement(event.target) ||
-        isInteractiveInputElement(document.activeElement)
-      )
-        return;
+      // Text-entry elements swallow keys; a focused HUD *button* must
+      // not: after clicking any panel, WASD driving died until the
+      // canvas was clicked again (owner: experience terrible).
+      const inTextEntry = (el: EventTarget | null) =>
+        el instanceof HTMLElement &&
+        (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+      if (options.blocked() || event.ctrlKey || event.metaKey || event.altKey || inTextEntry(event.target)) return;
       const cameraDirections: Record<string, [number, number]> = {
         KeyI: [0, 1],
         KeyK: [0, -1],

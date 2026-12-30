@@ -321,5 +321,9 @@
   "vehicleNearHint": "{vehicle} ở gần — nhấn E để lên xe",
   "dragonShowFire": "Cầu Rồng phun lửa",
   "dragonShowWater": "Cầu Rồng phun nước",
-  "dragonShowClosed": "Cầu Rồng đóng đường phục vụ phun lửa/nước (T6–CN 21:00)"
+  "dragonShowClosed": "Cầu Rồng đóng đường phục vụ phun lửa/nước (T6–CN 21:00)",
+  "vehicleThrottle": "Ga",
+  "vehicleBrake": "Phanh",
+  "vehicleSpeedLabel": "Tốc độ",
+  "vehicleReverse": "Lùi"
 }

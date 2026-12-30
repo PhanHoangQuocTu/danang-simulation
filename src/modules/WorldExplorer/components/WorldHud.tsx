@@ -838,6 +838,7 @@ const joystickDirectionKeys = [
 
 export function TouchControls({ model: m }: { model: WorldExplorerModel }) {
   const { t } = m;
+  const riding = Boolean(m.snapshot?.vehicle?.riding);
   const joy = m.joystickHandlers;
   const percent = Math.round(m.touch.magnitude * 100);
   // Screen y grows downward, so forward (up on screen) is north.
@@ -873,14 +874,20 @@ export function TouchControls({ model: m }: { model: WorldExplorerModel }) {
               type='button'
               key={action}
               className={`world-touch-action world-touch-${action} ${active ? 'world-active' : ''}`}
-              aria-label={t(action === 'sprint' ? 'touchSprint' : 'jump')}
+              aria-label={
+                riding
+                  ? t(action === 'sprint' ? 'vehicleThrottle' : 'vehicleBrake')
+                  : t(action === 'sprint' ? 'touchSprint' : 'jump')
+              }
               aria-pressed={active}
               {...handlers}
               onPointerCancel={handlers.onPointerUp}
               onLostPointerCapture={handlers.onPointerUp}
             >
               {action === 'sprint' ? <Footprints /> : <ArrowUpCircle />}
-              {t(action === 'sprint' && m.touch.latched ? 'run' : action)}
+              {riding
+                ? t(action === 'sprint' ? 'vehicleThrottle' : 'vehicleBrake')
+                : t(action === 'sprint' && m.touch.latched ? 'run' : action)}
             </button>
           );
         })}
@@ -910,6 +917,17 @@ export function Interactions({ model: m }: { model: WorldExplorerModel }) {
           )}
         </div>
       )}
+      {vehicle?.riding && !m.dialog && (
+        <div
+          className='world-speedometer'
+          data-testid='vehicle-speedometer'
+          role='status'
+          aria-label={t('vehicleSpeedLabel')}
+        >
+          <strong>{Math.abs(Math.round(vehicle.speedKmh))}</strong>
+          <span>km/h{vehicle.speedKmh < -0.5 ? ` · ${t('vehicleReverse')}` : ''}</span>
+        </div>
+      )}
       {vehicleKind && !m.dialog && (
         <div className='ds-surface-card world-interaction-prompt world-eligible' data-testid='vehicle-prompt'>
           <button type='button' onClick={() => m.onCommand('interact')}>
@@ -919,7 +937,6 @@ export function Interactions({ model: m }: { model: WorldExplorerModel }) {
                 {t(vehicle?.riding ? 'vehicleDismount' : 'vehicleMount', {
                   vehicle: t(vehicleKind === 'bicycle' ? 'vehicleBicycle' : 'vehicleMotorbike'),
                 })}
-                {vehicle?.riding ? ` · ${t('vehicleSpeedKmh', { value: Math.round(vehicle.speedKmh) })}` : ''}
               </strong>
               <small>{t(m.profile.showTouchControls ? 'vehicleControlsTouch' : 'vehicleControls')}</small>
             </div>

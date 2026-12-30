@@ -60,7 +60,7 @@ function countingEnvironment(counter: { calls: number }): CharacterEnvironment {
 }
 
 describe('Phase 1 character physics', () => {
-  it('walks and sprints at historical speeds without diagonal speed gain', () => {
+  it('walks and sprints at tuned speeds (2026-12-30 movement overhaul) without diagonal speed gain', () => {
     const straight = player();
     const diagonal = player();
     const a = createCharacterController(straight, environment());
@@ -69,12 +69,12 @@ describe('Phase 1 character physics', () => {
       a.update(1 / 60, { ...keys, forward: true }, noJoystick, noTouch);
       b.update(1 / 60, { ...keys, forward: true, right: true }, noJoystick, noTouch);
     }
-    expect(straight.horizontalSpeed).toBeCloseTo(4.5, 3);
+    expect(straight.horizontalSpeed).toBeCloseTo(3.2, 3);
     expect(diagonal.horizontalSpeed).toBeCloseTo(straight.horizontalSpeed, 3);
     for (let index = 0; index < 120; index++) {
       a.update(1 / 60, { ...keys, forward: true, sprint: true }, noJoystick, noTouch);
     }
-    expect(straight.horizontalSpeed).toBeCloseTo(8.6, 3);
+    expect(straight.horizontalSpeed).toBeCloseTo(6.5, 3);
     expect(straight.animationState).toBe('RUN');
   });
 
