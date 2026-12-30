@@ -61,7 +61,8 @@ export function buildTerrainMesh(
   terrain: TerrainProvider,
   material: THREE.Material,
   riverCorridor?: RiverCorridor,
-  deckCorridors?: readonly DeckCorridor[]
+  deckCorridors?: readonly DeckCorridor[],
+  flattenElevation?: (x: number, z: number, height: number) => number
 ): { mesh: THREE.Mesh; sizeXMeters: number; sizeZMeters: number; segmentsX: number; segmentsZ: number } {
   const isDem = terrain.metadata.isGeographic;
   const spanX = terrain.coverage.maxXMeters - terrain.coverage.minXMeters;
@@ -95,6 +96,10 @@ export function buildTerrainMesh(
       vz <= riverCorridor.maxZMeters &&
       vy < riverCorridor.bankHeightMeters;
     let meshY = inCorridor ? -0.6 : vy;
+    // Route corridor flattening (Han-Bach Dang-Dragon): terrain under
+    // the traversable route follows the designed profile so DSM noise
+    // cannot poke through road/promenade ribbons.
+    if (flattenElevation) meshY = flattenElevation(vx, vz, meshY);
     if (deckCorridors) {
       for (const corridor of deckCorridors) meshY = deckCorridorCappedHeight(vx, vz, meshY, corridor);
     }

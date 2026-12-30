@@ -45,15 +45,15 @@ describe('vehicle physics', () => {
     expect(nearTop.speedMs - 15).toBeGreaterThan(0);
   });
 
-  it('caps speed at 25 km/h for a bicycle and 60 km/h for a motorbike', () => {
-    const bicycle = run(createVehicleState(), input({ throttle: 1 }), BICYCLE, 30);
-    const motorbike = run(createVehicleState(), input({ throttle: 1 }), MOTORBIKE, 30);
+  it('caps speed at 55 km/h for a bicycle and 130 km/h for a motorbike', () => {
+    const bicycle = run(createVehicleState(), input({ throttle: 1 }), BICYCLE, 40);
+    const motorbike = run(createVehicleState(), input({ throttle: 1 }), MOTORBIKE, 60);
     expect(bicycle.speedMs).toBeLessThanOrEqual(BICYCLE.topSpeedMs);
     expect(bicycle.speedMs).toBeGreaterThan(BICYCLE.topSpeedMs * 0.95);
-    expect(speedKmh(bicycle)).toBeCloseTo(25, 0);
+    expect(speedKmh(bicycle)).toBeCloseTo(55, 0);
     expect(motorbike.speedMs).toBeLessThanOrEqual(MOTORBIKE.topSpeedMs);
     expect(motorbike.speedMs).toBeGreaterThan(MOTORBIKE.topSpeedMs * 0.95);
-    expect(speedKmh(motorbike.speedMs)).toBeCloseTo(60, 0);
+    expect(speedKmh(motorbike.speedMs)).toBeCloseTo(130, 0);
   });
 
   it('scrubs speed while turning compared with going straight', () => {
@@ -78,7 +78,7 @@ describe('vehicle physics', () => {
     const coasted = run(start, input(), MOTORBIKE, 1);
     const braked = run(start, input({ brake: 1 }), MOTORBIKE, 1);
     expect(braked.speedMs).toBeLessThan(coasted.speedMs - 2);
-    const stopped = run(start, input({ brake: 1 }), MOTORBIKE, 5);
+    const stopped = run(start, input({ brake: 1 }), MOTORBIKE, 8);
     expect(stopped.speedMs).toBe(0);
   });
 
@@ -144,5 +144,23 @@ describe('vehicle physics', () => {
     expect(hugeStep).toEqual(clampedStep);
     expect(stepVehicle(start, input({ throttle: 1 }), MOTORBIKE, -1)).toEqual(start);
     expect(start).toEqual(createVehicleState());
+  });
+
+  it('motorbike accelerates very fast: 0-60 km/h in about 4 s, bicycle beats running', () => {
+    const motorbike4s = run(createVehicleState(), input({ throttle: 1 }), MOTORBIKE, 4);
+    expect(speedKmh(motorbike4s)).toBeGreaterThan(52);
+    expect(speedKmh(motorbike4s)).toBeLessThan(75);
+    const bicycle10s = run(createVehicleState(), input({ throttle: 1 }), BICYCLE, 10);
+    expect(speedKmh(bicycle10s)).toBeGreaterThan(30); // >> run ~12 km/h
+  });
+
+  it('lean magnitude follows atan(v^2/(gR)) and grows with speed', () => {
+    const slow: VehicleState = { ...createVehicleState(), speedMs: 6 };
+    const fast: VehicleState = { ...createVehicleState(), speedMs: 20 };
+    const slowLean = run(slow, input({ throttle: 1, steer: 1 }), MOTORBIKE, 1.5).leanRad;
+    const fastLean = run(fast, input({ throttle: 1, steer: 1 }), MOTORBIKE, 1.5).leanRad;
+    expect(slowLean).toBeGreaterThan(0.05);
+    expect(fastLean).toBeGreaterThan(slowLean);
+    expect(fastLean).toBeLessThanOrEqual(MAX_LEAN_RAD);
   });
 });

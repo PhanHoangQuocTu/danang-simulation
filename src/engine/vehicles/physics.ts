@@ -13,7 +13,7 @@ export type VehicleKind = 'bicycle' | 'motorbike';
 
 export interface VehicleSpec {
   kind: VehicleKind;
-  /** Hard forward speed cap in m/s (bicycle 25 km/h, motorbike 60 km/h). */
+  /** Hard forward speed cap in m/s (bicycle 55 km/h, motorbike 130 km/h). */
   topSpeedMs: number;
   /** Engine/pedal acceleration at standstill in m/s²; fades to 0 at top speed. */
   maxAccelMs2: number;
@@ -34,8 +34,8 @@ export interface VehicleSpec {
   dragCoeff: number;
   /** Turn scrub: decel = coeff * steerInput² * |speed| (lateral friction). */
   turnScrubCoeff: number;
-  /** Lean target = coeff * speed * steerInput, capped at MAX_LEAN_RAD. */
-  leanCoeff: number;
+  /** Max lean into a turn in radians (motorbike ~45 deg, bicycle ~35 deg). */
+  maxLeanRad: number;
 }
 
 export interface VehicleState {
@@ -58,40 +58,45 @@ export interface VehicleInput {
   reverse: boolean;
 }
 
-export const MAX_LEAN_RAD = 0.5;
+export const MAX_LEAN_RAD = Math.PI / 4;
+const GRAVITY_MS2 = 9.81;
 /** A single physics step never integrates more than this, however large dt is. */
 export const MAX_STEP_SECONDS = 0.1;
 
 export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
   bicycle: {
     kind: 'bicycle',
-    topSpeedMs: 25 / 3.6,
-    maxAccelMs2: 1.7,
-    brakeDecelMs2: 3.5,
+    // Owner spec 2026-12-30: bicycle 50-60 km/h, clearly faster than
+    // walking (~5 km/h) and running (~12 km/h).
+    topSpeedMs: 55 / 3.6,
+    maxAccelMs2: 2.6,
+    brakeDecelMs2: 4.5,
     wheelbaseMeters: 1.05,
     maxSteerRad: 0.55,
     maxReverseMs: 0,
     reverseAccelMs2: 0,
     rollingDecelMs2: 0.25,
     engineBrakeDecelMs2: 0,
-    dragCoeff: 0.004,
-    turnScrubCoeff: 0.12,
-    leanCoeff: 0.06,
+    dragCoeff: 0.003,
+    turnScrubCoeff: 0.06,
+    maxLeanRad: 0.61,
   },
   motorbike: {
     kind: 'motorbike',
-    topSpeedMs: 60 / 3.6,
-    maxAccelMs2: 3.2,
-    brakeDecelMs2: 6,
+    // Owner spec 2026-12-30: very fast acceleration, 120-140 km/h
+    // top speed on a straight (0-60 km/h in about 4 s).
+    topSpeedMs: 130 / 3.6,
+    maxAccelMs2: 5.6,
+    brakeDecelMs2: 7.5,
     wheelbaseMeters: 1.3,
     maxSteerRad: 0.5,
     maxReverseMs: 2,
     reverseAccelMs2: 1.6,
     rollingDecelMs2: 0.35,
     engineBrakeDecelMs2: 0.45,
-    dragCoeff: 0.0025,
-    turnScrubCoeff: 0.18,
-    leanCoeff: 0.045,
+    dragCoeff: 0.0016,
+    turnScrubCoeff: 0.08,
+    maxLeanRad: MAX_LEAN_RAD,
   },
 };
 
@@ -140,7 +145,7 @@ export function stepVehicle(
   // angle shrinks as speed rises, so heading change per metre travelled is
   // sharpest at walking pace and gentle at top speed (bicycle-model yaw:
   // headingRate = speed / wheelbase * tan(steerAngle)).
-  const speedFactor = 1 / (1 + Math.abs(speed) / 3.5);
+  const speedFactor = 1 / (1 + Math.abs(speed) / 2.4);
   const targetSteerRad = steerInput * spec.maxSteerRad * speedFactor;
   const steerRad = state.steerRad + (targetSteerRad - state.steerRad) * (1 - Math.exp(-dt * 10));
 
@@ -186,9 +191,12 @@ export function stepVehicle(
   const headingRateRadPerSecond = (nextSpeedMs / spec.wheelbaseMeters) * Math.tan(steerRad);
   const headingRad = wrapAngle(state.headingRad + headingRateRadPerSecond * dt);
 
-  // Lean into the turn in proportion to speed and steer, capped, easing back
-  // to upright when travelling straight or stopped.
-  const targetLeanRad = clamp(spec.leanCoeff * nextSpeedMs * steerInput, -MAX_LEAN_RAD, MAX_LEAN_RAD);
+  // Lean INTO the turn from real two-wheeler physics:
+  // lean = atan(v^2 / (g * R)) with turn radius R = v / yawRate, i.e.
+  // atan(|v * yawRate| / g), signed by steer (left turn leans left).
+  // Capped per vehicle; eases back upright going straight/stopped.
+  const lateralAccelMs2 = Math.abs(nextSpeedMs * headingRateRadPerSecond);
+  const targetLeanRad = clamp(Math.atan(lateralAccelMs2 / GRAVITY_MS2), 0, spec.maxLeanRad) * Math.sign(steerInput);
   const leanRad = state.leanRad + (targetLeanRad - state.leanRad) * (1 - Math.exp(-dt * 6));
 
   return { speedMs: nextSpeedMs, headingRad, leanRad, steerRad };

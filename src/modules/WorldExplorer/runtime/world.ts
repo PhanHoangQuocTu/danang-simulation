@@ -387,7 +387,11 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
       terrain,
       // Bach Dang segment colliders + presentation-surface lift
       // (v4: no walking through railing/furniture/walls, no sunk feet).
-      colliders: [...(world.gisLayer?.bachDang?.colliders ?? []), ...(world.gisLayer?.underpassColliders ?? [])],
+      colliders: [
+        ...(world.gisLayer?.bachDang?.colliders ?? []),
+        ...(world.gisLayer?.underpassColliders ?? []),
+        ...(world.gisLayer?.routeColliders ?? []),
+      ],
       groundLiftMeters: world.gisLayer
         ? (x: number, z: number) => {
             const sample = terrain.sampleElevation(x, z);
@@ -706,6 +710,7 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
               const colliders = [
                 ...(world.gisLayer?.bachDang?.colliders ?? []),
                 ...(world.gisLayer?.underpassColliders ?? []),
+                ...(world.gisLayer?.routeColliders ?? []),
               ];
               if (colliders.length > 0) {
                 const resolved = resolveStaticColliders(nextX, nextZ, 0.55, colliders);
@@ -745,7 +750,9 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
                 (Math.PI * 2);
               riding.vehicle.setWheelSpin(riding.wheelSpin);
               riding.vehicle.group.position.set(state.position.x, state.position.y, state.position.z);
-              riding.vehicle.group.rotation.set(0, physics.headingRad, physics.leanRad, 'YXZ');
+              // Lean sign: physics leanRad>0 = lean left; three.js rotation.z>0
+              // tilts the top toward -X (right when facing +Z), so negate.
+              riding.vehicle.group.rotation.set(0, physics.headingRad, -physics.leanRad, 'YXZ');
             } else if (!blocked && !flight) {
               controller.update(dt, keyboard, joystick, actions);
             }
@@ -759,7 +766,7 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
                 state.position.y + riding.vehicle.seatHeightMeters - 0.85,
                 state.position.z + Math.cos(heading) * riding.vehicle.seatForwardMeters
               );
-              characterRig.root.rotation.set(0, state.rotationY, riding.physics.leanRad, 'YXZ');
+              characterRig.root.rotation.set(0, state.rotationY, -riding.physics.leanRad, 'YXZ');
             } else {
               updateHumanoidAnimation(characterRig, state, timers, dt);
               characterRig.root.position.copy(state.position);

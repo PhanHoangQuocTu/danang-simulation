@@ -36,6 +36,7 @@ import type { DanangGisData } from './data-assets';
 import { buildTrafficSystem, type TrafficSystem } from './traffic-scene';
 import { buildEastBank } from './east-bank';
 import { bachDangCentreline, BACH_DANG_LEVEL_Y } from './bach-dang';
+import { buildRouteCompletion } from './route';
 import type { StaticCollider } from '@/engine/character/colliders';
 
 /**
@@ -133,6 +134,8 @@ export interface GisLayerResult {
   readonly bridgeDeckSurfaces: readonly BridgeDeckSurface[];
   /** East-bank Love Bridge / Marina ship / carp-dragon statue. */
   readonly eastBank: import('./east-bank').EastBankResult | null;
+  /** Han-Bach Dang-Dragon route railing colliders (north stretch). */
+  readonly routeColliders: readonly import('@/engine/character/colliders').StaticCollider[];
   /** Bach Dang underpass (ham chui) wall colliders. */
   readonly underpassColliders: readonly import('@/engine/character/colliders').StaticCollider[];
 }
@@ -499,6 +502,9 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
   const bachDang = buildBachDangSegment(scope, normalized.roads, frontage, eastBank, sampleElevation);
   if (bachDang !== null) group.add(bachDang.group);
 
+  const routeCompletion = buildRouteCompletion(scope);
+  group.add(routeCompletion.group);
+
   const traffic = buildTrafficSystem(scope, normalized.roads, sampleElevation);
   if (traffic !== null) group.add(traffic.group);
 
@@ -689,5 +695,6 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
     },
     eastBank: eastBankScene,
     underpassColliders,
+    routeColliders: routeCompletion.colliders,
   };
 }

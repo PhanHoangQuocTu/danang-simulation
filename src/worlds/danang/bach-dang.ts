@@ -5,6 +5,7 @@ import { geoToWorld } from '@/engine/geospatial/core';
 import { buildBuildingGeometry, mergeGeometries, paintGeometry, type ElevationSampler } from '@/engine/gis/geometry';
 import type { GisBuilding, GisPoint, GisRoad } from '@/engine/gis/type';
 import { DANANG_GEO_REFERENCE } from './georeference';
+import { routeCorridorFactor, routeFlattenedElevation } from './route';
 
 /**
  * Bach Dang entry segment (2026-12-28, project-owner decision).
@@ -199,7 +200,11 @@ function flatBlendFactor(x: number, z: number): number {
 /** Elevation with the segment corridor flattened to BACH_DANG_LEVEL_Y. */
 export function bachDangFlattenedElevation(x: number, z: number, terrainY: number): number {
   const factor = flatBlendFactor(x, z);
-  return terrainY + (BACH_DANG_LEVEL_Y - terrainY) * factor;
+  const segment = terrainY + (BACH_DANG_LEVEL_Y - terrainY) * factor;
+  // Han -> Bach Dang -> Dragon route corridor (2026-12-30): the full
+  // traversable route follows its designed profile, not raw DSM.
+  if (routeCorridorFactor(x, z) > factor) return routeFlattenedElevation(x, z, segment);
+  return segment;
 }
 
 /**
@@ -208,7 +213,7 @@ export function bachDangFlattenedElevation(x: number, z: number, terrainY: numbe
  * corridor instead of bobbing with DSM noise.
  */
 export function bachDangGroundLiftMeters(x: number, z: number, terrainY?: number): number {
-  if (terrainY !== undefined && flatBlendFactor(x, z) > 0) {
+  if (terrainY !== undefined && (flatBlendFactor(x, z) > 0 || routeCorridorFactor(x, z) > 0)) {
     return bachDangFlattenedElevation(x, z, terrainY) + 0.18 - terrainY;
   }
   const inside =
