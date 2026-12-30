@@ -1,145 +1,254 @@
 # AGENTS.md
 
-Instructions for AI coding agents (Codex, Claude Code and others) working in this repository.
-Claude Code reads `CLAUDE.md`, which imports this file. Keep the two in sync by editing only this one.
+Single source of truth for **all** AI coding agents (Claude Code, Codex, Antigravity, Copilot, Cursor, and others) working in this repository.
+Claude Code loads `CLAUDE.md`, which imports `@AGENTS.md`. Keep shared engineering rules here so every agent follows the exact same standard.
 
-## What this repo is
+---
 
-**Da Nang 3D Open World**, built on a reusable Next.js frontend foundation: App Router, React 19, TypeScript 7 (strict), Tailwind v4, shadcn/ui, next-intl (`en`, `vi`), TanStack Query, Zustand, Storybook, Vitest, Docker, CI. The homepage renders the Phase 1–10 synthetic simulation. Preserve `src/modules/Health` as operational functionality. API domain patterns are documented in `docs/API_INTEGRATIONS.md`.
+## 1. Mission & Quality Bar
 
-## Commands
+**Da Nang 3D Open World** is a browser-based interactive 3D digital twin of Da Nang, Vietnam, built on a production Next.js frontend foundation (`Next.js 16`, `React 19`, `TypeScript 7` strict, `Tailwind v4`, `shadcn/ui`, `next-intl` `en`/`vi`, `TanStack Query`, `Zustand`, `Three.js` + `postprocessing` + `three-mesh-bvh`, `Storybook 11`, `Vitest 5`, `Playwright`, `Biome 2.6`, `gltf-transform`).
 
-Package manager is **pnpm 12** (pinned in `package.json`, enable with `corepack enable`). Node 22.
+Every AI agent must operate at a **Senior Software Engineer** bar:
+
+- **Real-world accuracy first:** Visuals, proportions, architecture, road geometry, lighting, and place facts must match real, up-to-date Da Nang references — never guessed or fabricated.
+- **Playable, stable, smooth experience:** Visual polish, camera feel, movement/collision, day/night/weather atmosphere, and HUD ergonomics are top-priority acceptance criteria, targeting smooth 60 fps.
+- **Zero-slop architecture:** Modular, strictly typed, centralized configuration and reusable assets — no god-files, no copy-pasted logic, no magic numbers, no quick hacks.
+- **Zero errors, zero warnings:** Every automated gate and the real browser console must be clean before declaring work complete.
+
+Preserve `src/modules/Health` as operational boilerplate functionality. API domain patterns live in `docs/API_INTEGRATIONS.md`. Full operational checklists and templates live in `docs/architecture/AI_ENGINEERING_PLAYBOOK.md`.
+
+---
+
+## 2. Mandatory 7-Stage AI Development Workflow
+
+Do **not** jump straight into editing files. Follow all seven stages in order for every non-trivial task:
+
+### Stage 1 — Reality-First Research (Mandatory BEFORE any Da Nang visual/spatial work)
+
+Before designing, modeling, placing, or styling any Da Nang landmark, bridge, street, intersection, waterfront, park, building, vehicle, or environment detail:
+
+1. **Gather current real-world references first:** Search for and inspect the latest real photos, street-level/aerial views, OpenStreetMap/WGS84 coordinates, real metric dimensions (span, width, lane count, height, elevation), architectural materials/colors, night LED/lighting patterns, and signage for that exact location.
+2. **State provenance explicitly:** Separate **verified real-world facts** (coordinates, dimensions, official names, observed layouts) from **visual estimates** or **synthetic fallbacks**. Never label synthetic geometry or fallback values as surveyed/verified data.
+3. **Use real metric scale and coordinates:** `1 world unit = 1 meter`, ENU frame (`+X East, +Y Up, -Z North`) via Phase 12 georeferencing (`src/worlds/danang/georeference.ts`). Never invent arbitrary scales or fabricate observations/weather defaults.
+
+### Stage 2 — Reuse-First & Ecosystem Discovery
+
+Always evaluate solutions in this strict priority order before writing new code:
+
+1. **Reuse existing repository modules first:** Check `src/components/`, `src/world-assets/`, `src/engine/`, `src/world-core/`, `src/worlds/danang/`, `src/hooks/`, and `src/utils/`. Extend or parameterize existing prefabs/components rather than duplicating them.
+2. **Check `shadcn/ui` for UI primitives:** For dialogs, drawers, popovers, selects, sliders, tabs, tooltips, command palettes, etc., install via `pnpm dlx shadcn@latest add <name> --overwrite` and wrap in `src/components/` rather than hand-building accessible primitives.
+3. **Check proven, mainstream npm packages:** If a genuinely needed capability is missing (e.g., 3D post-processing, BVH raycasting, glTF optimization), prefer widely adopted, actively maintained, zero-vulnerability libraries used in production Three.js/Next.js projects. **Ask the user before adding new dependencies, environment variables, or locales.**
+4. **Write custom code last:** Only build custom implementations when existing repo code, `shadcn/ui`, and proven packages do not cleanly fit.
+
+### Stage 3 — Senior Architecture & Centralization Design
+
+Before editing multiple files, design the change against the repository's 5-layer architecture (`docs/architecture/BASE_ARCHITECTURE_BLUEPRINT.md`):
+
+- **Respect strict dependency boundaries** (enforced automatically by `src/world-core/__tests__/architecture-boundaries.test.ts`):
+  - `src/engine/` → pure Three.js / math / physics / rendering runtime. **Must NEVER import React, Next.js, or `src/worlds/*`.**
+  - `src/world-core/` → generic contracts (`WorldDefinition`, `ZoneModule`, `SimulationSystem`), registries (`PrefabRegistry`, `AssetSwapRegistry`, `ImageryRegistry`), reusable `SystemPipeline`, `SurfaceResolver`, `WorldEventBus`, `WorldAssetManager`. **Must NEVER import React, Next.js, or `src/worlds/*`.**
+  - `src/world-assets/` → centralized, versatile, reusable 3D props, geometry/material catalogs, LOD builders, and shared prefabs.
+  - `src/worlds/danang/` → Da Nang composition, DEM/GIS loaders, city systems, surfaces, asset manifest/mounts, exposed to UI strictly through the barrel `@/worlds/danang`.
+  - `src/modules/WorldExplorer/` → thin React/Zustand HUD + runtime bridge. **Zero deep imports into `src/worlds/danang/*`; import only from `@/worlds/danang`.**
+- **Keep modules small, cohesive, and SOLID:** Decompose simulation loops into `SimulationSystem` units registered in `SystemPipeline`, walk/drive surface checks into `SurfaceResolver`, cross-module notifications into `WorldEventBus`, and HUD UI into focused widgets backed by `createWorldHudStore`. Avoid god-files.
+
+### Stage 4 — Implementation, Style System & Asset Engineering
+
+- **Centralized configuration (zero scattered magic numbers):** Put constants in `const.ts`, configs in `config/`, enums in `enum.ts`, types in `type.ts`, and pure shared helpers in `utils/`. Never duplicate math, thresholds, or layout constants across files (see Section 5 & `docs/architecture/CONFIG_OWNERSHIP.md`).
+- **Design & Style System (`DESIGN.md`, `docs/architecture/STYLE_ARCHITECTURE.md`):**
+  - WorldExplorer HUD uses scoped dark-glass tokens in `src/styles/world-tokens.css` and `src/styles/world-explorer.css`. **Zero hardcoded hex colors** in `world-explorer.css` — add a semantic token first.
+  - App/Health/shadcn UI uses `src/styles/tokens.css` and Tailwind v4. Do not bleed WorldExplorer styles into Health or vice versa.
+  - Enforce WCAG >= 4.5:1 text contrast over bright sky, touch targets >= 32px desktop / >= 40px mobile, `prefers-reduced-motion`, and `prefers-reduced-transparency`.
+- **Centralized, Versatile 3D Assets (`docs/architecture/ASSET_UPGRADE_WORKFLOW.md`, `docs/architecture/REUSABLE_ELEMENT_SYSTEM.md`):**
+  - Shared catalogs own GPU geometries/materials; instances borrow them (flyweight + `InstancedMesh` + LOD). Register all owned GPU resources in `ResourceScope` before attaching to scenes and dispose cleanly on teardown.
+  - Prefer procedural-to-`.glb` hot-swap via `public/assets/danang/manifest.json` and `AssetSwapRegistry` (`WorldAssetManager` handles Draco + KTX2 + BVH automatically). Optimize `.glb` assets with `pnpm assets:optimize`.
+  - Keep dense terrain/structural raycasts accelerated via `three-mesh-bvh`, and use selective bloom (`PostProcessingPipeline`) for night/fire highlights without washing out daytime contrast.
+
+### Stage 5 — Automated Verification Gates (Zero Errors, Zero Warnings)
+
+Run and read the **full** output of:
+
+1. `pnpm lint` (`biome lint . --error-on-warnings`)
+2. `pnpm format:check` (`biome format .`)
+3. `pnpm type-check` (`next typegen && tsc --noEmit --incremental false`)
+4. `pnpm test` (Vitest dual `node` + `dom` projects, including `architecture-boundaries.test.ts`)
+5. `pnpm build` when routes, config, metadata, env, or runtime bundles changed
+6. `pnpm build-storybook` when any UI component or `*.stories.tsx` changed
+7. `pnpm audit --prod` when dependencies changed
+
+Or run `pnpm check` / `pnpm verify`. **Zero errors and zero warnings** is mandatory — code that "works" with warnings is **NOT done**.
+
+### Stage 6 — Mandatory Visual Inspection & Real Playtest Gate (PASS Criteria)
+
+For **any** change affecting 3D visuals, terrain, landmarks, lighting, shaders, physics, collision, vehicles, camera, HUD, styling, or i18n:
+
+1. **Automated browser E2E:** Run `pnpm e2e` (Playwright WebGL QA in `e2e/world-explorer.spec.ts`), and add/update E2E assertions when adding major viewpoints or user flows.
+2. **Direct visual & interactive playtest in a real browser:** Launch `pnpm dev` (or `pnpm start`), open the real app, and verify:
+   - **Visual fidelity vs. real references:** Inspect the affected QA viewpoints (`?view=<name>` from `src/modules/WorldExplorer/qa-views.ts`), both **daytime** and **nighttime** (`?time=21:00`), checking silhouette, proportions, materials, lighting, bloom, and z-fighting/clipping.
+   - **Playability & stability:** Actively move/sprint/jump, orbit/zoom camera, test collisions/ramps/bridges/underpasses, test vehicle riding if touched, switch weather/time/landmarks, toggle HUD panels/minimap, and test both `/en` and `/vi` (plus desktop and mobile viewports for UI changes).
+   - **Runtime cleanliness:** **0 browser console errors, 0 uncaught page errors, 0 WebGL/shader warnings**, smooth responsiveness, and clean disposal on route/mode switches (e.g., default DEM/GIS vs `?terrain=synthetic`).
+   - Stop any dev server you started afterwards.
+3. **Honest verification reporting:** Never fake or infer a visual/playtest pass. If the current execution environment blocks browser/WebGL/network access, explicitly mark the visual/playtest gate as **`NOT VERIFIED (environment blocked)`** and list the exact URLs/viewpoints the user or CI must verify.
+
+### Stage 7 — Independent QA / Tester Role Sign-Off (Adversarial Verification Gate)
+
+Never rubber-stamp your own implementation. Before declaring any non-trivial task complete, **switch into the independent Senior QA & Playtest Engineer role** (or delegate to the dedicated read-only `qa-verifier` agent in `.claude/agents/qa-verifier.md` / `.github/agents/qa-verifier.agent.md`):
+
+1. **Adversarial mindset:** Act as a separate QA engineer trying to **break** the change, not confirm it works. Audit the actual `git diff` (not your memory/summary) for regressions, edge cases, architecture leaks, GPU disposal bugs, missing tests, and real-world Da Nang mismatches.
+2. **Verify test depth, not just green ticks:** Ensure new or changed logic has real behavioral unit/regression tests (happy path, boundary values, invalid/error states) and Playwright E2E coverage for major user flows or viewpoints. Reject tautological mocks.
+3. **Hunt edge cases:** Actively probe rapid UI toggles, mid-flight landmark cancellation, weather API error fallbacks, bridge/ramp/tunnel boundary collisions, extreme camera angles, keyboard-only navigation (`Tab`/`Enter`/`Esc`), mobile viewports (`390×844`), `prefers-reduced-motion`, and mode switching (`/vi` ↔ `/vi?terrain=synthetic` ↔ `/health`).
+4. **Emit a strict QA verdict (see `docs/architecture/AI_ENGINEERING_PLAYBOOK.md` Section 6):**
+   - `VERDICT: PASS` — All applicable automated gates AND required real-browser/playtest checks ran cleanly with **0 errors, 0 warnings, and 0 P0/P1 defects**.
+   - `VERDICT: FAIL` — Any gate failed or any P0/P1 defect was found → **loop back to Stage 4**, fix every defect, and re-run verification before finishing.
+   - `VERDICT: BLOCKED` — Code/automated gates passed, but required browser/WebGL/network playtest could not execute in the current environment → report `BLOCKED` honestly with exact URLs/viewpoints for the user or CI (never downgrade `BLOCKED` to `PASS`).
+
+---
+
+## 3. Commands & Runtime Environment
+
+Package manager is **pnpm 12** (`pnpm@12.14.0`, pinned in `package.json`, enable with `corepack enable`). Runtime is **Node 26.x** (`.nvmrc`: `26.14.0`).
 
 | Task | Command |
 | --- | --- |
 | Install | `pnpm install` |
 | Dev server | `pnpm dev` (<http://localhost:3000>, copy `.env.example` to `.env.local` first) |
-| Lint / format | `pnpm lint`, `pnpm format:check`, fix with `pnpm lint:fix` and `pnpm format:fix` |
+| Lint / format | `pnpm lint`, `pnpm format:check` (fix: `pnpm lint:fix`, `pnpm format:fix`) |
 | Types | `pnpm type-check` |
-| Tests | `pnpm test` (one file: `pnpm exec vitest run path/to/file.test.ts`) |
-| Everything quick | `pnpm check` (lint + type-check + test) |
-| Production build | `pnpm build` |
+| Unit / boundary tests | `pnpm test` (single file: `pnpm exec vitest run path/to/file.test.ts`) |
+| Quick gate | `pnpm check` (`lint` + `format:check` + `type-check` + `test`) |
+| Full verify | `pnpm verify` (`check` + `build`) |
+| Production build & start | `pnpm build` (`node scripts/run-framework.mjs next build`), `pnpm start` (`node scripts/start-standalone.mjs`) |
 | Storybook | `pnpm storybook` (port 6006), `pnpm build-storybook` |
+| Browser E2E (Playwright) | `pnpm e2e` |
+| 3D Asset optimization | `pnpm assets:optimize <in.glb> <out.glb>` (`gltf-transform` Draco + WebP) |
 
-Run commands non-interactively. Do not start long-running servers without stopping them afterwards.
+Run commands non-interactively. Always stop background servers before finishing.
 
-## Definition of done
+---
 
-Before saying a change is finished, run and read the output of:
-
-1. `pnpm lint`, `pnpm format:check`, `pnpm type-check`, `pnpm test`
-2. `pnpm build` when routes, config, metadata or env changed
-3. `pnpm build-storybook` when a component or story changed
-
-The project must stay at **zero errors and zero warnings** in all of these and in the browser console. A change that only "works" while printing warnings is not done. For UI changes, open the page (or the story) in a browser and check the console.
-
-## Architecture map
+## 4. Architecture Map
 
 ```text
-src/app/            routes only: layouts, pages, metadata, route handlers (api/), manifest, robots, sitemap, OG images
-src/api/            axios clients + one folder per domain: keys.ts requests.ts queries.ts mutations.ts type.ts index.ts
-src/components/ui/  shadcn/ui (generated) + a *.stories.tsx next to each component
-src/components/     form-field, layouts, providers, seo, common, utilities (app-owned components)
-src/constants/      const.ts, env.ts (zod-validated), routes.ts
-src/enums/enum.ts   shared enums
-src/types/          type.ts (shared types), translation.ts (message typing)
-src/hooks/          generic hooks, barrel `@/hooks`
-src/i18n/           routing, request, navigation
-src/lib/            cn(), seo.ts, og-image.tsx, theme.ts, cookies, validation
-src/messages/       index.ts (registry + locale parity check) and <locale>/<namespace>.json
-src/modules/        page-level UI (Health is the example); pages in src/app stay thin
-src/stores/         Zustand (session, modal)
-src/utils/          number, date, string, object, array, api-error, common
-src/proxy.ts        next-intl locale negotiation (Next 16 renamed middleware.ts to proxy.ts)
+src/app/                 Thin App Router routes only: layouts, pages, metadata, API route handlers, SEO/OG
+src/api/                 Axios clients (request, requestInternal, requestAuth) + domain folders
+src/components/ui/       shadcn/ui primitives (generated) + co-located *.stories.tsx
+src/components/          App-owned wrappers & shared UI: form-field, layouts, providers, seo, common, utilities
+src/config/              Site/SEO config (site.ts), fonts (fonts.ts)
+src/constants/           const.ts, env.ts (Zod-validated), routes.ts
+src/enums/enum.ts        Shared enums
+src/types/               Shared types (type.ts, translation.ts)
+src/hooks/               Generic React hooks (barrel `@/hooks`; never export server hooks here)
+src/i18n/                routing.ts, request.ts, navigation.ts
+src/lib/                 cn(), seo.ts, og-image.tsx, theme.ts, cookies, validation
+src/messages/            index.ts (registry + strict locale parity) + <locale>/<namespace>.json
+src/stores/              Global Zustand stores (session, modal)
+src/styles/              globals.css, tokens.css (app/shadcn), world-tokens.css & world-explorer.css (HUD)
+src/utils/               Pure helpers: number, date, string, object, array, api-error, common
+src/proxy.ts             next-intl locale negotiation (Next 16 proxy convention)
+
+src/engine/              Generic 3D engine (Three.js runtime, camera, controls, physics, rendering, imagery) — NO React/Next/city
+src/world-core/          Generic world contracts, SystemPipeline, SurfaceResolver, WorldEventBus, AssetManager, Registries — NO React/Next/city
+src/world-assets/        Centralized reusable 3D prefabs, geometry/material catalogs, LOD & prop builders
+src/worlds/danang/       Da Nang digital twin composition, DEM/GIS loaders, systems/, surfaces.ts, asset-manifest.ts, public barrel `index.ts`
+src/modules/WorldExplorer/ Immersive homepage viewport, decomposed HUD widgets, hooks/, store/useWorldHudStore.ts, runtime/, qa-views.ts
+src/modules/Health/      Operational health page (preserve intact)
+
+public/assets/danang/    Versioned .glb/.ktx2/.webp assets + manifest.json (hot-swap registry)
+public/data/danang/      Externalized static DEM/GIS JSON payloads (dem-pilot.json, gis-pilot.json)
+public/{draco,basis}/    Local Draco & Basis/KTX2 transcoder binaries
+e2e/                     Playwright WebGL & UX end-to-end tests
+docs/architecture/       Blueprints, playbooks, asset workflow, config/style/imagery ownership docs
 ```
 
-## Conventions
+---
 
-- Alias `@/*` is `src/*`. Single quotes, 2 spaces, 120 columns, formatted by Biome (not Prettier or ESLint).
-- Shared types go in `type.ts`, enums in `enum.ts`, constants in `const.ts`. A feature may keep its own next to its code.
-- Components `PascalCase.tsx`, hooks `useCamelCase.ts`, utils `lowercase.ts`, tests in `__tests__/`.
-- Pages in `src/app` are thin: build metadata and render a component from `src/modules`. Locale is resolved centrally via `next/root-params` in `src/i18n/request.ts`.
-- Prefer Server Components. Add `'use client'` only where state, effects or browser APIs are needed.
-- Do not add dependencies unless the task needs them. Check whether the repo already has an equivalent.
-- Do not leave debug code, commented-out code, or `any` without a reason.
+## 5. Centralization Ownership Matrix
 
-## Translations (strictly typed)
+Never scatter constants, types, assets, or utility math across feature files. Place them in their single owner (see `docs/architecture/CONFIG_OWNERSHIP.md`):
 
-- Use `useTranslations` from `@/hooks` in Client Components and `useTranslationsServer` from `@/hooks/useTranslationsServer` on the server (pass `locale` inside `generateMetadata`). Never import `useTranslations` or `getTranslations` from `next-intl` directly; Biome fails on it.
-- Never hardcode user-visible strings. Add them to `src/messages/en/<ns>.json` **and every other locale** in the same change. A missing or extra key in any locale breaks `pnpm type-check` (error lists `missing` / `extra`). ICU placeholders must match across locales (tested).
-- New namespace or locale: register it in `src/messages/index.ts` (and `LOCALES`, `LOCALE_LABELS`, `LOCALE_OG` in `src/i18n/routing.ts` for a locale).
-- Use `Link`, `useRouter`, `usePathname` from `@/i18n/navigation`, not `next/navigation`.
-- Do not export `useTranslationsServer` from the `@/hooks` barrel: it would pull `next-intl/server` into client bundles.
-- Pass an explicit locale to server translations in Route Handlers and Server Actions; `next/root-params` is unavailable in those contexts.
+| Concern | Single Owner | Rule |
+| --- | --- | --- |
+| App constants / env / routes | `src/constants/{const,env,routes}.ts` | Read env strictly via `env`; no direct `process.env` in app code |
+| Site metadata & fonts | `src/config/{site,fonts}.ts` | No world physics or runtime logic |
+| Shared enums & types | `src/enums/enum.ts`, `src/types/type.ts` | Feature-local types stay in `<feature>/type.ts` |
+| Pure shared functions | `src/utils/*.ts` | Unit-tested in `src/utils/__tests__/`; use `bignumber.js` for exact decimals |
+| Engine physics / camera / raster defaults | `src/engine/core/const.ts`, `src/engine/imagery/const.ts` | Pure engine only; no city or React imports |
+| Da Nang coordinates, solar, bridges, terrain | `src/worlds/danang/{const,georeference,surfaces,data-sources}.ts` | Single city source; never duplicate bridge/road heights in HUD or systems |
+| Reusable 3D props, materials & `.glb` mounts | `src/world-assets/`, `src/worlds/danang/asset-manifest.ts`, `public/assets/danang/manifest.json` | Shared catalogs own GPU memory; instances borrow via prefabs/instancing |
+| HUD design tokens & styles | `src/styles/world-tokens.css`, `src/styles/world-explorer.css` | 0 hardcoded hex colors; scoped under `.world-explorer` |
+| App/shadcn design tokens | `src/styles/tokens.css`, `src/styles/globals.css` | Shared Tailwind v4 + shadcn semantic tokens |
+| QA camera viewpoints | `src/modules/WorldExplorer/qa-views.ts` | Single source for `?view=<name>` visual QA & Playwright tests |
 
-## API layer
+---
 
-- The browser never calls the real backend. Browser code uses `getApiRequestClient()` (BFF at `/api/*`); server code uses the direct `request` client. The real URL is `NEXT_PUBLIC_API_URL`.
-- New domain: `src/api/<domain>/{keys,requests,queries,mutations,type,index}.ts` plus a mirroring Route Handler `src/app/api/<domain>/route.ts`. Follow `docs/API_INTEGRATIONS.md`; the Health domain demonstrates reusable queries and internal requests.
-- Errors reaching callers are normalised `IApiError` (`status`, `message`, `code`, `details`).
-- Token refresh is opt-in through `setRefreshTokenHandler`. There is no auth provider by design.
+## 6. Coding Conventions & Framework Rules
 
-## SEO
+### General TypeScript & Next.js
+- Alias `@/*` maps to `src/*`. Single quotes, 2 spaces, 120 columns, formatted by **Biome 2.6** (not Prettier/ESLint).
+- Naming: Components `PascalCase.tsx`, hooks `useCamelCase.ts`, utilities `lowercase.ts`, tests in `__tests__/`.
+- Pages in `src/app/` stay thin (metadata + render from `src/modules/`). Locale resolves centrally via `next/root-params` in `src/i18n/request.ts`.
+- Prefer Server Components; add `'use client'` only where state, effects, or browser/WebGL APIs are needed.
+- Never leave debug `console.log`, dead/commented-out code, or unjustified `any`.
+- Next.js 16 has breaking changes vs older training data — consult `node_modules/next/dist/docs/` before writing unfamiliar Next.js APIs.
 
-- Every page exports `generateMetadata` that returns `buildMetadata({ locale, path, title, description, noIndex? })` from `src/lib/seo.ts`. Do not hand-write `openGraph` or `alternates`: Next replaces nested objects, so partial ones lose data.
-- Indexable pages must be added to `INDEXABLE_ROUTES` in `src/constants/routes.ts` (feeds `sitemap.ts`). Operational or private pages pass `noIndex: true`.
-- Non-production environments are `noindex` automatically. OG and Twitter image route handlers live in `src/app/opengraph-image/` and `src/app/twitter-image/`, outside `[locale]`.
+### Translations (Strictly Typed)
+- Use `useTranslations` from `@/hooks` in Client Components and `useTranslationsServer` from `@/hooks/useTranslationsServer` on the server (pass `locale` inside `generateMetadata`, Route Handlers, and Server Actions). Never import `useTranslations`/`getTranslations` directly from `next-intl` (Biome blocks it).
+- Never hardcode user-visible strings. Update `src/messages/en/<ns>.json` **and** `src/messages/vi/<ns>.json` (and any future locales) together with matching ICU placeholders. Missing/extra keys break `pnpm type-check`.
+- Register new namespaces/locales in `src/messages/index.ts` (and `src/i18n/routing.ts` for new locales).
+- Use `Link`, `useRouter`, `usePathname` from `@/i18n/navigation`, never `next/navigation`.
+- Never export `useTranslationsServer` from `@/hooks`.
 
-## shadcn/ui and Storybook
+### API Layer & Environment
+- Browser never calls the real backend directly: browser uses `getApiRequestClient()` (`/api/*` BFF); server uses `request` (`requestInternal` / `requestAuth` as documented in `docs/API_INTEGRATIONS.md`). Live weather uses the fixed `/api/weather` BFF with strict live validation before normalization — never display fabricated defaults as observations.
+- New domain pattern: `src/api/<domain>/{keys,requests,queries,mutations,type,index}.ts` + mirroring `src/app/api/<domain>/route.ts`. Errors normalize to `IApiError`.
+- Only three env vars exist (`NEXT_PUBLIC_APP_ENV`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_API_URL`), validated in `src/constants/env.ts`. `NEXT_PUBLIC_API_URL` may be empty (direct backend calls fail before network). Never commit `.env*` except `.env.example`.
 
-- Add components with `pnpm dlx shadcn@latest add <name> --overwrite`. Afterwards run `pnpm exec biome lint . --write --unsafe && pnpm exec biome format . --write`.
-- The CLI may write `from "cn"` imports: change to `@/lib/utils` and make sure no `cn` package lands in `package.json`.
-- `src/components/ui/sonner.tsx` must import `useTheme` from `@/components/providers/ThemeProvider` (first-party provider; `next-themes` was removed on purpose). Re-apply after overwriting.
-- Do not hand-edit `ui/` files for app behaviour; wrap them in `src/components` instead.
-- Every new component gets a `*.stories.tsx` next to it. Async Server Components cannot render in Storybook: split a presentational view (see `LanguageSwitcherView`).
-- `useSwitchLanguage` does a full page load on purpose (avoids a React 19 script warning); do not change it back to `router.replace`.
+### SEO, shadcn/ui & Storybook
+- Every page exports `generateMetadata` returning `buildMetadata({ locale, path, title, description, noIndex? })` from `src/lib/seo.ts`. Add indexable routes to `INDEXABLE_ROUTES` in `src/constants/routes.ts`; operational/private pages pass `noIndex: true`.
+- After `pnpm dlx shadcn@latest add <name> --overwrite`, run `pnpm exec biome lint . --write --unsafe && pnpm exec biome format . --write`, replace any `from "cn"` with `@/lib/utils`, ensure no `cn` package enters `package.json`, and preserve `useTheme` from `@/components/providers/ThemeProvider` in `src/components/ui/sonner.tsx`.
+- Wrap `src/components/ui/` primitives in `src/components/` for app behavior instead of hand-editing generated primitives. Every new UI component gets a co-located `*.stories.tsx` (split presentational views for async Server Components).
+- Keep `useSwitchLanguage` performing a full page load intentionally (avoids React 19 script warning).
 
-## Environment
+### Precision Math, Dependencies & Tooling Gotchas
+- Use `bignumber.js` for precision-sensitive decimal arithmetic (especially currency/exact ratios). Construct from decimal strings, use `BigNumber.clone` for domain settings (never mutate global config), and guard division by zero.
+- TypeScript 7 incremental mode misses JSON translation edits — never remove `--incremental false` from `type-check`.
+- `pnpm 12` enforces release-age checks and `allowBuilds` in `pnpm-workspace.yaml`. `@types/node` tracks the runtime Node major (`26`).
+- Do not widen Biome relaxations (`src/components/ui/**`, `src/app/**`, `src/lib/**`). Keep `useTailwindSortedClasses` and CSS specificity clean.
+- `next build` may touch `tsconfig.json` if drifted; keep the committed `tsconfig.json` clean.
+- Never kill background processes with `pkill -f <pattern>` when your own command matches `<pattern>`; kill by PID or port.
 
-Only three variables exist: `NEXT_PUBLIC_APP_ENV`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_API_URL`. They are parsed in `src/constants/env.ts`; read env only through `env`. Do not add variables, API keys or secrets without the user asking. `NEXT_PUBLIC_*` is inlined at build time, so Docker takes them as build args. Never commit `.env*` files except `.env.example`.
+### Simulation Integration Specifics
+- Homepage renders the full-bleed `WorldExplorer` viewport (never wrap in `MainLayout`). Default entry loads the Bach Dang – Dragon Bridge – Han River Bridge DEM/GIS corridor; `?terrain=synthetic` switches to the synthetic fallback.
+- Preserve `history/code/da_nang_3d_open_world_simulation_phase_10.tsx` and Phase 12 immutable georeference contracts unchanged.
+- Reuse `EngineRuntime`, `SystemPipeline`, `SurfaceResolver`, `WorldEventBus`, `WorldAssetManager`, `ResourceScope`, `PrefabRegistry`, and `AssetSwapRegistry`.
 
-## Dependencies and tooling gotchas
+---
 
-- Use `bignumber.js` for precision-sensitive decimal arithmetic (especially money), not JavaScript floating-point operators. Construct values from decimal strings, keep results as BigNumber or strings, and choose division precision and rounding explicitly per domain. Never mutate global BigNumber configuration; use `BigNumber.clone` for domain-specific settings. Check division by zero and validate inputs at the boundary. `src/utils/number.ts` formatting helpers return `number` or display text and are not a substitute for exact arithmetic.
-- TypeScript 7: incremental builds ignore JSON edits, so `type-check` runs with `--incremental false`. Do not remove that flag. It also runs `next typegen` first so a fresh checkout has the generated `next/root-params` types. In an editor, "Restart TS Server" clears stale translation errors.
-- pnpm 12 rejects packages published less than a day ago and blocks install scripts. New build scripts need an entry in `pnpm-workspace.yaml` (`allowBuilds`). If a fresh release is rejected, pin the previous version. `@types/node` stays on the Node major used at runtime (22).
-- `next build` rewrites `tsconfig.json` when it disagrees with Next's required settings; keep the committed file as is.
-- Biome is relaxed only for `src/components/ui/**`, `src/app/**` and `src/lib/**` (see `biome.json`), do not widen it.
-- Do not kill processes with `pkill -f <pattern>` from a shell whose own command line contains that pattern; kill by PID or port.
+## 7. Testing & Git Rules
 
-## Testing
+### Testing
+- **Vitest 5** runs two projects (`vitest.config.mts`): pure `.test.ts` files run in fast `node` mode; DOM/canvas `.test.ts` files live in `domOnlyTsTests` and `.test.tsx` files run in `dom` (`jsdom` + Testing Library).
+- Put unit tests in `__tests__/` next to code. Pure logic (utils, engine math, surface resolvers, hooks, interceptors, SEO, translations, architecture boundaries) must have tests. Test type-level contracts with `@ts-expect-error`.
+- Put browser/WebGL smoke & visual regression tests in `e2e/` (`pnpm e2e`).
 
-Vitest + Testing Library (jsdom). Put tests in `__tests__/` next to the code. Pure logic (utils, hooks, interceptors, SEO helpers, translations) must have tests. Type-level guarantees are tested with `@ts-expect-error` (see `src/hooks/__tests__/useTranslations.types.test.ts`).
+### Git
+- **Conventional Commits** (enforced by commitlint): `type(scope): subject` — lowercase, imperative, < 100 chars, English, no trailing period (`feat`, `fix`, `docs`, `chore`, `style`, `refactor`, `ci`, `test`, `revert`, `perf`, `release`).
+- **NEVER add `Co-Authored-By` trailers or any AI attribution** ("Generated with ...") to commits, PRs, or code.
+- **Do not commit, push, amend, or rewrite history unless the user explicitly asks.** Never bypass Husky hooks with `--no-verify`.
+- Default branch is `main`. Never touch `legacy-main` or the `gitlab` remote.
 
-## Git
+---
 
-- Conventional Commits, enforced by commitlint: `type(scope): subject`, lowercase, imperative, header under 100 characters, English, no trailing period. Types: feat, fix, docs, chore, style, refactor, ci, test, revert, perf, release. See `commit-message-instructions.md`.
-- **Never add `Co-Authored-By` trailers or any AI attribution** (no "Generated with ..." lines) to commits, PR descriptions or code.
-- Do not commit, push, amend or rewrite history unless the user asks. Husky runs lint-staged and commitlint on commit; never bypass hooks with `--no-verify`.
-- Default branch is `main`. Do not touch `legacy-main` or the `gitlab` remote.
+## 8. Key Reference Docs
 
-## Codex-specific notes
-
-- Prefer targeted commands (`pnpm exec vitest run <file>`) while iterating, then the full definition of done once.
-- The sandbox may block network access. `pnpm install`, `pnpm dlx shadcn@latest` and live Open-Meteo requests need it; if blocked, say so instead of faking results.
-
-<!-- BEGIN:nextjs-agent-rules -->
-
-## This is NOT the Next.js you know
-
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->
-
-## Simulation integration
-
-- The homepage is an immersive WorldExplorer viewport; do not wrap it in MainLayout. Health keeps its existing layout.
-- Generic engine code must not import React, Next.js, or city content. Da Nang composition and atmosphere live in `src/worlds/danang/`.
-- Reuse EngineRuntime, ResourceScope, controller, registries, and extracted helpers. Preserve the historical Phase 10 files unchanged.
-- All current terrain and placements are synthetic local meters, not verified geographic city geometry. Phase 11 audit and Phases 12–14 foundations are delivered with limitations; consult their reports for acceptance status.
-- Live weather uses the fixed `/api/weather` BFF. Strict live validation runs before the historical normalizer. Never display fabricated defaults as observations.
-- `NEXT_PUBLIC_API_URL` may be empty. No backend rewrite is registered in that case; direct backend requests fail before network.
-- Shared catalogs own geometry/material; instances borrow them. Register owned resources before attaching them to scenes.
+- `docs/architecture/AI_ENGINEERING_PLAYBOOK.md` — Detailed reality-research template, reuse decision tree, 3D performance budgets, playtest pass matrix, `qa-verifier` QA role protocol, and senior self-review checklist.
+- `.claude/agents/qa-verifier.md` & `.github/agents/qa-verifier.agent.md` — Independent read-only QA & Playtest Engineer subagent role definitions.
+- `docs/architecture/BASE_ARCHITECTURE_BLUEPRINT.md` — 5-layer architecture & design patterns.
+- `docs/architecture/ASSET_UPGRADE_WORKFLOW.md` — glTF/Draco/KTX2 asset pipeline & zero-code hot-swap manifest.
+- `docs/architecture/CONFIG_OWNERSHIP.md` — Configuration single-owner map.
+- `docs/architecture/STYLE_ARCHITECTURE.md` & `DESIGN.md` — Scoped HUD tokens, contrast, responsive & a11y rules.
+- `docs/architecture/REUSABLE_ELEMENT_SYSTEM.md` — Prefab & shared GPU catalog contract.
+- `docs/architecture/IMAGERY_ALIGNMENT.md` — Geospatial alignment & trust rules.
+- `PRODUCT.md` — Product vision, truth/provenance principles, and 60 fps target.
+- `docs/API_INTEGRATIONS.md` — BFF & Axios domain conventions.
