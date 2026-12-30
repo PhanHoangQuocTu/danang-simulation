@@ -145,17 +145,18 @@ describe('GIS bridges', () => {
       lateralOffsetMeters: 9,
     })!;
     const positions = structure.attributes.position!;
-    // Crown/horn vertices (well above both humps) belong to the head.
+    const colors = structure.attributes.color!;
+    // Unique sculpted head features (ivory fangs: near-white R>0.9, G>0.85, B>0.7) stay at the east end.
     let headCount = 0;
     let headX = 0;
     for (let i = 0; i < positions.count; i++) {
-      if (positions.getY(i) > profile.maxDeckY + 33) {
+      if (colors.getX(i) > 0.9 && colors.getY(i) > 0.85 && colors.getZ(i) > 0.7) {
         headCount++;
         headX += positions.getX(i);
       }
     }
     expect(headCount).toBeGreaterThan(0);
-    expect(headX / headCount).toBeGreaterThan(560);
+    expect(headX / headCount).toBeGreaterThan(680);
     structure.dispose();
   });
 
@@ -242,21 +243,24 @@ describe('Dragon Bridge published spec (fidelity v3)', () => {
     expect(Math.max(...gaps)).toBeCloseTo(200 / 592.15, 6);
   });
 
-  it('sine profile: clear undulation, peaks 25-32 m, troughs near deck', () => {
-    const peaks = [dragonBodyRiseAt(0.07), dragonBodyRiseAt(0.29), dragonBodyRiseAt(0.56), dragonBodyRiseAt(0.8)];
-    const troughs = [dragonBodyRiseAt(0.15), dragonBodyRiseAt(0.42), dragonBodyRiseAt(0.68), dragonBodyRiseAt(0.9)];
+  it('through-deck sine profile: 3 soaring river arches above deck, 4 troughs plunging below deck at piers', () => {
+    const peaks = [dragonBodyRiseAt(0.2164), dragonBodyRiseAt(0.4934), dragonBodyRiseAt(0.7703)];
+    const pierTroughs = dragonSpanSupportFractions()
+      .slice(1, -1)
+      .map((f) => dragonBodyRiseAt(f));
     expect(DRAGON_BRIDGE_SPEC.headCrownAboveDeckMeters).toBeGreaterThan(Math.max(...peaks));
     expect(Math.max(...peaks)).toBeCloseTo(DRAGON_BRIDGE_SPEC.bodyPeakAboveDeckMeters, 5);
-    for (const peak of peaks.slice(1)) expect(peak).toBeGreaterThanOrEqual(25);
-    for (const trough of troughs) {
-      expect(trough).toBeGreaterThanOrEqual(2);
-      expect(trough).toBeLessThanOrEqual(4);
+    for (const peak of peaks) expect(peak).toBeGreaterThanOrEqual(22);
+    // All 4 interior pier valleys plunge cleanly BELOW the bridge deck into the river piers.
+    for (const trough of pierTroughs) {
+      expect(trough).toBeLessThanOrEqual(-6);
+      expect(trough).toBeGreaterThanOrEqual(-10);
     }
-    // Amplitude between every adjacent peak/trough is unmistakable.
+    // Amplitude between every arch peak and adjacent under-deck valley is dramatic.
     for (let i = 0; i < peaks.length; i++) {
-      expect(peaks[i]! - troughs[i]!).toBeGreaterThan(10);
+      expect(peaks[i]! - pierTroughs[i]!).toBeGreaterThan(28);
     }
-    // Smooth sine-like curve: sampled rises/falls alternate.
+    // Smooth continuous wave weaving above and below deck: sampled rises/falls alternate.
     const samples = Array.from({ length: 101 }, (_, i) => dragonBodyRiseAt(i / 100));
     let directionChanges = 0;
     for (let i = 2; i < samples.length; i++) {

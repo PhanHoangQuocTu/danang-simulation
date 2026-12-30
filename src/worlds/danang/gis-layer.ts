@@ -6,6 +6,7 @@ import {
   buildBridgeDeckGeometry,
   buildBridgePiers,
   buildBridgeStructure,
+  buildDragonBridgeWithMouth,
   buildHanSwingAssemblyGeometry,
   DRAGON_BRIDGE_SPEC,
   HAN_BRIDGE_SPEC,
@@ -221,6 +222,7 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
   const bridgeGeometries: THREE.BufferGeometry[] = [];
   const structureGeometries: { geometry: THREE.BufferGeometry; style: string | undefined }[] = [];
   const iconicBridges: string[] = [];
+  let dragonMouthWorld: { x: number; y: number; z: number } | null = null;
 
   // Iconic structures go on the longest bridge run of each named
   // bridge (parallel carriageways would otherwise double the tower).
@@ -366,7 +368,14 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
             }) ?? profile;
         }
       }
-      const structure = buildBridgeStructure(iconic.structure, structureRoad, structureProfile, iconic.accent, style);
+      let structure: THREE.BufferGeometry | null = null;
+      if (iconic.style === 'dragon') {
+        const builtDragon = buildDragonBridgeWithMouth(structureRoad, structureProfile, style.lateralOffsetMeters ?? 0);
+        structure = builtDragon.geometry;
+        dragonMouthWorld = { ...builtDragon.mouthWorldPosition };
+      } else {
+        structure = buildBridgeStructure(iconic.structure, structureRoad, structureProfile, iconic.accent, style);
+      }
       if (structure !== null) {
         structureGeometries.push({ geometry: structure, style: iconic.style });
         iconicBridges.push(iconic.name);
@@ -679,13 +688,15 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
       hanMaterial: hasHan ? hanMaterial : null,
       dragonReflection,
       hanReflection,
-      dragonHead: dragonHeadPoint
-        ? {
-            x: dragonHeadPoint.x,
-            y: HAN_RIVER_WATER.levelMeters + DRAGON_BRIDGE_SPEC.deckHeightAboveWaterMeters + 23,
-            z: dragonHeadPoint.z,
-          }
-        : null,
+      dragonHead:
+        dragonMouthWorld ??
+        (dragonHeadPoint
+          ? {
+              x: dragonHeadPoint.x,
+              y: HAN_RIVER_WATER.levelMeters + DRAGON_BRIDGE_SPEC.deckHeightAboveWaterMeters + 23,
+              z: dragonHeadPoint.z,
+            }
+          : null),
       hanSwing,
       hanSwingBaseRotationY,
       hanSwingPivot: hanSwingPivotWorld,
