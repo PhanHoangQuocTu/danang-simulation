@@ -23,6 +23,7 @@ import type { GisMode } from '@/worlds/danang/gis-mode';
 import type { GisLayerResult } from '@/worlds/danang/gis-layer';
 import { DANANG_LANDMARKS } from '@/worlds/danang/data/danang-landmarks';
 import { bachDangEntryCameraYaw, bachDangGroundLiftMeters, bachDangSpawnWorld } from '@/worlds/danang/bach-dang';
+import { isInBachDangTunnel } from '@/worlds/danang/nga6';
 import { easeInOutCubic, flyDurationMs, interpolateYaw, landmarkWorldPosition, type FlyTarget } from '../landmarks';
 import { stepVehicle, VEHICLE_SPECS, type VehicleKind, type VehicleState } from '@/engine/vehicles/physics';
 import { resolveStaticColliders } from '@/engine/character/colliders';
@@ -254,7 +255,12 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
       const sample = terrain.sampleElevation(x, z);
       if (sample.status !== 'ok' || sample.elevationMeters === null) return null;
       let surface = sample.elevationMeters + bachDangGroundLiftMeters(x, z, sample.elevationMeters);
-      const deckY = world.gisLayer ? bridgeDeckHeightAt(world.gisLayer.bridgeDeckSurfaces, x, z) : null;
+      // Inside the Bach Dang underpass bore the player is UNDER the
+      // elevated approach: never snap up onto the deck above.
+      const deckY =
+        world.gisLayer && !isInBachDangTunnel(x, z)
+          ? bridgeDeckHeightAt(world.gisLayer.bridgeDeckSurfaces, x, z)
+          : null;
       if (deckY !== null) surface = Math.max(surface, deckY);
       const pivot = world.gisLayer?.bridgeNight.hanSwingPivot;
       if (pivot && hanSwingAngleRad !== 0) {
@@ -389,7 +395,7 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
       // (v4: no walking through railing/furniture/walls, no sunk feet).
       colliders: [
         ...(world.gisLayer?.bachDang?.colliders ?? []),
-        ...(world.gisLayer?.underpassColliders ?? []),
+        ...(world.gisLayer?.nga6Colliders ?? []),
         ...(world.gisLayer?.routeColliders ?? []),
       ],
       groundLiftMeters: world.gisLayer
@@ -709,7 +715,7 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
               let nextZ = state.position.z + dirZ * physics.speedMs * dt;
               const colliders = [
                 ...(world.gisLayer?.bachDang?.colliders ?? []),
-                ...(world.gisLayer?.underpassColliders ?? []),
+                ...(world.gisLayer?.nga6Colliders ?? []),
                 ...(world.gisLayer?.routeColliders ?? []),
               ];
               if (colliders.length > 0) {

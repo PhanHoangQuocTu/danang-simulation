@@ -35,9 +35,8 @@ import {
 import type { DanangGisData } from './data-assets';
 import { buildTrafficSystem, type TrafficSystem } from './traffic-scene';
 import { buildEastBank } from './east-bank';
-import { bachDangCentreline, BACH_DANG_LEVEL_Y } from './bach-dang';
 import { buildRouteCompletion } from './route';
-import type { StaticCollider } from '@/engine/character/colliders';
+import { buildNga6Junction, DRAGON_WEST_DECK_Y } from './nga6';
 
 /**
  * Real GIS layer for the Da Nang world (Phase 17 + bridge/building
@@ -137,7 +136,7 @@ export interface GisLayerResult {
   /** Han-Bach Dang-Dragon route railing colliders (north stretch). */
   readonly routeColliders: readonly import('@/engine/character/colliders').StaticCollider[];
   /** Bach Dang underpass (ham chui) wall colliders. */
-  readonly underpassColliders: readonly import('@/engine/character/colliders').StaticCollider[];
+  readonly nga6Colliders: readonly import('@/engine/character/colliders').StaticCollider[];
 }
 
 function triangleCount(geometry: THREE.BufferGeometry): number {
@@ -205,7 +204,7 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
 
   // Flat iconic deck elevations (owner report 2026-12-29: Han deck
   // wavy, dragon body sine): constant deck + gentle approach ramps.
-  const dragonDeckY = HAN_RIVER_WATER.levelMeters + DRAGON_BRIDGE_SPEC.navigationClearanceMeters;
+  const dragonDeckY = HAN_RIVER_WATER.levelMeters + DRAGON_BRIDGE_SPEC.deckHeightAboveWaterMeters;
   const hanDeckY = HAN_RIVER_WATER.levelMeters + 11; // above east-bank DSM terrain
   // Han Bridge OSM runs west-to-east: approach / movable swing /
   // approach (153 + 123 + 219 m in the dataset, spec 487.7 m total
@@ -249,9 +248,17 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
     // clearance above the river surface (fidelity v3 spec), not the
     // generic length-based clearance estimate.
     const hanRole = iconicEntry?.style === 'han' ? hanRoleByOsmId.get(road.osmId) : undefined;
+    // West approach crosses Bach Dang elevated so the promenade
+    // underpass bore passes beneath it (owner 2026-12-30).
+    const dragonWestFirst = road.points[0]!.x < road.points[road.points.length - 1]!.x;
     const profileOptions =
       iconicEntry?.style === 'dragon'
-        ? { targetDeckYMeters: dragonDeckY, flatDeck: true }
+        ? {
+            targetDeckYMeters: dragonDeckY,
+            flatDeck: true,
+            startDeckYMeters: dragonWestFirst ? DRAGON_WEST_DECK_Y : undefined,
+            endDeckYMeters: dragonWestFirst ? undefined : DRAGON_WEST_DECK_Y,
+          }
         : {
             targetDeckYMeters: hanDeckY,
             flatDeck: true,
@@ -328,6 +335,17 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
       }
     }
   }
+
+  // West-approach ramp grounding surface (NVL -> elevated deck over
+  // Bach Dang) so driving up follows the visual ramp, not a pop.
+  bridgeDeckSurfaces.push({
+    points: [
+      { x: 2300, z: -745, terrainY: 5.1, deckY: 5.35, distance: 0 },
+      { x: 2348, z: -745, terrainY: 5.1, deckY: 8.6, distance: 48 },
+      { x: 2396, z: -746, terrainY: 5.1, deckY: DRAGON_WEST_DECK_Y, distance: 96 },
+    ],
+    halfWidthMeters: 15,
+  });
 
   let roadTriangles = 0;
   if (ribbonGeometries.length > 0) {
@@ -511,84 +529,13 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
   const eastBankScene = buildEastBank(scope, sampleElevation);
   group.add(eastBankScene.group);
 
-  // Bach Dang underpass (ham chui) under the Dragon Bridge west
-  // approach: Bach Dang road + promenade pass beneath the approach
-  // deck. Concrete portal + dark interior + sign + interior lights;
-  // position from the OSM Bach Dang centreline at the bridge
-  // junction, dimensions approximate/documented.
-  const underpassColliders: StaticCollider[] = [];
-  {
-    const centreline = bachDangCentreline(normalized.roads);
-    const junction = centreline.reduce(
-      (best, sample) => (Math.abs(sample.z + 752) < Math.abs(best.z + 752) ? sample : best),
-      centreline[0] ?? { x: 2346, z: -752, dx: 0, dz: -1, distance: 0 }
-    );
-    const concrete = scope.own(new THREE.MeshStandardMaterial({ color: 0x9aa0a3, roughness: 0.9 }));
-    const dark = scope.own(new THREE.MeshStandardMaterial({ color: 0x14171a, roughness: 1 }));
-    const baseY = BACH_DANG_LEVEL_Y + 0.18;
-    const portal = new THREE.Group();
-    portal.name = 'bach-dang-underpass';
-    const addBox = (w: number, h: number, d: number, x: number, y: number, z: number, material: THREE.Material) => {
-      const mesh = new THREE.Mesh(scope.own(new THREE.BoxGeometry(w, h, d)), material);
-      mesh.position.set(x, y, z);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      portal.add(mesh);
-      return mesh;
-    };
-    // Side walls (west of road, east of promenade) + lintel slab the
-    // approach deck rests on; opening spans road + promenade.
-    addBox(2.2, 6.4, 26, junction.x - 13.5, baseY + 3.2, junction.z, concrete);
-    addBox(2.2, 6.4, 26, junction.x + 25.5, baseY + 3.2, junction.z, concrete);
-    addBox(42, 2.6, 26, junction.x + 6, baseY + 7.6, junction.z, concrete);
-    // Dark tunnel interior back/side shading + ceiling lights.
-    addBox(38, 6.2, 0.4, junction.x + 6, baseY + 3.1, junction.z - 12.6, dark);
-    const lightMaterial = scope.own(
-      new THREE.MeshStandardMaterial({ color: 0xfff2c4, emissive: 0xffd27a, emissiveIntensity: 1.6 })
-    );
-    for (let i = 0; i < 5; i++) {
-      addBox(1.6, 0.12, 0.5, junction.x - 6 + i * 6, baseY + 6.25, junction.z, lightMaterial);
-    }
-    // Portal sign.
-    const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 96;
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      ctx.fillStyle = '#0b4ea2';
-      ctx.fillRect(0, 0, 512, 96);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 44px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('HẦM ĐI BỘ BẠCH ĐẰNG', 256, 62);
-    }
-    const signTexture = scope.own(new THREE.CanvasTexture(canvas));
-    const sign = new THREE.Mesh(
-      scope.own(new THREE.PlaneGeometry(11, 2.05)),
-      scope.own(new THREE.MeshStandardMaterial({ map: signTexture, roughness: 0.6 }))
-    );
-    sign.position.set(junction.x + 6, baseY + 7.6, junction.z + 13.15);
-    portal.add(sign);
-    group.add(portal);
-    underpassColliders.push(
-      {
-        kind: 'segment',
-        ax: junction.x - 13.5,
-        az: junction.z - 13,
-        bx: junction.x - 13.5,
-        bz: junction.z + 13,
-        radius: 1.1,
-      },
-      {
-        kind: 'segment',
-        ax: junction.x + 25.5,
-        az: junction.z - 13,
-        bx: junction.x + 25.5,
-        bz: junction.z + 13,
-        radius: 1.1,
-      }
-    );
-  }
+  // Nga 6 six-way junction + coming-soon barriers + Bach Dang
+  // underpass bore under the elevated Dragon Bridge west approach
+  // (owner correction 2026-12-30; replaces the old solid portal
+  // block that sealed the promenade route).
+  const nga6 = buildNga6Junction(scope);
+  group.add(nga6.group);
+  const nga6Colliders = nga6.colliders;
   // Han Bridge swing assembly (rebuild 2026-12-29): the WHOLE
   // central span — 122.7 m deck at spec 12.9 m width, blue A-pylon,
   // red stay cables, crown, lamps, flags, turntable — is one group
@@ -686,7 +633,11 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
       dragonReflection,
       hanReflection,
       dragonHead: dragonHeadPoint
-        ? { x: dragonHeadPoint.x, y: HAN_RIVER_WATER.levelMeters + 7 + 23, z: dragonHeadPoint.z }
+        ? {
+            x: dragonHeadPoint.x,
+            y: HAN_RIVER_WATER.levelMeters + DRAGON_BRIDGE_SPEC.deckHeightAboveWaterMeters + 23,
+            z: dragonHeadPoint.z,
+          }
         : null,
       hanSwing,
       hanSwingBaseRotationY,
@@ -694,7 +645,7 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
       hanBarriers,
     },
     eastBank: eastBankScene,
-    underpassColliders,
+    nga6Colliders,
     routeColliders: routeCompletion.colliders,
   };
 }

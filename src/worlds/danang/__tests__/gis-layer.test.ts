@@ -46,7 +46,7 @@ describe('Phase 17 GIS layer', () => {
     expect(layer.bridgeRuns).toBe(24);
     expect(layer.bridgePiers).toBeGreaterThan(0);
     expect(layer.iconicBridges).toEqual(['Cầu Rồng', 'Cầu Trần Thị Lý', 'Cầu Sông Hàn', 'Cầu Thuận Phước']);
-    // GIS groups + traffic + east bank + underpass + reflections +
+    // GIS groups + traffic + east bank + nga6 junction + reflections +
     // Han swing assembly + 4 barrier arms (rebuild 2026-12-29)
     expect(layer.group.children).toHaveLength(22);
     expect(layer.roadTriangles).toBeGreaterThan(0);
@@ -84,7 +84,7 @@ describe('Phase 17 GIS layer', () => {
       'han-bach-dang-dragon-route',
       'danang-traffic',
       'east-bank-landmarks',
-      'bach-dang-underpass',
+      'nga6-dragon-junction',
       'han-bridge-swing-span',
       'han-bridge-barrier-arm',
       'han-bridge-barrier-arm',

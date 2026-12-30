@@ -30,11 +30,12 @@ describe('Han-Bach Dang-Dragon route', () => {
     expect(routeMaxSlope(10)).toBeLessThan(0.08);
   });
 
-  it('profile: Han deck 11.18, Bach Dang level, Dragon deck 7.18', () => {
+  it('profile: Han deck 11.18, Bach Dang level, raised Dragon deck 15.18', () => {
     expect(routeProfileAt(2500, -1945).y).toBeCloseTo(11.18, 1);
     expect(routeProfileAt(2449.7, -1746.5).y).toBeCloseTo(ROUTE_LEVEL_Y, 5);
     expect(routeProfileAt(2345.5, -1034.7).y).toBeCloseTo(ROUTE_LEVEL_Y, 5);
-    expect(routeProfileAt(2700, -752).y).toBeCloseTo(7.18, 1);
+    expect(routeProfileAt(2700, -752).y).toBeCloseTo(15.18, 1);
+    // Approach ramp stays gentle (<8% by the slope audit above).
   });
 
   it('corridor flattens DSM noise on the road, leaves far terrain alone', () => {

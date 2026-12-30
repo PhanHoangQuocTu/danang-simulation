@@ -16,7 +16,7 @@ import type { StaticCollider } from '@/engine/character/colliders';
  * ways 693416739/408161672/35950861/693558195, Han west approach
  * 696348478, Dragon west 694830396) with a designed elevation profile:
  * Han deck 11.18 m -> approach ramp -> Bach Dang level 5.1 m ->
- * Nguyen Van Linh junction -> Dragon deck 7.18 m. Terrain mesh,
+ * Nguyen Van Linh nga 6 junction -> raised Dragon deck 15.18 m. Terrain mesh,
  * character grounding and traffic all sample this profile inside the
  * corridor, so surface, feet and wheels agree and slope is bounded.
  * Cross streets are the real OSM junctions along Bach Dang.
@@ -54,9 +54,12 @@ export const ROUTE_WAYPOINTS: readonly RouteWaypoint[] = [
   { x: 2345.3, z: -803.8, y: ROUTE_LEVEL_Y, label: 'bach-dang-underpass' },
   { x: 2339.6, z: -766.8, y: ROUTE_LEVEL_Y, label: 'bach-dang-south' },
   { x: 2359, z: -745, y: ROUTE_LEVEL_Y, label: 'nguyen-van-linh-junction' },
-  { x: 2392.5, z: -745.9, y: 7.18, label: 'dragon-bridge-west-deck' },
-  { x: 2700, z: -752, y: 7.18, label: 'dragon-bridge-mid' },
-  { x: 3050, z: -752, y: 7.18, label: 'dragon-bridge-east' },
+  // Raised Dragon Bridge (deck 15.18 m, owner 2026-12-30): long
+  // gentle approach ramp east of the nga 6 junction.
+  { x: 2430, z: -747, y: 9.5, label: 'dragon-approach-ramp' },
+  { x: 2520, z: -750, y: 13, label: 'dragon-approach-ramp-high' },
+  { x: 2620, z: -752, y: 15.18, label: 'dragon-bridge-deck' },
+  { x: 3050, z: -752, y: 15.18, label: 'dragon-bridge-east' },
 ];
 
 /** Real OSM cross streets meeting Bach Dang between the bridges. */

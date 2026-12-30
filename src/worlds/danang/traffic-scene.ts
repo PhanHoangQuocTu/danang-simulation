@@ -182,7 +182,14 @@ function bridgeRoute(
     syntheticRoad,
     1,
     (x, z) => sampleElevation(x, z) ?? 0,
-    targetDeckY !== undefined ? { targetDeckYMeters: targetDeckY, flatDeck: true } : {}
+    targetDeckY !== undefined
+      ? {
+          targetDeckYMeters: targetDeckY,
+          flatDeck: true,
+          // Dragon Bridge west end stays elevated over Bach Dang.
+          startDeckYMeters: name === 'Cầu Rồng' ? 11.68 : undefined,
+        }
+      : {}
   );
   if (profile === null) return null;
   return {
@@ -215,7 +222,7 @@ export function buildTrafficSystem(
     roads,
     'Cầu Rồng',
     sampleElevation,
-    HAN_RIVER_WATER.levelMeters + DRAGON_BRIDGE_SPEC.navigationClearanceMeters
+    HAN_RIVER_WATER.levelMeters + DRAGON_BRIDGE_SPEC.deckHeightAboveWaterMeters
   );
   if (dragon) {
     routes.push(dragon);

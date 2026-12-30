@@ -81,6 +81,9 @@ export const DRAGON_BRIDGE_SPEC = {
   spansMeters: [64.15, 128, 200, 128, 72],
   structureHeightMeters: 53,
   navigationClearanceMeters: 7,
+  /** Deck height above river surface (owner 2026-12-30: cau cao lam;
+   * 7 m is the minimum navigation clearance under the girder). */
+  deckHeightAboveWaterMeters: 15,
   bodyLengthMeters: 568,
   bodyTubeCount: 5,
   bodyTubeDiameterMeters: 1.2,
