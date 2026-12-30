@@ -3,6 +3,7 @@ import type { ResourceScope } from '@/engine/core/resources';
 import { bridgeDeckProfile, DRAGON_BRIDGE_SPEC, HAN_BRIDGE_SPEC } from '@/engine/gis/bridge';
 import type { GisRoad } from '@/engine/gis/type';
 import { bachDangCentreline, bachDangFlattenedElevation, HAN_RIVER_WATER } from './bach-dang';
+import { BACH_DANG_TUNNEL } from './nga6';
 import { bachDangWalkingStreet, opposingLightAt, trafficLightAt } from './traffic-lights';
 import { hanSwingStateAt } from './han-bridge';
 import {
@@ -451,6 +452,28 @@ export function buildTrafficSystem(
   const asphaltMat = scope.own(new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.95 }));
   const poleMat = scope.own(new THREE.MeshStandardMaterial({ color: 0x3f454d, roughness: 0.6, metalness: 0.4 }));
   const flat = (w: number, d: number, x: number, z: number, mat: THREE.Material, y = junctionY + 0.03) => {
+    // Never paint junction asphalt/zebra/stop lines inside the
+    // 3-lane Bach Dang underpass bore (owner QA reject 2026-12-30:
+    // zebra stripes appeared in the middle of the tunnel).
+    const t = BACH_DANG_TUNNEL;
+    const inBore =
+      x + w / 2 > t.centreX - t.halfWidthMeters - 1 &&
+      x - w / 2 < t.centreX + t.halfWidthMeters + 1 &&
+      z + d / 2 > t.northZ &&
+      z - d / 2 < t.southZ;
+    if (inBore) {
+      if (w <= 20) return null;
+      // Large asphalt patch: clip to west of the bore.
+      const westEdge = t.centreX - t.halfWidthMeters - 1;
+      const clippedW = westEdge - (x - w / 2);
+      if (clippedW <= 0) return null;
+      const clippedX = x - w / 2 + clippedW / 2;
+      const m = new THREE.Mesh(scope.own(new THREE.BoxGeometry(clippedW, 0.04, d)), mat);
+      m.position.set(clippedX, y, z);
+      m.receiveShadow = true;
+      group.add(m);
+      return m;
+    }
     const m = new THREE.Mesh(scope.own(new THREE.BoxGeometry(w, 0.04, d)), mat);
     m.position.set(x, y, z);
     m.receiveShadow = true;

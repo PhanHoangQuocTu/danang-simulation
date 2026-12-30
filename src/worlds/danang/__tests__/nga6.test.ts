@@ -4,12 +4,13 @@ import { resolveStaticColliders } from '@/engine/character/colliders';
 import {
   BACH_DANG_TUNNEL,
   DRAGON_DECK_Y,
-  DRAGON_WEST_DECK_Y,
   isInBachDangTunnel,
   NGA6_ARMS,
   NGA6_CENTRE,
   nga6BarrierSegment,
   tunnelGroundYAt,
+  tunnelLaneAt,
+  TUNNEL_COLUMN_ZS,
 } from '../nga6';
 import { routeMaxSlope, routeProfileAt } from '../route';
 
@@ -67,18 +68,46 @@ describe('nga 6 west Dragon Bridge junction (owner 2026-12-30)', () => {
     expect(routeMaxSlope(10)).toBeLessThan(0.08);
   });
 
-  it('underpass bore passes under the elevated approach, ground continuous', () => {
-    // Clear height for pedestrian + motorbike under the west deck.
-    expect(DRAGON_WEST_DECK_Y - 1.4 - BACH_DANG_TUNNEL.groundY).toBeGreaterThan(4);
-    expect(BACH_DANG_TUNNEL.ceilingY - BACH_DANG_TUNNEL.groundY).toBeGreaterThan(3.8);
-    // Walk north portal -> south portal: flat, no step.
-    let prev = tunnelGroundYAt(BACH_DANG_TUNNEL.northZ - 20);
-    for (let z = BACH_DANG_TUNNEL.northZ - 20; z <= BACH_DANG_TUNNEL.southZ + 20; z += 2) {
-      expect(Math.abs(tunnelGroundYAt(z) - prev)).toBeLessThan(0.01);
-      prev = tunnelGroundYAt(z);
+  it('3-lane underpass: middle ramp + columns, deeper side stairs, railings', () => {
+    const t = BACH_DANG_TUNNEL;
+    const midZ = (t.northZ + t.southZ) / 2;
+    expect(t.heightLimitMeters).toBe(1.6);
+    expect(t.halfWidthMeters * 2).toBeGreaterThan(20); // wide opening
+    expect(tunnelLaneAt(t.centreX)).toBe('middle');
+    expect(tunnelLaneAt(t.centreX - 7)).toBe('west');
+    expect(tunnelLaneAt(t.centreX + 7)).toBe('east');
+    // Middle ramp: smooth monotonic down to centre, up to south, no steps.
+    let prev = tunnelGroundYAt(t.northZ - 10, t.centreX);
+    for (let z = t.northZ - 10; z <= midZ; z += 1) {
+      const y = tunnelGroundYAt(z, t.centreX);
+      expect(y).toBeLessThanOrEqual(prev + 1e-9);
+      expect(prev - y).toBeLessThan(0.12); // smooth slope, never a stair
+      prev = y;
     }
-    expect(isInBachDangTunnel(BACH_DANG_TUNNEL.centreX, -745)).toBe(true);
-    expect(isInBachDangTunnel(BACH_DANG_TUNNEL.centreX, -850)).toBe(false);
+    expect(tunnelGroundYAt(midZ, t.centreX)).toBeCloseTo(t.middleBottomY, 5);
+    prev = tunnelGroundYAt(midZ, t.centreX);
+    for (let z = midZ; z <= t.southZ + 10; z += 1) {
+      const y = tunnelGroundYAt(z, t.centreX);
+      expect(y).toBeGreaterThanOrEqual(prev - 1e-9);
+      prev = y;
+    }
+    // Side lanes deeper than middle at centre, flat landing, stepped rise.
+    for (const laneX of [t.centreX - 7, t.centreX + 7]) {
+      expect(tunnelGroundYAt(midZ, laneX)).toBeLessThan(tunnelGroundYAt(midZ, t.centreX) - 0.8);
+      expect(tunnelGroundYAt(midZ - 6, laneX)).toBe(tunnelGroundYAt(midZ + 6, laneX)); // landing
+      const samples = new Set<number>();
+      for (let z = t.northZ; z < midZ - 12; z += 0.7) samples.add(Number(tunnelGroundYAt(z, laneX).toFixed(3)));
+      expect(samples.size).toBeGreaterThan(4); // discrete stair treads
+      expect(tunnelGroundYAt(t.northZ, laneX)).toBeGreaterThan(t.sideBottomY + 2.5);
+    }
+    // Columns down middle centre line, inside bore.
+    expect(TUNNEL_COLUMN_ZS.length).toBeGreaterThanOrEqual(5);
+    for (const cz of TUNNEL_COLUMN_ZS) {
+      expect(cz).toBeGreaterThan(t.northZ);
+      expect(cz).toBeLessThan(t.southZ);
+    }
+    expect(isInBachDangTunnel(t.centreX, midZ)).toBe(true);
+    expect(isInBachDangTunnel(t.centreX, -850)).toBe(false);
     expect(isInBachDangTunnel(2700, -752)).toBe(false);
   });
 });

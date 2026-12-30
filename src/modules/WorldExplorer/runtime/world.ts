@@ -23,7 +23,7 @@ import type { GisMode } from '@/worlds/danang/gis-mode';
 import type { GisLayerResult } from '@/worlds/danang/gis-layer';
 import { DANANG_LANDMARKS } from '@/worlds/danang/data/danang-landmarks';
 import { bachDangEntryCameraYaw, bachDangGroundLiftMeters, bachDangSpawnWorld } from '@/worlds/danang/bach-dang';
-import { isInBachDangTunnel } from '@/worlds/danang/nga6';
+import { isInBachDangTunnel, tunnelGroundYAt } from '@/worlds/danang/nga6';
 import { easeInOutCubic, flyDurationMs, interpolateYaw, landmarkWorldPosition, type FlyTarget } from '../landmarks';
 import { stepVehicle, VEHICLE_SPECS, type VehicleKind, type VehicleState } from '@/engine/vehicles/physics';
 import { resolveStaticColliders } from '@/engine/character/colliders';
@@ -255,6 +255,9 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
       const sample = terrain.sampleElevation(x, z);
       if (sample.status !== 'ok' || sample.elevationMeters === null) return null;
       let surface = sample.elevationMeters + bachDangGroundLiftMeters(x, z, sample.elevationMeters);
+      // 3-lane underpass: lane profile is authoritative (middle ramp,
+      // deeper side stairs); terrain/grass never pokes through.
+      if (isInBachDangTunnel(x, z)) return tunnelGroundYAt(z, x);
       // Inside the Bach Dang underpass bore the player is UNDER the
       // elevated approach: never snap up onto the deck above.
       const deckY =

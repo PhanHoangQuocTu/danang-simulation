@@ -407,18 +407,42 @@ export function useWorldExplorer() {
             cameraPitchRadians: 0.34,
           },
           'tunnel-portal': {
+            x: 2358,
+            z: -808,
+            cameraYaw: Math.PI - 0.18,
+            cameraDistanceMeters: 22,
+            cameraPitchRadians: 0.14,
+          },
+          // Eye-level at the north portal looking through: all 3
+          // lanes, columns and railings in frame, character normal
+          // scale (owner QA reject 2026-12-30 readability).
+          'portal-eye': {
             x: 2362,
-            z: -812,
+            z: -794,
             cameraYaw: Math.PI,
-            cameraDistanceMeters: 20,
-            cameraPitchRadians: 0.22,
+            cameraDistanceMeters: 7,
+            cameraPitchRadians: 0.06,
           },
           'tunnel-inside': {
-            x: 2362,
-            z: -758,
+            x: 2360.4,
+            z: -772,
             cameraYaw: Math.PI,
-            cameraDistanceMeters: 9,
+            cameraDistanceMeters: 7,
+            cameraPitchRadians: 0.08,
+          },
+          'tunnel-stairs': {
+            x: 2355,
+            z: -780,
+            cameraYaw: Math.PI,
+            cameraDistanceMeters: 8,
             cameraPitchRadians: 0.12,
+          },
+          'tunnel-aerial': {
+            x: 2362,
+            z: -745,
+            cameraYaw: 0.7,
+            cameraDistanceMeters: 120,
+            cameraPitchRadians: 0.75,
           },
           'han-east': {
             x: 2870,

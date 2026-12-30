@@ -92,32 +92,73 @@ export function nga6BarrierSegment(a: Nga6Arm): StaticCollider | null {
 }
 
 /**
- * Bach Dang underpass bore under the elevated Dragon Bridge west
- * approach: north-south passage (promenade side), portals at both
- * ends, clear height ~4.2 m (pedestrian + motorbike).
+ * Bach Dang pedestrian underpass under the Dragon Bridge tail /
+ * elevated west approach (owner local description 2026-12-30,
+ * authoritative): THREE lanes side by side, north-south through.
+ * Middle lane = smooth ramp (no stairs, wheelchair) with a row of
+ * bridge support columns down its centre line; two side lanes =
+ * stairs with a flat landing at the middle, descending DEEPER than
+ * the middle lane; white railings separate middle from side lanes;
+ * wide plaza-like openings at both ends spanning all three lanes.
  */
 export const BACH_DANG_TUNNEL = {
   centreX: 2362,
-  halfWidthMeters: 6.5,
-  northZ: -774,
-  southZ: -716,
+  halfWidthMeters: 10.5,
+  middleHalfWidthMeters: 3.5,
+  northZ: -788,
+  southZ: -702,
+  /** Street/promenade level at the wide portal plazas. */
   groundY: 5.28,
+  middleBottomY: 3.35,
+  sideBottomY: 2.15,
   ceilingY: 9.5,
+  heightLimitMeters: 1.6,
 } as const;
+
+export type TunnelLane = 'middle' | 'west' | 'east';
+
+export function tunnelLaneAt(x: number): TunnelLane {
+  const dx = x - BACH_DANG_TUNNEL.centreX;
+  if (Math.abs(dx) <= BACH_DANG_TUNNEL.middleHalfWidthMeters) return 'middle';
+  return dx < 0 ? 'west' : 'east';
+}
 
 export function isInBachDangTunnel(x: number, z: number): boolean {
   return (
-    Math.abs(x - BACH_DANG_TUNNEL.centreX) <= BACH_DANG_TUNNEL.halfWidthMeters + 2 &&
-    z >= BACH_DANG_TUNNEL.northZ - 3 &&
-    z <= BACH_DANG_TUNNEL.southZ + 3
+    Math.abs(x - BACH_DANG_TUNNEL.centreX) <= BACH_DANG_TUNNEL.halfWidthMeters + 2.5 &&
+    z >= BACH_DANG_TUNNEL.northZ - 14 &&
+    z <= BACH_DANG_TUNNEL.southZ + 14
   );
 }
 
-/** Ground height along the tunnel centreline: flat, continuous. */
-export function tunnelGroundYAt(z: number): number {
-  void z;
-  return BACH_DANG_TUNNEL.groundY;
+const smoothstep = (t: number): number => {
+  const c = Math.min(1, Math.max(0, t));
+  return c * c * (3 - 2 * c);
+};
+
+/**
+ * Ground height in the underpass by lane. Middle: smooth ramp
+ * monotonic down to centre then up (no steps). Sides: flat landing
+ * at the centre (deeper than middle), then real stair steps up to
+ * each portal plaza.
+ */
+export function tunnelGroundYAt(z: number, x: number = BACH_DANG_TUNNEL.centreX): number {
+  const t = BACH_DANG_TUNNEL;
+  const midZ = (t.northZ + t.southZ) / 2;
+  const halfLen = (t.southZ - t.northZ) / 2;
+  const u = Math.min(1, Math.abs(z - midZ) / halfLen); // 0 centre, 1 portal
+  if (tunnelLaneAt(x) === 'middle') {
+    return t.middleBottomY + (t.groundY - t.middleBottomY) * smoothstep(u);
+  }
+  const landingU = 0.24; // flat landing across the middle section
+  if (u <= landingU) return t.sideBottomY;
+  const rise = (t.groundY - t.sideBottomY) * ((u - landingU) / (1 - landingU));
+  const stepH = 0.175;
+  return t.sideBottomY + Math.floor(rise / stepH) * stepH;
 }
+
+/** Support column centreline positions (middle lane centre). */
+export const TUNNEL_COLUMN_ZS: readonly number[] = [-772, -763, -754, -745, -736, -727, -718];
 
 function signTexture(scope: ResourceScope, lines: readonly string[], bg: string, fg = '#ffffff'): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -155,8 +196,7 @@ export function buildNga6Junction(scope: ResourceScope): {
   const barrierRed = mat(0xc62828, 0.7);
   const barrierWhite = mat(0xf5f5f5, 0.7);
   const coneMat = mat(0xe8641c, 0.8);
-  const tunnelWall = mat(0x8f979c, 0.95);
-  const tunnelDark = mat(0x3a4046, 1);
+  const tunnelWall = mat(0x66727a, 0.95);
 
   const box = (
     w: number,
@@ -183,18 +223,21 @@ export function buildNga6Junction(scope: ResourceScope): {
     return box(to - from, 0.06, halfWidth * 2, cx, y, cz, material, Math.atan2(-a.dz, a.dx));
   };
 
-  // Central asphalt patch (hexagonal read via a wide disc).
-  const patch = new THREE.Mesh(scope.own(new THREE.CylinderGeometry(40, 40, 0.1, 6)), asphalt);
-  patch.position.set(NGA6_CENTRE.x, NGA6_GROUND_Y + 0.14, NGA6_CENTRE.z);
-  patch.rotation.y = Math.PI / 6;
-  patch.receiveShadow = true;
-  group.add(patch);
+  // Central asphalt patch, split around the underpass bore so no
+  // asphalt slab roofs/floors the 3-lane tunnel (owner 2026-12-30).
+  box(52, 0.1, 84, NGA6_CENTRE.x - 27, NGA6_GROUND_Y + 0.14, NGA6_CENTRE.z, asphalt);
+  box(30, 0.1, 16, BACH_DANG_TUNNEL.centreX, NGA6_GROUND_Y + 0.14, BACH_DANG_TUNNEL.northZ - 12, asphalt);
+  box(30, 0.1, 16, BACH_DANG_TUNNEL.centreX, NGA6_GROUND_Y + 0.14, BACH_DANG_TUNNEL.southZ + 12, asphalt);
 
   for (const a of NGA6_ARMS) {
     const rotY = Math.atan2(-a.dz, a.dx);
     // Arm carriageway (east arm is the elevated approach ramp,
     // drawn separately below; its ground strip is the junction apron).
-    armQuad(a, 0, a.lengthMeters, a.widthMeters / 2, NGA6_GROUND_Y + 0.16, asphalt);
+    // Arm carriageways start clear of the underpass bore footprint.
+    let armStart = 0;
+    if (a.id === 'bach-dang-north') armStart = 52;
+    else if (a.id === 'cau-rong') armStart = 26;
+    armQuad(a, armStart, a.lengthMeters, a.widthMeters / 2, NGA6_GROUND_Y + 0.16, asphalt);
     // Edge lines + dashed centreline (NVL gets a raised median).
     for (const side of [-1, 1]) {
       const off = side * (a.widthMeters / 2 - 0.5);
@@ -225,8 +268,13 @@ export function buildNga6Junction(scope: ResourceScope): {
       const headZ = cz + a.dz * 2.4;
       box(1.8, 0.05, 2.2, headX, NGA6_GROUND_Y + 0.22, headZ, marking, rotY + Math.PI / 4);
     }
-    // Zebra crossing across the arm near the junction.
-    for (let off = -a.widthMeters / 2 + 1.2; off < a.widthMeters / 2 - 0.6; off += 1.7) {
+    // Zebra crossing across the arm near the junction (not across
+    // the Bach Dang underpass bore).
+    for (
+      let off = a.id === 'bach-dang-north' ? a.widthMeters : -a.widthMeters / 2 + 1.2;
+      off < a.widthMeters / 2 - 0.6;
+      off += 1.7
+    ) {
       const cx = NGA6_CENTRE.x + a.dx * 30 - a.dz * off;
       const cz = NGA6_CENTRE.z + a.dz * 30 + a.dx * off;
       box(3.4, 0.05, 0.8, cx, NGA6_GROUND_Y + 0.22, cz, marking, rotY);
@@ -234,6 +282,10 @@ export function buildNga6Junction(scope: ResourceScope): {
     // Arm name sign on the right-hand side.
     const signX = NGA6_CENTRE.x + a.dx * 38 - a.dz * (a.widthMeters / 2 + 2.4);
     const signZ = NGA6_CENTRE.z + a.dz * 38 + a.dx * (a.widthMeters / 2 + 2.4);
+    const signInBore =
+      Math.abs(signX - BACH_DANG_TUNNEL.centreX) <= BACH_DANG_TUNNEL.halfWidthMeters + 2 &&
+      signZ >= BACH_DANG_TUNNEL.northZ - 6 &&
+      signZ <= BACH_DANG_TUNNEL.southZ + 6;
     const sign = new THREE.Mesh(
       scope.own(new THREE.PlaneGeometry(9, 1.35)),
       scope.own(
@@ -246,8 +298,10 @@ export function buildNga6Junction(scope: ResourceScope): {
     );
     sign.position.set(signX, NGA6_GROUND_Y + 3.1, signZ);
     sign.rotation.y = rotY + Math.PI / 2;
-    group.add(sign);
-    box(0.14, 3.1, 0.14, signX, NGA6_GROUND_Y + 1.55, signZ, poleMat);
+    if (!signInBore) {
+      group.add(sign);
+      box(0.14, 3.1, 0.14, signX, NGA6_GROUND_Y + 1.55, signZ, poleMat);
+    }
 
     // Coming-soon / stub-end barrier: striped panels, cones, sign.
     const barrier = nga6BarrierSegment(a);
@@ -338,23 +392,117 @@ export function buildNga6Junction(scope: ResourceScope): {
     }
   }
 
-  // ---- Bach Dang underpass bore (traversable, lit) ----
+  // ---- Bach Dang underpass: 3 lanes (owner 2026-12-30) ----
   {
     const t = BACH_DANG_TUNNEL;
     const length = t.southZ - t.northZ;
     const midZ = (t.northZ + t.southZ) / 2;
-    const wallH = t.ceilingY - t.groundY;
-    // Path surface + centre dashes + side walkway strips.
-    box(t.halfWidthMeters * 2 + 3, 0.22, length + 30, t.centreX, t.groundY - 0.02, midZ, asphalt);
-    for (let z = t.northZ - 10; z <= t.southZ + 10; z += 6) {
-      box(0.3, 0.05, 2.6, t.centreX, t.groundY + 0.03, z, marking);
+    // Readability pass (owner QA reject 2026-12-30): strong lane
+    // colour contrast so the 3 lanes read instantly in a screenshot.
+    // Middle ramp warm dark grey, side stairs pale, yellow edges.
+    const floorMat = scope.own(
+      new THREE.MeshStandardMaterial({ color: 0x848b91, roughness: 0.95, emissive: 0x14171a, emissiveIntensity: 0.7 })
+    );
+    const rampMat = scope.own(
+      new THREE.MeshStandardMaterial({ color: 0x554a41, roughness: 0.97, emissive: 0x171310, emissiveIntensity: 0.7 })
+    );
+    const stairMat = scope.own(
+      new THREE.MeshStandardMaterial({ color: 0xd9d2c2, roughness: 0.95, emissive: 0x1c1a16, emissiveIntensity: 0.7 })
+    );
+    const yellowEdge = scope.own(
+      new THREE.MeshStandardMaterial({ color: 0xf5b301, roughness: 0.8, emissive: 0x3a2a00, emissiveIntensity: 0.8 })
+    );
+    const darkKerb = mat(0x2e3338, 0.95);
+    const whiteRail = scope.own(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.4,
+        metalness: 0.3,
+        emissive: 0x555c63,
+        emissiveIntensity: 0.55,
+      })
+    );
+    const columnMat = mat(0x7d848a, 0.85);
+    const muralMat = mat(0x1463a8, 0.8);
+    const lightMat = scope.own(
+      new THREE.MeshStandardMaterial({ color: 0xfff2c4, emissive: 0xffd27a, emissiveIntensity: 2.2 })
+    );
+    // Wide plaza aprons at both ends spanning all 3 lanes + margin.
+    for (const endZ of [t.northZ - 8, t.southZ + 8]) {
+      box(t.halfWidthMeters * 2 + 7, 0.24, 18, t.centreX, t.groundY - 0.1, endZ, floorMat);
     }
-    for (const side of [-1, 1]) {
-      box(1.8, 0.14, length + 26, t.centreX + side * (t.halfWidthMeters - 0.9), t.groundY + 0.02, midZ, concrete);
+    // Lane floors segmented along z following each lane profile.
+    // Middle ramp: tilted slabs (smooth). Sides: flat stair treads.
+    const seg = 2.15;
+    for (let z = t.northZ; z < t.southZ; z += seg) {
+      const zc = z + seg / 2;
+      const yMid = tunnelGroundYAt(zc, t.centreX);
+      const slope = (tunnelGroundYAt(z + seg, t.centreX) - tunnelGroundYAt(z, t.centreX)) / seg;
+      const ramp = box(t.middleHalfWidthMeters * 2, 0.3, seg + 0.25, t.centreX, yMid - 0.13, zc, rampMat);
+      ramp.rotation.x = -Math.atan(slope);
+      ramp.name = 'tunnel-middle-ramp';
+      // Dashed centre guide line on the ramp (between columns) and
+      // continuous yellow edge strips at both lane boundaries.
+      const dash = box(0.32, 0.05, 1.15, t.centreX, yMid + 0.04, zc, marking);
+      dash.rotation.x = -Math.atan(slope);
+      dash.name = 'tunnel-centre-line';
+      for (const side of [-1, 1]) {
+        const edge = box(
+          0.42,
+          0.06,
+          seg + 0.2,
+          t.centreX + side * (t.middleHalfWidthMeters - 0.25),
+          yMid + 0.03,
+          zc,
+          yellowEdge
+        );
+        edge.rotation.x = -Math.atan(slope);
+        edge.name = 'tunnel-yellow-edge';
+        // Dark kerb shadow strip under each railing line.
+        const kerb = box(0.5, 0.16, seg + 0.2, t.centreX + side * t.middleHalfWidthMeters, yMid + 0.02, zc, darkKerb);
+        kerb.rotation.x = -Math.atan(slope);
+      }
     }
-    // Side walls + ceiling slab under the elevated approach.
+    // Side stair lanes at finer segmentation so individual steps
+    // and yellow nosings read clearly; visibly lower than middle.
+    const stairSeg = 1.075;
+    for (let z = t.northZ; z < t.southZ; z += stairSeg) {
+      const zc = z + stairSeg / 2;
+      for (const side of [-1, 1]) {
+        const laneX = t.centreX + side * (t.middleHalfWidthMeters + 3.5);
+        const ySide = tunnelGroundYAt(zc, laneX);
+        const tread = box(7, 0.36, stairSeg + 0.1, laneX, ySide - 0.16, zc, stairMat);
+        tread.name = side < 0 ? 'tunnel-west-stairs' : 'tunnel-east-stairs';
+        if (Math.abs(zc - midZ) > 11) {
+          const nosing = box(
+            7,
+            0.1,
+            0.34,
+            laneX,
+            ySide + 0.03,
+            zc + (zc < midZ ? -stairSeg / 2 : stairSeg / 2),
+            yellowEdge
+          );
+          nosing.name = 'tunnel-stair-nosing';
+          // Dark riser face under the nosing for step contrast.
+          box(7, 0.2, 0.08, laneX, ySide - 0.08, zc + (zc < midZ ? -stairSeg / 2 - 0.1 : stairSeg / 2 + 0.1), darkKerb);
+        }
+      }
+    }
+    // Solid concrete base under whole bore: no terrain/grass intrusion.
+    box(t.halfWidthMeters * 2 + 3, 0.5, length + 4, t.centreX, t.sideBottomY - 0.45, midZ, floorMat);
+    // Outer walls + ceiling slab under elevated approach.
+    const wallH = t.ceilingY - t.sideBottomY + 1;
     for (const side of [-1, 1]) {
-      box(0.9, wallH, length, t.centreX + side * (t.halfWidthMeters + 0.45), t.groundY + wallH / 2, midZ, tunnelWall);
+      box(
+        0.9,
+        wallH,
+        length,
+        t.centreX + side * (t.halfWidthMeters + 0.45),
+        t.sideBottomY + wallH / 2 - 0.5,
+        midZ,
+        tunnelWall
+      );
       colliders.push({
         kind: 'segment',
         ax: t.centreX + side * (t.halfWidthMeters + 0.45),
@@ -364,33 +512,84 @@ export function buildNga6Junction(scope: ResourceScope): {
         radius: 0.6,
       });
     }
-    box(t.halfWidthMeters * 2 + 2.4, 0.8, length, t.centreX, t.ceilingY + 0.4, midZ, tunnelDark);
-    // Interior ceiling light strips.
-    const lightMat = scope.own(
-      new THREE.MeshStandardMaterial({ color: 0xfff2c4, emissive: 0xffd27a, emissiveIntensity: 2.2 })
-    );
-    for (let z = t.northZ + 5; z < t.southZ; z += 9) {
-      box(2.6, 0.1, 0.6, t.centreX, t.ceilingY - 0.08, z, lightMat);
+    // Blue mural stripe along both walls at eye height.
+    for (const side of [-1, 1]) {
+      box(0.12, 1.1, length, t.centreX + side * (t.halfWidthMeters - 0.02), 5.6, midZ, muralMat);
     }
-    // Portal frames + signs at both ends (openings stay clear).
+    box(t.halfWidthMeters * 2 + 2.4, 0.8, length, t.centreX, t.ceilingY + 0.4, midZ, mat(0x565e64, 1));
+    // Bridge support columns down the MIDDLE lane centre line.
+    for (const cz of TUNNEL_COLUMN_ZS) {
+      const baseY = tunnelGroundYAt(cz, t.centreX);
+      const h = t.ceilingY - baseY;
+      const col = new THREE.Mesh(scope.own(new THREE.CylinderGeometry(0.55, 0.62, h, 16)), columnMat);
+      col.position.set(t.centreX, baseY + h / 2, cz);
+      col.castShadow = true;
+      col.receiveShadow = true;
+      col.name = 'tunnel-support-column';
+      group.add(col);
+      // Blue underwater-mural band + dark plinth so columns read as
+      // slim grey piers, not giant white tubes.
+      const band = new THREE.Mesh(scope.own(new THREE.CylinderGeometry(0.59, 0.59, 2.1, 16)), muralMat);
+      band.position.set(t.centreX, baseY + 1.35, cz);
+      group.add(band);
+      const plinth = new THREE.Mesh(scope.own(new THREE.CylinderGeometry(0.78, 0.85, 0.32, 16)), darkKerb);
+      plinth.position.set(t.centreX, baseY + 0.16, cz);
+      group.add(plinth);
+      colliders.push({ kind: 'circle', x: t.centreX, z: cz, radius: 0.72 });
+    }
+    // White railings separating middle lane from both side lanes:
+    // posts + two horizontal rails following the middle ramp profile.
+    for (const side of [-1, 1]) {
+      const rx = t.centreX + side * t.middleHalfWidthMeters;
+      for (let z = t.northZ + 1; z < t.southZ; z += 2.15) {
+        const y = tunnelGroundYAt(z, t.centreX);
+        const post = box(0.16, 1.12, 0.16, rx, y + 0.56, z, whiteRail);
+        post.name = 'tunnel-railing-post';
+      }
+      for (const railH of [1.1, 0.62]) {
+        for (let z = t.northZ; z < t.southZ; z += seg) {
+          const zc = z + seg / 2;
+          const y = tunnelGroundYAt(zc, t.centreX) + railH;
+          const slope = (tunnelGroundYAt(z + seg, t.centreX) - tunnelGroundYAt(z, t.centreX)) / seg;
+          const rail = box(0.15, 0.15, seg + 0.2, rx, y, zc, whiteRail);
+          rail.rotation.x = -Math.atan(slope);
+          rail.name = 'tunnel-railing';
+        }
+      }
+      colliders.push({ kind: 'segment', ax: rx, az: t.northZ + 0.5, bx: rx, bz: t.southZ - 0.5, radius: 0.28 });
+    }
+    // Real point lights so floors/stairs read lit, not black shadow.
+    for (const lz of [-772, -745, -718]) {
+      const pl = new THREE.PointLight(0xfff1d6, 800, 60, 1.7);
+      pl.position.set(t.centreX, t.ceilingY - 0.6, lz);
+      group.add(pl);
+    }
+    // Interior lights: three rows, one per lane.
+    for (let z = t.northZ + 6; z < t.southZ; z += 10) {
+      for (const off of [-7, 0, 7]) {
+        box(2.2, 0.1, 0.55, t.centreX + off, t.ceilingY - 0.08, z, lightMat);
+      }
+    }
+    // Wide portal frames + signs (openings span all 3 lanes, clear).
     for (const end of [
       { z: t.northZ, facing: Math.PI },
       { z: t.southZ, facing: 0 },
     ]) {
       for (const side of [-1, 1]) {
         box(
-          1.6,
-          wallH + 1.2,
-          1.6,
-          t.centreX + side * (t.halfWidthMeters + 0.8),
-          t.groundY + (wallH + 1.2) / 2,
+          1.8,
+          t.ceilingY - t.groundY + 1.6,
+          1.8,
+          t.centreX + side * (t.halfWidthMeters + 0.9),
+          (t.groundY + t.ceilingY) / 2 + 0.4,
           end.z,
           concrete
         );
       }
-      box(t.halfWidthMeters * 2 + 3.2, 1.5, 1.4, t.centreX, t.ceilingY + 0.75, end.z, concrete);
+      box(t.halfWidthMeters * 2 + 3.6, 1.6, 1.5, t.centreX, t.ceilingY + 0.8, end.z, concrete);
+      const signZ = end.z + (end.facing === 0 ? 0.8 : -0.8);
       const sign = new THREE.Mesh(
-        scope.own(new THREE.PlaneGeometry(11.5, 1.7)),
+        scope.own(new THREE.PlaneGeometry(13, 1.8)),
         scope.own(
           new THREE.MeshStandardMaterial({
             map: signTexture(scope, ['HẦM CHUI BẠCH ĐẰNG'], '#0b4ea2'),
@@ -399,9 +598,36 @@ export function buildNga6Junction(scope: ResourceScope): {
           })
         )
       );
-      sign.position.set(t.centreX, t.ceilingY + 0.75, end.z + (end.facing === 0 ? 0.75 : -0.75));
+      sign.position.set(t.centreX, t.ceilingY + 0.8, signZ);
       sign.rotation.y = end.facing;
       group.add(sign);
+      // Height-limit 1.6 m + wheelchair signs flanking the opening.
+      const limit = new THREE.Mesh(
+        scope.own(new THREE.PlaneGeometry(3.4, 2.2)),
+        scope.own(
+          new THREE.MeshStandardMaterial({
+            map: signTexture(scope, ['1,6 m'], '#c62828'),
+            roughness: 0.6,
+            side: THREE.DoubleSide,
+          })
+        )
+      );
+      limit.position.set(t.centreX - t.halfWidthMeters + 2, t.groundY + 3.4, signZ);
+      limit.rotation.y = end.facing;
+      group.add(limit);
+      const access = new THREE.Mesh(
+        scope.own(new THREE.PlaneGeometry(3.4, 2.2)),
+        scope.own(
+          new THREE.MeshStandardMaterial({
+            map: signTexture(scope, ['♿'], '#0b4ea2'),
+            roughness: 0.6,
+            side: THREE.DoubleSide,
+          })
+        )
+      );
+      access.position.set(t.centreX + t.halfWidthMeters - 2, t.groundY + 3.4, signZ);
+      access.rotation.y = end.facing;
+      group.add(access);
     }
   }
 

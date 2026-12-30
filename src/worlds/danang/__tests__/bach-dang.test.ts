@@ -194,7 +194,7 @@ describe('Bach Dang collision + riverbank (fidelity v4)', () => {
       expect(bachDangFlattenedElevation(2345, -1000, terrainY)).toBeCloseTo(BACH_DANG_LEVEL_Y, 9);
     }
     // Ground height variance along the promenade is zero in-corridor.
-    const heights = [-1050, -950, -880, -800, -720].map((z) =>
+    const heights = [-1050, -950, -880, -820, -680].map((z) =>
       bachDangFlattenedElevation(spawn.x, z, 4 + (Math.abs(z) % 7))
     );
     expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(0.05);

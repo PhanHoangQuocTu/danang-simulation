@@ -6,6 +6,7 @@ import { buildBuildingGeometry, mergeGeometries, paintGeometry, type ElevationSa
 import type { GisBuilding, GisPoint, GisRoad } from '@/engine/gis/type';
 import { DANANG_GEO_REFERENCE } from './georeference';
 import { routeCorridorFactor, routeFlattenedElevation } from './route';
+import { BACH_DANG_TUNNEL } from './nga6';
 
 /**
  * Bach Dang entry segment (2026-12-28, project-owner decision).
@@ -199,6 +200,12 @@ function flatBlendFactor(x: number, z: number): number {
 
 /** Elevation with the segment corridor flattened to BACH_DANG_LEVEL_Y. */
 export function bachDangFlattenedElevation(x: number, z: number, terrainY: number): number {
+  // 3-lane underpass bore: carve terrain below the deepest (side)
+  // lane floor so grass/DSM never pokes through the tunnel floors.
+  const t = BACH_DANG_TUNNEL;
+  if (Math.abs(x - t.centreX) <= t.halfWidthMeters + 3 && z >= t.northZ - 4 && z <= t.southZ + 4) {
+    return Math.min(terrainY, t.sideBottomY - 0.7);
+  }
   const factor = flatBlendFactor(x, z);
   const segment = terrainY + (BACH_DANG_LEVEL_Y - terrainY) * factor;
   // Han -> Bach Dang -> Dragon route corridor (2026-12-30): the full
