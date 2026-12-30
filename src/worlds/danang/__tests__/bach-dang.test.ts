@@ -114,6 +114,12 @@ describe('Bach Dang entry segment (2026-12-28)', () => {
     expect(eastBank.length).toBeGreaterThan(60);
     expect(segment!.drawCalls).toBeLessThan(48);
     expect(segment!.triangles).toBeLessThan(200_000);
+    // Night layer: lit windows, glowing ground signage, lamp-head
+    // glow and emissive sign boards are all runtime-driven.
+    expect(segment!.nightMaterials.windowGlow).not.toBeNull();
+    expect(segment!.nightMaterials.shopGlow).not.toBeNull();
+    expect(segment!.nightMaterials.lampGlow).not.toBeNull();
+    expect(segment!.nightMaterials.signGlow.length).toBeGreaterThan(0);
     expect(BACH_DANG_SIGN_LINES[0]).toBe('ĐƯỜNG BẠCH ĐẰNG');
     scope.dispose();
   });

@@ -455,6 +455,14 @@ export interface BachDangSegmentResult {
     readonly water: THREE.MeshPhongMaterial | null;
     readonly lampHead: THREE.MeshStandardMaterial | null;
     readonly archStrip: THREE.MeshStandardMaterial | null;
+    /** Additive halo at lamp heads only (opacity driven at dusk). */
+    readonly lampGlow: THREE.MeshBasicMaterial | null;
+    /** Lit-window quads; runtime scales colour with dusk factor. */
+    readonly windowGlow: THREE.MeshBasicMaterial | null;
+    /** Ground-floor sign boards / canopy strips (colour-scaled). */
+    readonly shopGlow: THREE.MeshBasicMaterial | null;
+    /** Named building + street sign boards (emissive-driven). */
+    readonly signGlow: readonly THREE.MeshStandardMaterial[];
   };
 }
 
@@ -749,6 +757,10 @@ export function buildBachDangSegment(
   let waterMaterialRef: THREE.MeshPhongMaterial | null = null;
   let lampHeadMaterialRef: THREE.MeshStandardMaterial | null = null;
   let archStripMaterialRef: THREE.MeshStandardMaterial | null = null;
+  let lampGlowMaterialRef: THREE.MeshBasicMaterial | null = null;
+  let windowGlowMaterialRef: THREE.MeshBasicMaterial | null = null;
+  let shopGlowMaterialRef: THREE.MeshBasicMaterial | null = null;
+  const signGlowMaterials: THREE.MeshStandardMaterial[] = [];
   const addCircleColliders = (spots: readonly { x: number; z: number }[], radius: number) => {
     for (const spot of spots) colliders.push({ kind: 'circle', x: spot.x, z: spot.z, radius });
   };
@@ -1082,9 +1094,9 @@ export function buildBachDangSegment(
   // the segment across Bach Dang near the Nguyen Van Linh junction.
   {
     const shell = new THREE.SphereGeometry(26, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2);
-    shell.scale(1.25, 0.62, 0.9);
-    const shellY = groundY(2286, -668, 0);
-    shell.translate(2286, shellY, -668);
+    shell.scale(0.85, 0.55, 0.62);
+    const shellY = groundY(2272, -652, 0);
+    shell.translate(2272, shellY, -652);
     const shellMaterial = scope.own(
       new THREE.MeshStandardMaterial({
         color: 0xf4f6f8,
@@ -1096,10 +1108,10 @@ export function buildBachDangSegment(
       })
     );
     addMesh(shell, shellMaterial, 'apec-shell-pavilion', true);
-    colliders.push({ kind: 'circle', x: 2286, z: -668, radius: 24 });
+    colliders.push({ kind: 'circle', x: 2272, z: -652, radius: 20 });
     const lattice = new THREE.SphereGeometry(26.4, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2);
-    lattice.scale(1.25, 0.62, 0.9);
-    lattice.translate(2286, shellY, -668);
+    lattice.scale(0.85, 0.55, 0.62);
+    lattice.translate(2272, shellY, -652);
     const latticeMaterial = scope.own(
       new THREE.MeshBasicMaterial({ color: 0xd7dee6, wireframe: true, transparent: true, opacity: 0.55 })
     );
@@ -1149,7 +1161,9 @@ export function buildBachDangSegment(
   {
     const geometries: THREE.BufferGeometry[] = [];
     const shopfrontBuilder = new QuadBuilder();
-    const glassBand: Rgb = [0.16, 0.3, 0.42];
+    const windowBuilder = new QuadBuilder();
+    const shopGlowBuilder = new QuadBuilder();
+    const glassBand: Rgb = [0.55, 0.48, 0.34]; // warm shopfront glass, lit at dusk
     const awningPalette: readonly Rgb[] = [
       [0.72, 0.22, 0.18],
       [0.1, 0.45, 0.42],
@@ -1188,6 +1202,44 @@ export function buildBachDangSegment(
       if (built === null) continue;
       if (estimated) estimatedHeightBuildings++;
       geometries.push(built.geometry);
+      // Lit windows at night (owner QA 2026-12-30: buildings were
+      // dark slabs after dark). Deterministic lit/unlit grid on the
+      // street/river-facing facade; the runtime scales the basic
+      // material colour with the dusk factor, so day reads as dark
+      // glass and night as warm occupied windows.
+      {
+        const inFront = frontage.includes(building);
+        let fx = inFront ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY;
+        let fMinZ = Number.POSITIVE_INFINITY;
+        let fMaxZ = Number.NEGATIVE_INFINITY;
+        for (const point of building.outer) {
+          fx = inFront ? Math.max(fx, point.x) : Math.min(fx, point.x);
+          fMinZ = Math.min(fMinZ, point.z);
+          fMaxZ = Math.max(fMaxZ, point.z);
+        }
+        const faceX = fx + (inFront ? 0.07 : -0.07);
+        const width = fMaxZ - fMinZ;
+        const cols = Math.min(14, Math.max(2, Math.floor(width / 3.2)));
+        const floors = Math.min(16, Math.max(1, Math.floor((built.topY - built.baseY - 4) / 3)));
+        for (let floor = 0; floor < floors; floor++) {
+          const wy = built.baseY + 4.6 + floor * 3;
+          if (wy + 1.1 > built.topY - 0.6) break;
+          for (let col = 0; col < cols; col++) {
+            const wz = fMinZ + (width / cols) * (col + 0.5);
+            const hash = Math.abs(building.osmId * 31 + floor * 17 + col * 7) % 10;
+            const lit = hash < 4;
+            const warm: Rgb = hash % 2 === 0 ? [1, 0.76, 0.42] : [1, 0.88, 0.62];
+            const color: Rgb = lit ? warm : [0.16, 0.24, 0.34];
+            windowBuilder.quad(
+              { x: faceX, y: wy, z: wz - 0.75 },
+              { x: faceX, y: wy, z: wz + 0.75 },
+              { x: faceX, y: wy + 1.5, z: wz + 0.75 },
+              { x: faceX, y: wy + 1.5, z: wz - 0.75 },
+              color
+            );
+          }
+        }
+      }
       const inFrontage = frontage.includes(building);
       if (!inFrontage) continue;
       let maxX = Number.NEGATIVE_INFINITY;
@@ -1235,7 +1287,16 @@ export function buildBachDangSegment(
         const texture = scope.own(
           signTexture([sign.signText], sign.osmId === 302770813 ? '#0d5c33' : '#12324a', '#f5d67b')
         );
-        const material = scope.own(new THREE.MeshStandardMaterial({ map: texture, roughness: 0.6 }));
+        const material = scope.own(
+          new THREE.MeshStandardMaterial({
+            map: texture,
+            roughness: 0.6,
+            emissive: 0xffffff,
+            emissiveMap: texture,
+            emissiveIntensity: 0,
+          })
+        );
+        signGlowMaterials.push(material);
         addMesh(signMesh, material, `bach-dang-sign-${building.osmId}`);
         // Hotel entrance canopy + warm light strip at street level.
         shopfrontBuilder.box(
@@ -1249,7 +1310,7 @@ export function buildBachDangSegment(
           streetY + 4.55,
           [0.2, 0.24, 0.3]
         );
-        shopfrontBuilder.box(
+        shopGlowBuilder.box(
           maxX + 3.75,
           centreZ,
           0,
@@ -1284,7 +1345,7 @@ export function buildBachDangSegment(
           const unitWidth = facadeWidth / units - 0.5;
           const awning = awningPalette[Math.abs(building.osmId + unit * 7) % awningPalette.length]!;
           // Glass band facing east (street / river).
-          shopfrontBuilder.quad(
+          shopGlowBuilder.quad(
             { x: maxX + 0.18, y: streetY + 0.25, z: unitCentreZ - unitWidth / 2 },
             { x: maxX + 0.18, y: streetY + 0.25, z: unitCentreZ + unitWidth / 2 },
             { x: maxX + 0.18, y: streetY + 3.3, z: unitCentreZ + unitWidth / 2 },
@@ -1299,8 +1360,13 @@ export function buildBachDangSegment(
             { x: maxX + 2.1, y: streetY + 3.0, z: unitCentreZ - unitWidth / 2 },
             awning
           );
-          // Blank sign board above the awning (no invented brands).
-          shopfrontBuilder.box(maxX + 0.32, unitCentreZ, 0, 1, 0.24, unitWidth, streetY + 3.65, streetY + 4.45, awning);
+          // Blank sign board above the awning (no invented brands);
+          // ground-level signage glows at dusk like the real street.
+          shopGlowBuilder.box(maxX + 0.32, unitCentreZ, 0, 1, 0.24, unitWidth, streetY + 3.65, streetY + 4.45, [
+            Math.min(1, awning[0] * 1.35 + 0.18),
+            Math.min(1, awning[1] * 1.35 + 0.18),
+            Math.min(1, awning[2] * 1.35 + 0.18),
+          ]);
           shopfronts++;
         }
       }
@@ -1312,6 +1378,26 @@ export function buildBachDangSegment(
         new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.25 })
       );
       addMesh(merged, material, 'bach-dang-shopfronts');
+    }
+    if (windowBuilder.geometries.length > 0) {
+      const merged = mergeGeometries(windowBuilder.geometries);
+      for (const geometry of windowBuilder.geometries) geometry.dispose();
+      const material = scope.own(
+        new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false })
+      );
+      material.color.setScalar(0.5);
+      windowGlowMaterialRef = material;
+      addMesh(merged, material, 'bach-dang-lit-windows');
+    }
+    if (shopGlowBuilder.geometries.length > 0) {
+      const merged = mergeGeometries(shopGlowBuilder.geometries);
+      for (const geometry of shopGlowBuilder.geometries) geometry.dispose();
+      const material = scope.own(
+        new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false })
+      );
+      material.color.setScalar(0.6);
+      shopGlowMaterialRef = material;
+      addMesh(merged, material, 'bach-dang-shop-signage-glow');
     }
     if (geometries.length > 0) {
       const merged = mergeGeometries(geometries);
@@ -1331,7 +1417,7 @@ export function buildBachDangSegment(
       const sample = sampleAtDistance(samples, d);
       if (sample.z > -782) continue; // keep the bridge junction clear
       const point = offsetPoint(sample, offset);
-      out.push({ x: point.x, y: groundY(point.x, point.z, 0.13), z: point.z, dx: sample.dx, dz: sample.dz });
+      out.push({ x: point.x, y: groundY(point.x, point.z, 0.18), z: point.z, dx: sample.dx, dz: sample.dz });
     }
     return out;
   };
@@ -1375,24 +1461,26 @@ export function buildBachDangSegment(
   // Mature tree row between road and promenade (photo feature),
   // dense enough to frame the first view: explicit flanking trees
   // south and north of spawn plus the regular row.
-  const treeSpots = placements(14, 20, 10.6);
+  // Offset 12.4 m (was 10.6): canopy no longer overhangs the
+  // carriageway lane / clips passing buses.
+  const treeSpots = placements(14, 20, 12.4);
   for (const [z, offset] of [[-898, 18.6]] as const) {
     const sample = samples.reduce((best, candidate) =>
       Math.abs(candidate.z - z) < Math.abs(best.z - z) ? candidate : best
     );
     const point = offsetPoint(sample, offset);
-    treeSpots.push({ x: point.x, y: groundY(point.x, point.z, 0.13), z: point.z, dx: sample.dx, dz: sample.dz });
+    treeSpots.push({ x: point.x, y: groundY(point.x, point.z, 0.18), z: point.z, dx: sample.dx, dz: sample.dz });
   }
   addCircleColliders(treeSpots, 0.45);
   const trunkGeometry = new THREE.CylinderGeometry(0.22, 0.34, 4.6, 7);
-  trunkGeometry.translate(0, 2.3, 0);
+  trunkGeometry.translate(0, 2.1, 0); // base sunk into planter, never floating
   addInstanced(
     trunkGeometry,
     trunkMaterial,
     treeSpots,
     'bach-dang-tree-trunks',
     () => 0,
-    (i) => 0.95 + (i % 4) * 0.14
+    (i) => 0.85 + (i % 4) * 0.1
   );
   const canopyGeometry = new THREE.IcosahedronGeometry(4.2, 1);
   canopyGeometry.scale(1, 0.78, 1);
@@ -1403,7 +1491,7 @@ export function buildBachDangSegment(
     treeSpots,
     'bach-dang-tree-canopies',
     (spot) => Math.atan2(spot.dx, spot.dz),
-    (i) => 0.95 + (i % 4) * 0.14
+    (i) => 0.85 + (i % 4) * 0.1
   );
   // Second, lighter canopy blob offset per tree for a fuller crown.
   const canopyTopGeometry = new THREE.IcosahedronGeometry(2.6, 1);
@@ -1415,30 +1503,41 @@ export function buildBachDangSegment(
     treeSpots,
     'bach-dang-tree-canopy-tops',
     (spot) => Math.atan2(spot.dx, spot.dz) + 0.7,
-    (i) => 0.95 + (i % 4) * 0.14
+    (i) => 0.85 + (i % 4) * 0.1
   );
   // Third canopy blob low on the river side for a fuller crown.
   const canopyLowGeometry = new THREE.IcosahedronGeometry(2.9, 1);
   canopyLowGeometry.scale(1, 0.75, 1);
-  canopyLowGeometry.translate(-1.6, 5.4, -0.9);
+  canopyLowGeometry.translate(-1.6, 6.1, -0.9);
   addInstanced(
     canopyLowGeometry,
     canopyMaterial,
     treeSpots,
     'bach-dang-tree-canopy-lows',
     (spot) => Math.atan2(spot.dx, spot.dz) + 1.9,
-    (i) => 0.95 + (i % 4) * 0.14
+    (i) => 0.85 + (i % 4) * 0.1
   );
   // Palm trees along the railing (riverfront planting in photos).
   const palmSpots = placements(44, 66, 19.2);
   addCircleColliders(palmSpots, 0.35);
   const palmTrunkGeometry = new THREE.CylinderGeometry(0.14, 0.22, 7.5, 6);
-  palmTrunkGeometry.translate(0, 3.75, 0);
+  palmTrunkGeometry.translate(0, 3.55, 0); // base sunk into planter
   addInstanced(palmTrunkGeometry, trunkMaterial, palmSpots, 'bach-dang-palm-trunks');
   const palmFrondGeometry = new THREE.ConeGeometry(2.9, 1.5, 8);
   palmFrondGeometry.scale(1, 0.55, 1);
   palmFrondGeometry.translate(0, 7.9, 0);
   addInstanced(palmFrondGeometry, canopyMaterialLight, palmSpots, 'bach-dang-palm-fronds');
+  // Planter boxes grounding every palm/tree (no floating trunks on
+  // the paving): concrete rim + soil top, instanced with the spots.
+  {
+    const planterBuilder = new QuadBuilder();
+    planterBuilder.box(0, 0, 1, 0, 1.7, 1.7, -0.08, 0.42, [0.62, 0.6, 0.56]);
+    planterBuilder.box(0, 0, 1, 0, 1.45, 1.45, 0.42, 0.5, [0.3, 0.23, 0.15]);
+    const planterGeometry = mergeGeometries(planterBuilder.geometries);
+    for (const geometry of planterBuilder.geometries) geometry.dispose();
+    const planterMaterial = scope.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }));
+    addInstanced(planterGeometry, planterMaterial, [...palmSpots, ...treeSpots], 'bach-dang-planters');
+  }
 
   // Flower dots in the railing beds: instanced small spheres with
   // per-instance colour (red / yellow / pink / white planting).
@@ -1560,6 +1659,25 @@ export function buildBachDangSegment(
   );
   lampHeadMaterialRef = lampHeadMaterial;
   addInstanced(lampHeadGeometry, lampHeadMaterial, lampSpots, 'bach-dang-lamp-heads');
+  // Glow halo at the lamp HEAD only (not the pole/arm): additive
+  // flattened sphere, opacity 0 by day, driven by the runtime.
+  {
+    const glowGeometry = new THREE.SphereGeometry(0.85, 12, 8);
+    glowGeometry.scale(1.5, 0.45, 1);
+    glowGeometry.translate(-2.15, 6.12, 0);
+    const glowMaterial = scope.own(
+      new THREE.MeshBasicMaterial({
+        color: 0xffd9a0,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      })
+    );
+    lampGlowMaterialRef = glowMaterial;
+    addInstanced(glowGeometry, glowMaterial, lampSpots, 'bach-dang-lamp-glow');
+  }
 
   // Railing posts every 4 m along the water edge.
   const postGeometry = new THREE.BoxGeometry(0.09, 1.08, 0.09);
@@ -1705,8 +1823,16 @@ export function buildBachDangSegment(
   {
     const texture = scope.own(signTexture(BACH_DANG_SIGN_LINES, '#0b4ea2', '#ffffff'));
     const boardMaterial = scope.own(
-      new THREE.MeshStandardMaterial({ map: texture, roughness: 0.55, side: THREE.DoubleSide })
+      new THREE.MeshStandardMaterial({
+        map: texture,
+        roughness: 0.55,
+        side: THREE.DoubleSide,
+        emissive: 0xffffff,
+        emissiveMap: texture,
+        emissiveIntensity: 0,
+      })
     );
+    signGlowMaterials.push(boardMaterial);
     const poleBuilder = new QuadBuilder();
     const signSpots: { sample: CentrelineSample; facingNorth: boolean }[] = [
       { sample: sampleAtDistance(samples, 105), facingNorth: true },
@@ -1750,6 +1876,14 @@ export function buildBachDangSegment(
     navigationBuoys,
     segmentLengthMeters: Math.round(segmentLength),
     colliders,
-    nightMaterials: { water: waterMaterialRef, lampHead: lampHeadMaterialRef, archStrip: archStripMaterialRef },
+    nightMaterials: {
+      water: waterMaterialRef,
+      lampHead: lampHeadMaterialRef,
+      archStrip: archStripMaterialRef,
+      lampGlow: lampGlowMaterialRef,
+      windowGlow: windowGlowMaterialRef,
+      shopGlow: shopGlowMaterialRef,
+      signGlow: signGlowMaterials,
+    },
   };
 }

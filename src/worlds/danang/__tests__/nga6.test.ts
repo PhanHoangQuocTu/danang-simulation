@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { DRAGON_BRIDGE_SPEC } from '@/engine/gis/bridge';
 import { resolveStaticColliders } from '@/engine/character/colliders';
+import { ResourceScope } from '@/engine/core/resources';
 import {
+  APEC_PARK_DOME,
   BACH_DANG_TUNNEL,
+  buildNga6Junction,
   DRAGON_DECK_Y,
   isInBachDangTunnel,
   NGA6_ARMS,
   NGA6_CENTRE,
   nga6BarrierSegment,
+  nga6TrafficLightPlacements,
   tunnelGroundYAt,
   tunnelLaneAt,
   TUNNEL_COLUMN_ZS,
@@ -109,5 +113,61 @@ describe('nga 6 west Dragon Bridge junction (owner 2026-12-30)', () => {
     expect(isInBachDangTunnel(t.centreX, midZ)).toBe(true);
     expect(isInBachDangTunnel(t.centreX, -850)).toBe(false);
     expect(isInBachDangTunnel(2700, -752)).toBe(false);
+  });
+
+  it('traffic signals on every branch, clear of the elevated ramp', () => {
+    const placements = nga6TrafficLightPlacements();
+    expect(placements).toHaveLength(6);
+    expect(new Set(placements.map((p) => p.armId)).size).toBe(6);
+    for (const p of placements) {
+      if (p.armId === 'cau-rong') {
+        expect(p.baseY).toBeGreaterThan(10); // stands on the ramp deck
+      } else {
+        // Ground poles never pierce the ramp footprint.
+        const inRamp = p.x >= 2300 && p.x <= 2396 && p.z >= -760 && p.z <= -730;
+        expect(inRamp).toBe(false);
+        expect(isInBachDangTunnel(p.x, p.z)).toBe(false);
+      }
+    }
+  });
+
+  it('APEC dome park position clears every arm carriageway', () => {
+    const radius = APEC_PARK_DOME.diameterXMeters / 2;
+    for (const a of NGA6_ARMS) {
+      const relX = APEC_PARK_DOME.x - NGA6_CENTRE.x;
+      const relZ = APEC_PARK_DOME.z - NGA6_CENTRE.z;
+      const along = relX * a.dx + relZ * a.dz;
+      const across = Math.abs(relX * a.dz - relZ * a.dx);
+      if (along > 0 && along < a.lengthMeters) {
+        expect(across).toBeGreaterThan(a.widthMeters / 2 + radius);
+      }
+    }
+    // And it is well away from the junction centre itself.
+    expect(Math.hypot(APEC_PARK_DOME.x - NGA6_CENTRE.x, APEC_PARK_DOME.z - NGA6_CENTRE.z)).toBeGreaterThan(90);
+  });
+
+  it('built junction has signal heads and non-mirrored double-face signs', () => {
+    const scope = new ResourceScope();
+    try {
+      const { group } = buildNga6Junction(scope);
+      let heads = 0;
+      let lamps = 0;
+      const signFaces = new Map<string, number>();
+      group.traverse((object) => {
+        if (object.name.startsWith('nga6-signal-head-')) heads++;
+        if (object.name.startsWith('nga6-signal-lamp-')) lamps++;
+        if (object.name.startsWith('nga6-sign-') || object.name.startsWith('nga6-barrier-sign-')) {
+          signFaces.set(object.name, (signFaces.get(object.name) ?? 0) + 1);
+          const material = (object as { material?: { side?: number } }).material;
+          expect(material?.side).not.toBe(2); // THREE.DoubleSide = mirrored text
+        }
+      });
+      expect(heads).toBe(12); // pole + arm-end head per branch
+      expect(lamps).toBe(36);
+      expect(signFaces.size).toBeGreaterThanOrEqual(8);
+      for (const faces of signFaces.values()) expect(faces).toBe(2);
+    } finally {
+      scope.dispose();
+    }
   });
 });

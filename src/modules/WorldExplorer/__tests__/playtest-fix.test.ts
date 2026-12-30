@@ -22,6 +22,28 @@ describe('playtest fix landmarks', () => {
     expect(filterLandmarks('underpass').map((l) => l.id)).toContain('ham-bach-dang');
     expect(findLandmarkBySlug('nga6')?.id).toBe('nga-6-cau-rong');
     expect(findLandmarkBySlug('underpass')?.id).toBe('ham-bach-dang');
+    expect(filterLandmarks('apec').map((l) => l.id)).toContain('cong-vien-apec');
+    expect(filterLandmarks('tinh yeu').map((l) => l.id)).toContain('cau-tinh-yeu');
+    expect(filterLandmarks('marina').map((l) => l.id)).toContain('tau-marina');
+    expect(filterLandmarks('ca chep').map((l) => l.id)).toContain('tuong-ca-chep-hoa-rong');
+  });
+
+  it('waterfront landmarks teleport to safe promenade viewpoints, built and in coverage', () => {
+    const expected: Record<string, { x: number; z: number }> = {
+      'cong-vien-apec': { x: 2248, z: -668 },
+      'cau-tinh-yeu': { x: 2904, z: -980 },
+      'tuong-ca-chep-hoa-rong': { x: 2884, z: -945 },
+      'tau-marina': { x: 2894, z: -900 },
+    };
+    for (const [id, viewpoint] of Object.entries(expected)) {
+      const landmark = ALL_LANDMARKS.find((l) => l.id === id)!;
+      expect(isBuiltLandmark(landmark)).toBe(true);
+      expect(canTeleportToLandmark(landmark)).toBe(true);
+      const target = resolveFlyTarget(landmark, coverage, boundary);
+      expect(target.x).toBe(viewpoint.x);
+      expect(target.z).toBe(viewpoint.z);
+      expect(target.snapToBridgeDeck).toBe(false);
+    }
   });
 
   it('out-of-coverage landmarks cannot teleport', () => {

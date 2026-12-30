@@ -2,6 +2,7 @@
 import { useTranslations } from '@/hooks';
 import type { WorldExplorerModel } from '../hooks/useWorldExplorer';
 import { getActiveTerrainProvider } from '../runtime/world';
+import { tourNarration } from '../tour';
 import { HudButton } from './WorldHud';
 import { ChevronLeft, ChevronRight, Pause, Play, Route, X } from './Icons';
 
@@ -40,6 +41,7 @@ export function TourPanel({ model: m }: { model: WorldExplorerModel }) {
   const stop = m.tourRoute[tour.index];
   let stopName = '';
   if (stop) stopName = locale === 'vi' ? stop.nameVi : stop.nameEn;
+  const narration = stop ? tourNarration(stop.id) : null;
   let phaseText = t('tourDwelling');
   if (tour.status === 'paused') phaseText = t('tourPaused');
   else if (tour.phase === 'flying') phaseText = t('tourFlying');
@@ -60,6 +62,12 @@ export function TourPanel({ model: m }: { model: WorldExplorerModel }) {
       <p className='world-tour-note' role='status'>
         {phaseText}
       </p>
+      {narration && (
+        <article className='world-tour-narration' aria-live='polite'>
+          <strong>{stopName}</strong>
+          <p>{locale === 'vi' ? narration.vi : narration.en}</p>
+        </article>
+      )}
       {!isGeographic && <p className='world-tour-note'>{t('tourSyntheticNote')}</p>}
       <div className='world-tour-controls'>
         <HudButton label={t('tourPrev')} onClick={m.prevTourStop} disabled={tour.index <= 0}>

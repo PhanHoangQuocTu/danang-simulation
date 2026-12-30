@@ -27,6 +27,11 @@ export const LANDMARK_SLUG_ALIASES: Readonly<Record<string, string>> = {
   ham: 'ham-bach-dang',
   underpass: 'ham-bach-dang',
   tunnel: 'ham-bach-dang',
+  apec: 'cong-vien-apec',
+  'tinh-yeu': 'cau-tinh-yeu',
+  'love-bridge': 'cau-tinh-yeu',
+  marina: 'tau-marina',
+  'ca-chep': 'tuong-ca-chep-hoa-rong',
 };
 
 export function landmarkSlug(landmark: DaNangLandmark): string {
@@ -138,8 +143,75 @@ export const TOUR_ROUTE_IDS: readonly string[] = [
   'ham-bach-dang',
   'nga-6-cau-rong',
   'cau-rong',
+  'cong-vien-apec',
+  'cau-tinh-yeu',
   'bai-bien-my-khe',
 ];
+
+/**
+ * Narration card per tour stop (and the other hand-built waterfront
+ * places, shown on their info card). Facts are the documented ones
+ * the scene was built from — Dragon Bridge 666 m / 37.5 m wide
+ * (DRAGON_BRIDGE_SPEC), Han swing span 122.7 m rotating 23:00 on
+ * Sat/Sun and 01:00 Mon–Fri (han-bridge.ts schedule), Love Bridge
+ * pier ~68 m × 6 m with heart lamps and love locks, Carp-Dragon
+ * statue ~7.5 m (east-bank.ts), APEC park shell pavilion on the
+ * Bach Dang walking street (bach-dang.ts) — not invented copy.
+ * Bilingual data lives here because the message catalogues are
+ * outside this change's file scope; move to messages when touched.
+ */
+export interface TourNarration {
+  readonly vi: string;
+  readonly en: string;
+}
+
+export const TOUR_NARRATION: Readonly<Record<string, TourNarration>> = {
+  'cau-song-han': {
+    vi: 'Cầu Sông Hàn dài 487,7 m, rộng 12,9 m. Nhịp quay giữa cầu dài 122,7 m xoay 90° quanh trụ tròn để tàu qua: 23:00 thứ Bảy/Chủ Nhật, 01:00 các ngày thường.',
+    en: 'Han River Bridge is 487.7 m long and 12.9 m wide. Its 122.7 m central span swings 90° around the circular pier for boats: 23:00 on Sat/Sun, 01:00 on weekdays.',
+  },
+  'song-han': {
+    vi: 'Sông Hàn chảy qua trung tâm Đà Nẵng, hai bờ nối bằng các cầu biểu tượng. Bờ tây là phố đi bộ Bạch Đằng, bờ đông là đường Trần Hưng Đạo phía Sơn Trà.',
+    en: 'The Han River runs through central Da Nang, crossed by its landmark bridges. The west bank is the Bach Dang walking street; the east bank is Tran Hung Dao street in Son Tra.',
+  },
+  'ham-bach-dang': {
+    vi: 'Hầm chui Bạch Đằng đưa người đi bộ qua đường xuống phố đi bộ ven sông Hàn — tuyến đi bộ, ngắm cầu Rồng và lễ hội bên bờ tây.',
+    en: 'The Bach Dang underpass takes pedestrians under the road to the Han River walking street — the west-bank promenade for strolling and watching Dragon Bridge.',
+  },
+  'nga-6-cau-rong': {
+    vi: 'Ngã 6 chân cầu Rồng: nút giao sáu hướng ở đầu tây cầu Rồng, nơi đường Bạch Đằng, Trần Phú và Nguyễn Văn Linh gặp nhau.',
+    en: 'The six-way junction at the west foot of Dragon Bridge, where Bach Dang, Tran Phu and Nguyen Van Linh streets meet.',
+  },
+  'cau-rong': {
+    vi: 'Cầu Rồng dài 666 m, rộng 37,5 m, 6 làn xe. Thân rồng thép vươn qua sông Hàn, đầu rồng hướng ra biển Đông ở phía đông.',
+    en: 'Dragon Bridge is 666 m long and 37.5 m wide with 6 traffic lanes. The steel dragon arches over the Han River, its head facing the East Sea to the east.',
+  },
+  'cong-vien-apec': {
+    vi: 'Công viên APEC bên phố đi bộ Bạch Đằng, dấu ấn của Tuần lễ Cấp cao APEC 2017 tại Đà Nẵng, nổi bật với mái vòm trắng hình sóng/cánh diều.',
+    en: 'APEC Park on the Bach Dang walking street, a legacy of the 2017 APEC Summit week in Da Nang, known for its white wave/kite-shaped canopy.',
+  },
+  'cau-tinh-yeu': {
+    vi: 'Cầu Tình Yêu là cầu đi bộ cong dài khoảng 68 m, rộng 6 m vươn ra sông Hàn ở bờ đông, với đèn hình trái tim và hàng nghìn ổ khóa tình yêu.',
+    en: 'The Love Bridge is a curved pedestrian pier about 68 m long and 6 m wide reaching into the Han River from the east bank, with heart-shaped lamps and thousands of love locks.',
+  },
+  'tuong-ca-chep-hoa-rong': {
+    vi: 'Tượng Cá chép hóa rồng cao khoảng 7,5 m bên bờ đông sông Hàn, gần cầu Tình Yêu — biểu tượng vượt khó hóa rồng.',
+    en: 'The Carp-Dragon statue, about 7.5 m tall, stands on the east bank near the Love Bridge — a symbol of perseverance transforming into a dragon.',
+  },
+  'tau-marina': {
+    vi: 'Tàu Marina là nhà hàng nổi neo bên bờ đông sông Hàn, cạnh cầu Tình Yêu và tượng Cá chép hóa rồng.',
+    en: 'The Marina is a floating restaurant moored on the east bank of the Han River, beside the Love Bridge and the Carp-Dragon statue.',
+  },
+  'bai-bien-my-khe': {
+    vi: 'Bãi biển Mỹ Khê ở phía đông Sơn Trà, bờ cát dài dọc đường Võ Nguyên Giáp hướng ra biển Đông.',
+    en: 'My Khe Beach in eastern Son Tra, a long sandy shore along Vo Nguyen Giap street facing the East Sea.',
+  },
+};
+
+/** Narration for a landmark id, or null when none is curated. */
+export function tourNarration(landmarkId: string): TourNarration | null {
+  return TOUR_NARRATION[landmarkId] ?? null;
+}
 
 export function tourRouteLandmarks(landmarks: readonly DaNangLandmark[] = ALL_LANDMARKS): DaNangLandmark[] {
   return TOUR_ROUTE_IDS.flatMap((id) => {
@@ -148,8 +220,8 @@ export function tourRouteLandmarks(landmarks: readonly DaNangLandmark[] = ALL_LA
   });
 }
 
-/** How long the tour dwells at each stop after the flight lands. */
-export const TOUR_DWELL_MS = 6000;
+/** How long the tour dwells at each stop after the flight lands (long enough to read the narration card). */
+export const TOUR_DWELL_MS = 8000;
 
 export type TourStatus = 'idle' | 'playing' | 'paused' | 'finished';
 export type TourPhase = 'flying' | 'dwelling';

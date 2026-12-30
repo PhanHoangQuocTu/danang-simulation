@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { StaticCollider } from '@/engine/character/colliders';
 import type { ResourceScope } from '@/engine/core/resources';
+import { trafficLightAt, type TrafficLightPhase } from './traffic-lights';
 
 /**
  * Nga 6 (six-way junction) at the west foot of Dragon Bridge
@@ -80,6 +81,65 @@ export const NGA6_ARMS: readonly Nga6Arm[] = [
   arm('tran-phu', 'TRẦN PHÚ', -0.82, -0.57, 130, 16, 'coming-soon', 72, 'diag'),
   arm('le-dinh-duong', 'LÊ ĐÌNH DƯƠNG · TRƯNG NỮ VƯƠNG', -0.84, 0.54, 130, 16, 'coming-soon', 72, 'diag'),
 ];
+
+/**
+ * APEC Park shell pavilion target placement (owner QA 2026-12-30:
+ * dome overlapping the junction). The shell geometry is built in
+ * bach-dang.ts at (2286, -668) with x-radius 32.5 m, which touches
+ * the Tran Phu / Le Dinh Duong / 2 Thang 9 arm edges. The park
+ * position below is south-west of the junction, clear of every arm
+ * carriageway (arm half-width + dome radius < centreline distance,
+ * asserted in nga6.test.ts). scene.ts re-centres/rescales the
+ * named shell meshes to this target until bach-dang.ts adopts it;
+ * its collider there (2286, -668, r24) must move to match.
+ */
+export const APEC_PARK_DOME = { x: 2272, z: -652, diameterXMeters: 44 } as const;
+
+export interface Nga6TrafficLightPlacement {
+  readonly armId: string;
+  readonly signalGroup: Nga6Arm['signalGroup'];
+  readonly x: number;
+  readonly z: number;
+  readonly baseY: number;
+  /** Unit direction the signal faces (outward, toward incoming traffic). */
+  readonly faceDx: number;
+  readonly faceDz: number;
+}
+
+/**
+ * Signal pole placements: right-hand side of each incoming arm,
+ * clear of the elevated Dragon approach ramp footprint
+ * (x 2300..2396, z -760..-730) — the Cau Rong signal stands on the
+ * ramp deck itself, Nguyen Van Linh's west of the ramp, Bach Dang
+ * north of the underpass bore. Previously the junction had arm
+ * signalGroup data but no visible signal heads at all.
+ */
+export function nga6TrafficLightPlacements(): Nga6TrafficLightPlacement[] {
+  const plan: Record<string, { distance: number; rightOffset: number; baseY: number }> = {
+    'cau-rong': { distance: 34, rightOffset: 13.5, baseY: 11.0 },
+    'nguyen-van-linh': { distance: 108, rightOffset: 13.4, baseY: NGA6_GROUND_Y },
+    'bach-dang-north': { distance: 92, rightOffset: 8.9, baseY: NGA6_GROUND_Y },
+    'duong-2-thang-9': { distance: 42, rightOffset: 11.4, baseY: NGA6_GROUND_Y },
+    'tran-phu': { distance: 42, rightOffset: 9.4, baseY: NGA6_GROUND_Y },
+    'le-dinh-duong': { distance: 42, rightOffset: 9.4, baseY: NGA6_GROUND_Y },
+  };
+  return NGA6_ARMS.map((a) => {
+    const p = plan[a.id]!;
+    // Right-hand side for traffic approaching the junction
+    // (heading -arm direction; right = (dz, -dx) in x-east/z-south).
+    const rightX = a.dz;
+    const rightZ = -a.dx;
+    return {
+      armId: a.id,
+      signalGroup: a.signalGroup,
+      x: NGA6_CENTRE.x + a.dx * p.distance + rightX * p.rightOffset,
+      z: NGA6_CENTRE.z + a.dz * p.distance + rightZ * p.rightOffset,
+      baseY: p.baseY,
+      faceDx: a.dx,
+      faceDz: a.dz,
+    };
+  });
+}
 
 /** Barrier collider segment across an arm (null when fully open). */
 export function nga6BarrierSegment(a: Nga6Arm): StaticCollider | null {
@@ -223,6 +283,32 @@ export function buildNga6Junction(scope: ResourceScope): {
     return box(to - from, 0.06, halfWidth * 2, cx, y, cz, material, Math.atan2(-a.dz, a.dx));
   };
 
+  // Readable-from-both-sides sign: two FrontSide planes back to
+  // back. A single DoubleSide plane shows MIRRORED text from behind
+  // (owner QA 2026-12-30), so never use DoubleSide for text signs.
+  const makeSign = (
+    width: number,
+    height: number,
+    lines: readonly string[],
+    bg: string,
+    x: number,
+    y: number,
+    z: number,
+    rotY: number,
+    name: string
+  ) => {
+    const material = scope.own(new THREE.MeshStandardMaterial({ map: signTexture(scope, lines, bg), roughness: 0.6 }));
+    const nx = Math.sin(rotY);
+    const nz = Math.cos(rotY);
+    for (const side of [1, -1] as const) {
+      const plane = new THREE.Mesh(scope.own(new THREE.PlaneGeometry(width, height)), material);
+      plane.position.set(x + nx * 0.045 * side, y, z + nz * 0.045 * side);
+      plane.rotation.y = side === 1 ? rotY : rotY + Math.PI;
+      plane.name = name;
+      group.add(plane);
+    }
+  };
+
   // Central asphalt patch, split around the underpass bore so no
   // asphalt slab roofs/floors the 3-lane tunnel (owner 2026-12-30).
   box(52, 0.1, 84, NGA6_CENTRE.x - 27, NGA6_GROUND_Y + 0.14, NGA6_CENTRE.z, asphalt);
@@ -286,20 +372,18 @@ export function buildNga6Junction(scope: ResourceScope): {
       Math.abs(signX - BACH_DANG_TUNNEL.centreX) <= BACH_DANG_TUNNEL.halfWidthMeters + 2 &&
       signZ >= BACH_DANG_TUNNEL.northZ - 6 &&
       signZ <= BACH_DANG_TUNNEL.southZ + 6;
-    const sign = new THREE.Mesh(
-      scope.own(new THREE.PlaneGeometry(9, 1.35)),
-      scope.own(
-        new THREE.MeshStandardMaterial({
-          map: signTexture(scope, [a.label], '#0b4ea2'),
-          roughness: 0.6,
-          side: THREE.DoubleSide,
-        })
-      )
-    );
-    sign.position.set(signX, NGA6_GROUND_Y + 3.1, signZ);
-    sign.rotation.y = rotY + Math.PI / 2;
     if (!signInBore) {
-      group.add(sign);
+      makeSign(
+        9,
+        1.35,
+        [a.label],
+        '#0b4ea2',
+        signX,
+        NGA6_GROUND_Y + 3.1,
+        signZ,
+        rotY + Math.PI / 2,
+        `nga6-sign-${a.id}`
+      );
       box(0.14, 3.1, 0.14, signX, NGA6_GROUND_Y + 1.55, signZ, poleMat);
     }
 
@@ -334,19 +418,17 @@ export function buildNga6Junction(scope: ResourceScope): {
         cone.castShadow = true;
         group.add(cone);
       }
-      const bSign = new THREE.Mesh(
-        scope.own(new THREE.PlaneGeometry(11, 3.3)),
-        scope.own(
-          new THREE.MeshStandardMaterial({
-            map: signTexture(scope, ['ĐANG THI CÔNG', 'COMING SOON'], '#b45309'),
-            roughness: 0.6,
-            side: THREE.DoubleSide,
-          })
-        )
+      makeSign(
+        11,
+        3.3,
+        ['ĐANG THI CÔNG', 'COMING SOON'],
+        '#b45309',
+        bx - a.dx * 1.2,
+        NGA6_GROUND_Y + 2.9,
+        bz - a.dz * 1.2,
+        rotY - Math.PI / 2,
+        `nga6-barrier-sign-${a.id}`
       );
-      bSign.position.set(bx - a.dx * 1.2, NGA6_GROUND_Y + 2.9, bz - a.dz * 1.2);
-      bSign.rotation.y = rotY - Math.PI / 2;
-      group.add(bSign);
       colliders.push(barrier);
     }
   }
@@ -588,46 +670,104 @@ export function buildNga6Junction(scope: ResourceScope): {
       }
       box(t.halfWidthMeters * 2 + 3.6, 1.6, 1.5, t.centreX, t.ceilingY + 0.8, end.z, concrete);
       const signZ = end.z + (end.facing === 0 ? 0.8 : -0.8);
-      const sign = new THREE.Mesh(
-        scope.own(new THREE.PlaneGeometry(13, 1.8)),
-        scope.own(
-          new THREE.MeshStandardMaterial({
-            map: signTexture(scope, ['HẦM CHUI BẠCH ĐẰNG'], '#0b4ea2'),
-            roughness: 0.6,
-            side: THREE.DoubleSide,
-          })
-        )
+      makeSign(
+        13,
+        1.8,
+        ['HẦM CHUI BẠCH ĐẰNG'],
+        '#0b4ea2',
+        t.centreX,
+        t.ceilingY + 0.8,
+        signZ,
+        end.facing,
+        'tunnel-portal-sign'
       );
-      sign.position.set(t.centreX, t.ceilingY + 0.8, signZ);
-      sign.rotation.y = end.facing;
-      group.add(sign);
       // Height-limit 1.6 m + wheelchair signs flanking the opening.
-      const limit = new THREE.Mesh(
-        scope.own(new THREE.PlaneGeometry(3.4, 2.2)),
-        scope.own(
-          new THREE.MeshStandardMaterial({
-            map: signTexture(scope, ['1,6 m'], '#c62828'),
-            roughness: 0.6,
-            side: THREE.DoubleSide,
-          })
-        )
+      makeSign(
+        3.4,
+        2.2,
+        ['1,6 m'],
+        '#c62828',
+        t.centreX - t.halfWidthMeters + 2,
+        t.groundY + 3.4,
+        signZ,
+        end.facing,
+        'tunnel-height-sign'
       );
-      limit.position.set(t.centreX - t.halfWidthMeters + 2, t.groundY + 3.4, signZ);
-      limit.rotation.y = end.facing;
-      group.add(limit);
-      const access = new THREE.Mesh(
-        scope.own(new THREE.PlaneGeometry(3.4, 2.2)),
-        scope.own(
-          new THREE.MeshStandardMaterial({
-            map: signTexture(scope, ['♿'], '#0b4ea2'),
-            roughness: 0.6,
-            side: THREE.DoubleSide,
-          })
-        )
+      makeSign(
+        3.4,
+        2.2,
+        ['♿'],
+        '#0b4ea2',
+        t.centreX + t.halfWidthMeters - 2,
+        t.groundY + 3.4,
+        signZ,
+        end.facing,
+        'tunnel-access-sign'
       );
-      access.position.set(t.centreX + t.halfWidthMeters - 2, t.groundY + 3.4, signZ);
-      access.rotation.y = end.facing;
-      group.add(access);
+    }
+  }
+
+  // ---- Traffic signals on every branch (visual + live cycle) ----
+  // Lamp materials are shared per signal group; each head updates
+  // its group's emissive intensities on render from the shared
+  // traffic-lights.ts cycle (ew / ns half a cycle apart, diag
+  // quarter-offset), so no runtime wiring is needed.
+  {
+    const phaseOffset: Record<Nga6Arm['signalGroup'], number> = { ew: 0, ns: 28, diag: 14 };
+    const lampColors: Record<TrafficLightPhase, number> = { red: 0xff2a1a, yellow: 0xffb300, green: 0x22c55e };
+    const lampMaterials = {} as Record<Nga6Arm['signalGroup'], Record<TrafficLightPhase, THREE.MeshStandardMaterial>>;
+    for (const signalGroup of ['ew', 'ns', 'diag'] as const) {
+      lampMaterials[signalGroup] = {} as Record<TrafficLightPhase, THREE.MeshStandardMaterial>;
+      for (const phase of ['red', 'yellow', 'green'] as const) {
+        lampMaterials[signalGroup][phase] = scope.own(
+          new THREE.MeshStandardMaterial({
+            color: 0x1a1d20,
+            emissive: lampColors[phase],
+            emissiveIntensity: 0.08,
+            roughness: 0.35,
+          })
+        );
+      }
+    }
+    const headMat = mat(0x22262b, 0.7);
+    for (const placement of nga6TrafficLightPlacements()) {
+      const { x, z, baseY, faceDx, faceDz } = placement;
+      const poleHeight = placement.armId === 'cau-rong' ? 4.4 : 5.6;
+      const pole = new THREE.Mesh(scope.own(new THREE.CylinderGeometry(0.14, 0.18, poleHeight, 10)), poleMat);
+      pole.position.set(x, baseY + poleHeight / 2, z);
+      pole.castShadow = true;
+      pole.name = `nga6-traffic-light-${placement.armId}`;
+      group.add(pole);
+      box(0.7, 0.35, 0.7, x, baseY + 0.18, z, concrete);
+      if (placement.armId !== 'cau-rong') colliders.push({ kind: 'circle', x, z, radius: 0.4 });
+      // Horizontal arm reaching left over the incoming lanes.
+      const leftX = -faceDz;
+      const leftZ = faceDx;
+      const armRotY = Math.atan2(-faceDz, faceDx);
+      box(0.16, 0.16, 4.6, x + leftX * 2.1, baseY + poleHeight - 0.15, z + leftZ * 2.1, poleMat, armRotY);
+      // Two heads: on the pole and hanging at the arm end.
+      for (const headOffset of [0, 4.1]) {
+        const hx = x + leftX * headOffset;
+        const hz = z + leftZ * headOffset;
+        const hy = baseY + poleHeight - 0.95;
+        const head = box(0.58, 1.55, 0.38, hx, hy, hz, headMat, Math.atan2(faceDx, faceDz));
+        head.name = `nga6-signal-head-${placement.armId}`;
+        const materials = lampMaterials[placement.signalGroup];
+        const offset = phaseOffset[placement.signalGroup];
+        head.onBeforeRender = () => {
+          const state = trafficLightAt(performance.now() / 1000, offset);
+          for (const phase of ['red', 'yellow', 'green'] as const) {
+            materials[phase].emissiveIntensity = state.phase === phase ? 2.6 : 0.08;
+          }
+        };
+        (['red', 'yellow', 'green'] as const).forEach((phase, i) => {
+          const lamp = new THREE.Mesh(scope.own(new THREE.CircleGeometry(0.2, 20)), materials[phase]);
+          lamp.position.set(hx + faceDx * 0.21, hy + 0.48 - i * 0.48, hz + faceDz * 0.21);
+          lamp.rotation.y = Math.atan2(faceDx, faceDz);
+          lamp.name = `nga6-signal-lamp-${placement.armId}-${phase}`;
+          group.add(lamp);
+        });
+      }
     }
   }
 

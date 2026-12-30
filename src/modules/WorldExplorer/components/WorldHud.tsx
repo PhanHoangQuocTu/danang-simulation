@@ -236,7 +236,7 @@ export function MiniMap({ model: m }: { model: WorldExplorerModel }) {
               </>
             )}
             <div className='world-inline'>
-              <HudButton label={t('zoomIn')} onClick={() => m.zoom(0.35)} disabled={m.map.zoom >= 2.8}>
+              <HudButton label={t('zoomIn')} onClick={() => m.zoom(0.35)} disabled={m.map.zoom >= 12}>
                 +
               </HudButton>
               <HudButton label={t('zoomOut')} onClick={() => m.zoom(-0.35)} disabled={m.map.zoom <= 0.6}>
@@ -244,7 +244,7 @@ export function MiniMap({ model: m }: { model: WorldExplorerModel }) {
               </HudButton>
             </div>
             {!compact && (
-              <HudButton onClick={() => m.setMap((value) => ({ ...value, zoom: 1 }))} disabled={m.map.zoom === 1}>
+              <HudButton onClick={() => m.setMap((value) => ({ ...value, zoom: 4 }))} disabled={m.map.zoom === 4}>
                 {t('resetZoom')}
               </HudButton>
             )}

@@ -12,6 +12,7 @@ import {
   landmarkWorldPosition,
   normalizeSearchText,
   resolveFlyTarget,
+  sortLandmarksByDistance,
 } from '../landmarks';
 import { LandmarkPanel } from '../components/LandmarkPanel';
 import type { WorldExplorerModel } from '../hooks/useWorldExplorer';
@@ -67,7 +68,26 @@ describe('landmark search filtering', () => {
     expect(filterLandmarks('dragon').map((entry) => entry.id)).toContain('cau-rong');
     expect(filterLandmarks('CHO').length).toBeGreaterThanOrEqual(4);
     expect(filterLandmarks('khong-ton-tai-xyz')).toEqual([]);
-    expect(filterLandmarks('')).toHaveLength(DANANG_LANDMARKS.length + 2);
+    // Hand-built waterfront places (playtest 2026-12-30).
+    expect(filterLandmarks('apec').map((entry) => entry.id)).toContain('cong-vien-apec');
+    expect(filterLandmarks('tinh yeu').map((entry) => entry.id)).toContain('cau-tinh-yeu');
+    expect(filterLandmarks('love bridge').map((entry) => entry.id)).toContain('cau-tinh-yeu');
+    expect(filterLandmarks('marina').map((entry) => entry.id)).toContain('tau-marina');
+    expect(filterLandmarks('ca chep').map((entry) => entry.id)).toContain('tuong-ca-chep-hoa-rong');
+    expect(filterLandmarks('')).toHaveLength(DANANG_LANDMARKS.length + 6);
+  });
+});
+
+describe('landmark distance sorting', () => {
+  it('sorts nearest first from the player and keeps order without a position', () => {
+    const all = filterLandmarks('');
+    // Standing at the Love Bridge viewpoint: it must come first.
+    const sorted = sortLandmarksByDistance(all, { x: 2904, z: -980 });
+    expect(sorted[0].id).toBe('cau-tinh-yeu');
+    expect(sorted.map((entry) => entry.id)).toContain('cong-vien-apec');
+    expect(sortLandmarksByDistance(all, null).map((entry) => entry.id)).toEqual(all.map((entry) => entry.id));
+    // Input not mutated.
+    expect(all[0].id).not.toBe('cau-tinh-yeu');
   });
 });
 

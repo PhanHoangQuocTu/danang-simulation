@@ -99,7 +99,7 @@ describe('GIS bridges', () => {
     expect(buildBridgePiers(short, shortProfile).piers).toBe(0);
   });
 
-  it('builds the dragon variant: thin mustard-gold rib body, head east, tail west', () => {
+  it('builds the dragon variant: mustard-gold rib body, head east, tail west', () => {
     const road = bridgeRoad(760);
     const profile = bridgeDeckProfile(road, 1, water)!;
     const structure = buildBridgeStructure('arch', road, profile, [0.95, 0.66, 0.1], {
@@ -129,6 +129,57 @@ describe('GIS bridges', () => {
     expect(goldVertices).toBeGreaterThan(200);
     expect(maneVertices).toBeGreaterThan(50);
     structure.dispose();
+  });
+
+  it('dragon head stays east even when the OSM run is digitised westbound', () => {
+    const road = {
+      ...bridgeRoad(760),
+      points: [
+        { x: 760, z: 0 },
+        { x: 0, z: 0 },
+      ],
+    };
+    const profile = bridgeDeckProfile(road, 1, water)!;
+    const structure = buildBridgeStructure('arch', road, profile, [0.95, 0.66, 0.1], {
+      variant: 'dragon',
+      lateralOffsetMeters: 9,
+    })!;
+    const positions = structure.attributes.position!;
+    // Crown/horn vertices (well above both humps) belong to the head.
+    let headCount = 0;
+    let headX = 0;
+    for (let i = 0; i < positions.count; i++) {
+      if (positions.getY(i) > profile.maxDeckY + 33) {
+        headCount++;
+        headX += positions.getX(i);
+      }
+    }
+    expect(headCount).toBeGreaterThan(0);
+    expect(headX / headCount).toBeGreaterThan(560);
+    structure.dispose();
+  });
+
+  it('dragon deck: brick sidewalk only at the outer edge, grey median shoulder', () => {
+    const road = bridgeRoad(760);
+    const profile = bridgeDeckProfile(road, 1, water)!;
+    const deck = buildBridgeDeckGeometry(road, profile, { variant: 'dragon', lateralOffsetMeters: -9 })!;
+    const positions = deck.attributes.position!;
+    const colors = deck.attributes.color!;
+    let brickOuter = 0;
+    let brickMedianSide = 0;
+    let greyMedianSide = 0;
+    for (let i = 0; i < positions.count; i++) {
+      const isBrick = Math.abs(colors.getX(i) - 0.76) < 0.02 && Math.abs(colors.getY(i) - 0.44) < 0.02;
+      const isMedianGrey = Math.abs(colors.getX(i) - 0.4) < 0.02 && Math.abs(colors.getY(i) - 0.42) < 0.02;
+      // Eastbound run: outer (south) edge is +z, median side is -z.
+      if (isBrick && positions.getZ(i) > 3) brickOuter++;
+      if (isBrick && positions.getZ(i) < -3) brickMedianSide++;
+      if (isMedianGrey && positions.getZ(i) < -3) greyMedianSide++;
+    }
+    expect(brickOuter).toBeGreaterThan(0);
+    expect(brickMedianSide).toBe(0);
+    expect(greyMedianSide).toBeGreaterThan(0);
+    deck.dispose();
   });
 
   it('builds the han static structure: circular pier below water, no pylon', () => {
@@ -228,13 +279,13 @@ describe('Dragon Bridge published spec (fidelity v3)', () => {
     // Off-centreline landmark point snaps onto the south sidewalk.
     const snapped = bridgeDeckSnap(surfaces, 400, -55)!;
     expect(snapped).not.toBeNull();
-    expect(snapped.z).toBeCloseTo(5.8, 5);
+    expect(snapped.z).toBeCloseTo(5.4, 5); // sidewalk centre inset 1.6m
     expect(snapped.deckY).toBeCloseTo(8.68, 5);
     expect(bridgeDeckHeightAt(surfaces, snapped.x, snapped.z)).toBeCloseTo(8.68, 5);
     expect(bridgeDeckSnap(surfaces, 400, -500)).toBeNull();
   });
 
-  it('body is a thin central rib: width about 1/10 of deck width', () => {
+  it('body is a central rib: width about 1/8 of deck width, inside the median', () => {
     const ratio = DRAGON_BRIDGE_SPEC.bodyRibWidthMeters / DRAGON_BRIDGE_SPEC.widthMeters;
     expect(ratio).toBeGreaterThan(0.07);
     expect(ratio).toBeLessThan(0.13);

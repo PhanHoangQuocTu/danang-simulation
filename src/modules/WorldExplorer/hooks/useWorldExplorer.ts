@@ -71,7 +71,10 @@ export function useWorldExplorer() {
     };
     try {
       const saved = window.localStorage.getItem('danang-hud-panels');
-      if (saved) return { ...fallback, ...(JSON.parse(saved) as Partial<HUDPanelState>) };
+      // Diagnostics always start closed, even if a previous session
+      // left them open (owner QA: debug panel covered the scene).
+      if (saved)
+        return { ...fallback, ...(JSON.parse(saved) as Partial<HUDPanelState>), secondaryInfo: 'hidden' as const };
     } catch {
       // Storage unavailable: collapsed defaults still apply.
     }
@@ -84,7 +87,9 @@ export function useWorldExplorer() {
       // Best-effort persistence only.
     }
   }, [panels]);
-  const [map, setMap] = useState({ zoom: 1, follow: false });
+  // Minimap follows the player by default at a readable zoom
+  // (whole 7.2 km window at 1x made the marker meaningless).
+  const [map, setMap] = useState({ zoom: 4, follow: true });
   const [landmarkPanelOpen, setLandmarkPanelOpen] = useState(false);
   const [selectedLandmark, setSelectedLandmark] = useState<DaNangLandmark | null>(null);
   const [selectedFlyTarget, setSelectedFlyTarget] = useState<FlyTarget | null>(null);
@@ -227,14 +232,14 @@ export function useWorldExplorer() {
   const interact = useCallback(() => {
     const result = runtime.current?.interact();
     if (result?.status === 'vehicle') return;
-    if (result?.status === 'no-target') {
-      toggle('environmentPanel');
-      return;
-    }
+    // E with nothing in reach does nothing: it used to toggle the
+    // environment panel, which read as E randomly opening panels
+    // instead of mounting (owner QA). Shift+E / toolbar opens it.
+    if (result?.status === 'no-target') return;
     if (result?.status !== 'executed') return;
     if (result.target.definition?.type === 'activate') setFeedback(result.target.isActivated);
     else setDialog(result.target);
-  }, [toggle]);
+  }, []);
   const onCommand = useCallback(
     (command: WorldCommand) => {
       switch (command) {

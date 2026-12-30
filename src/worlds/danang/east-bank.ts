@@ -52,6 +52,27 @@ export interface EastBankResult {
 /** Approximate east-bank waterline x in world metres. */
 export const EAST_BANK_X = 2895;
 
+/**
+ * East-bank quay (Tran Hung Dao promenade) presentation level.
+ * Owner QA 2026-12-30: Love Bridge / Carp / Marina read as
+ * undressed/floating because there was no quay for them to sit on,
+ * the pier deck (y 2.2) never met the bank, and the Marina gangway
+ * ended below bank level. The quay slab/wall/railing/steps below
+ * tie all three landmarks to one paved waterfront at this level.
+ * (APEC Park is on the WEST bank by the Nga 6 junction — see
+ * nga6.ts APEC_PARK_DOME — and is deliberately not duplicated here.)
+ */
+export const EAST_BANK_QUAY = {
+  /** Promenade slab top. */
+  y: 4.9,
+  /** Slab west (water) edge x. */
+  westEdgeX: 2886,
+  /** Slab east edge x (behind statue / pier entrance). */
+  eastEdgeX: 2916,
+  minZ: -1045,
+  maxZ: -845,
+} as const;
+
 const LOVE_BRIDGE = {
   start: { x: 2895, z: -980 },
   control: { x: 2852, z: -1006 },
@@ -139,6 +160,26 @@ function marinaSignTexture(): THREE.CanvasTexture {
   return texture;
 }
 
+function textSignTexture(text: string, bg: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 768;
+  canvas.height = 112;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 58px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 2);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
 export function buildEastBank(scope: ResourceScope, sampleElevation: ElevationSampler): EastBankResult {
   const group = new THREE.Group();
   group.name = 'east-bank-landmarks';
@@ -154,13 +195,13 @@ export function buildEastBank(scope: ResourceScope, sampleElevation: ElevationSa
   const heartMaterial = material({
     color: 0xb91c1c,
     emissive: 0xef4444,
-    emissiveIntensity: 0.35,
+    emissiveIntensity: 0.6,
     roughness: 0.5,
   });
   const goldMaterial = material({
     color: 0xd4a017,
     emissive: 0x7c5a00,
-    emissiveIntensity: 0.25,
+    emissiveIntensity: 0.45,
     roughness: 0.35,
     metalness: 0.65,
   });
@@ -203,6 +244,74 @@ export function buildEastBank(scope: ResourceScope, sampleElevation: ElevationSa
     z: number,
     rotationY = 0
   ): THREE.Mesh => add(parent, new THREE.BoxGeometry(w, h, d), mat, x, y, z, rotationY);
+
+  // ---- East-bank quay: paved promenade, wall, railing, steps ----
+  {
+    const q = EAST_BANK_QUAY;
+    const quay = new THREE.Group();
+    quay.name = 'east-bank-quay';
+    group.add(quay);
+    const paving = material({ color: 0xa89a8c, roughness: 0.95 });
+    const pavingBand = material({ color: 0x8c4a3a, roughness: 0.95 });
+    const wallMat = material({ color: 0x6b7278, roughness: 0.95 });
+    const copingMat = material({ color: 0xd8dcd8, roughness: 0.85 });
+    const railMat = material({ color: 0x2f4f4a, roughness: 0.5, metalness: 0.5 });
+    const length = q.maxZ - q.minZ;
+    const midZ = (q.minZ + q.maxZ) / 2;
+    // Paved slab + brick band + pale coping at the water edge.
+    box(quay, q.eastEdgeX - q.westEdgeX, 0.35, length, paving, (q.westEdgeX + q.eastEdgeX) / 2, q.y - 0.175, midZ);
+    box(quay, 3.2, 0.06, length, pavingBand, q.westEdgeX + 4.6, q.y + 0.03, midZ);
+    box(quay, 0.8, 0.14, length, copingMat, q.westEdgeX + 0.4, q.y + 0.05, midZ);
+    // Vertical quay wall down into the water + foam waterline strip.
+    box(quay, 0.7, q.y + 0.6, length, wallMat, q.westEdgeX - 0.2, (q.y - 0.6) / 2, midZ);
+    const foamMat = material({ color: 0xe8f2ee, roughness: 0.6, emissive: 0x9fc4bb, emissiveIntensity: 0.25 });
+    box(quay, 1.1, 0.06, length, foamMat, q.westEdgeX - 0.9, 0.24, midZ);
+    // Railing along the water edge, with gaps at the pier entrance
+    // (z -988..-972), statue plaza (z -958..-932) and Marina
+    // gangway (z -902..-886) so viewpoints/entrances stay open.
+    const gaps: readonly (readonly [number, number])[] = [
+      [-988, -972],
+      [-958, -932],
+      [-902, -886],
+    ];
+    const inGap = (z: number) => gaps.some(([a, b]) => z >= a && z <= b);
+    for (let z = q.minZ + 2; z < q.maxZ - 2; z += 4) {
+      if (inGap(z)) continue;
+      add(quay, new THREE.CylinderGeometry(0.05, 0.05, 1.05, 8), railMat, q.westEdgeX + 0.55, q.y + 0.53, z);
+    }
+    for (const railY of [q.y + 1.05, q.y + 0.58]) {
+      let runStart: number | null = null;
+      for (let z = q.minZ; z <= q.maxZ + 4; z += 4) {
+        const open = z > q.maxZ || inGap(z);
+        if (!open && runStart === null) runStart = z;
+        if (open && runStart !== null) {
+          box(quay, 0.09, 0.09, z - runStart, railMat, q.westEdgeX + 0.55, railY, (runStart + z) / 2);
+          runStart = null;
+        }
+      }
+    }
+    // River steps down to a landing beside the statue plaza.
+    for (let i = 0; i < 8; i++) {
+      box(quay, 0.85, 0.22, 5.5, copingMat, q.westEdgeX - 0.7 - i * 0.82, q.y - 0.35 - i * 0.52, -918);
+    }
+    box(quay, 3.4, 0.3, 6.5, wallMat, q.westEdgeX - 8.6, 0.85, -918);
+    // Promenade lamps + benches + planters dressing the slab.
+    const lampGlow = material({ color: 0xfff2c4, emissive: 0xffd27a, emissiveIntensity: 0.9, roughness: 0.4 });
+    const benchMat = material({ color: 0x7a5230, roughness: 0.9 });
+    const planterMat = material({ color: 0x3f6b3a, roughness: 1 });
+    for (let z = q.minZ + 14; z < q.maxZ - 6; z += 24) {
+      add(quay, new THREE.CylinderGeometry(0.07, 0.1, 4.4, 8), poleMaterial, q.westEdgeX + 8.5, q.y + 2.2, z);
+      add(quay, new THREE.SphereGeometry(0.3, 12, 10), lampGlow, q.westEdgeX + 8.5, q.y + 4.55, z);
+      box(quay, 0.6, 0.12, 2.4, benchMat, q.westEdgeX + 6.4, q.y + 0.48, z + 7);
+      box(quay, 0.55, 0.45, 0.5, wallMat, q.westEdgeX + 6.4, q.y + 0.22, z + 6.1);
+      box(quay, 0.55, 0.45, 0.5, wallMat, q.westEdgeX + 6.4, q.y + 0.22, z + 7.9);
+      box(quay, 1.6, 0.7, 1.6, planterMat, q.eastEdgeX - 3.4, q.y + 0.35, z + 12);
+    }
+    // Mooring bollards along the coping.
+    for (let z = q.minZ + 10; z < q.maxZ - 4; z += 20) {
+      add(quay, new THREE.CylinderGeometry(0.16, 0.2, 0.55, 10), poleMaterial, q.westEdgeX + 1.3, q.y + 0.28, z);
+    }
+  }
 
   // ---- Love Bridge pier -------------------------------------------------
   const pier = new THREE.Group();
@@ -337,12 +446,61 @@ export function buildEastBank(scope: ResourceScope, sampleElevation: ElevationSa
     heartPosts++;
   }
 
+  // Entrance steps from quay level down to the pier deck (the deck
+  // previously ended 2.7 m below the bank with no connection), plus
+  // a named entrance arch with readable signs on BOTH faces (two
+  // FrontSide planes back to back, never mirrored DoubleSide text).
+  {
+    const q = EAST_BANK_QUAY;
+    const stepMat = material({ color: 0xcbb9a3, roughness: 0.95 });
+    for (let i = 0; i < 9; i++) {
+      const t = i / 8;
+      box(pier, 2.1, 0.28, 6.4, stepMat, 2911 - i * 1.95, q.y - 0.25 - t * (q.y - deckY - 0.35), -980);
+    }
+    for (const side of [-1, 1]) {
+      add(pier, new THREE.CylinderGeometry(0.14, 0.18, 5.4, 10), poleMaterial, 2898, deckY + 2.7, -980 + side * 3.6);
+      const heart = add(
+        pier,
+        new THREE.SphereGeometry(0.5, 14, 12),
+        heartMaterial,
+        2898,
+        deckY + 5.75,
+        -980 + side * 3.6
+      );
+      heart.scale.set(1, 1.05, 0.5);
+    }
+    box(pier, 0.28, 0.28, 7.8, poleMaterial, 2898, deckY + 5.15, -980);
+    const archSignMat = scope.own(
+      new THREE.MeshStandardMaterial({
+        map: scope.own(textSignTexture('CẦU TÌNH YÊU · LOVE BRIDGE', '#9d174d')),
+        emissive: 0xffffff,
+        emissiveIntensity: 0.22,
+        roughness: 0.6,
+      })
+    );
+    // Emissive map = same texture so the sign reads at dusk.
+    archSignMat.emissiveMap = archSignMat.map;
+    for (const side of [1, -1] as const) {
+      const sign = add(pier, new THREE.PlaneGeometry(8.6, 1.25), archSignMat, 2898 + side * 0.18, deckY + 4.35, -980);
+      sign.rotation.y = side * (Math.PI / 2);
+      sign.name = 'love-bridge-entrance-sign';
+    }
+  }
+
   // ---- Carp-Dragon statue ----------------------------------------------
   const statue = new THREE.Group();
   statue.name = 'carp-dragon-statue';
-  const statueGroundY = sampleElevation(STATUE_POSITION.x, STATUE_POSITION.z) ?? 0;
+  // Pedestal sits on the quay slab, not raw DSM (a roof/tree cell
+  // here floated or sank the statue): clamp the sample to quay level.
+  const statueSampleY = sampleElevation(STATUE_POSITION.x, STATUE_POSITION.z);
+  const statueGroundY =
+    statueSampleY === null
+      ? EAST_BANK_QUAY.y
+      : Math.min(EAST_BANK_QUAY.y + 0.3, Math.max(EAST_BANK_QUAY.y - 0.3, statueSampleY));
   statue.position.set(STATUE_POSITION.x, statueGroundY, STATUE_POSITION.z);
-  statue.rotation.y = Math.PI / 2; // face west, toward the river
+  // Face WEST toward the river: local +Z (snout) maps to world -X
+  // at rotation.y = -PI/2. The previous +PI/2 faced the bank.
+  statue.rotation.y = -Math.PI / 2;
   group.add(statue);
   // Stepped pedestal.
   add(statue, new THREE.CylinderGeometry(2.6, 3.0, 0.6, 18), stoneMaterial, 0, 0.3, 0);
@@ -378,6 +536,27 @@ export function buildEastBank(scope: ResourceScope, sampleElevation: ElevationSa
   }
   const crest = add(statue, new THREE.ConeGeometry(0.4, 0.9, 10), goldMaterial, 0, 6.55, 0.05);
   crest.scale.set(0.4, 1, 1);
+  // Plaza disc, fountain jets toward the river (local +Z = west),
+  // and a ring of ground lights so the statue reads dressed.
+  add(statue, new THREE.CylinderGeometry(5.2, 5.5, 0.16, 24), stoneMaterial, 0, 0.08, 0);
+  const jetMaterial = material({
+    color: 0xbfe3f2,
+    emissive: 0x7cc4e8,
+    emissiveIntensity: 0.55,
+    roughness: 0.25,
+    transparent: true,
+    opacity: 0.85,
+  });
+  for (const spread of [-0.9, -0.45, 0, 0.45, 0.9]) {
+    const jet = add(statue, new THREE.CylinderGeometry(0.05, 0.09, 3.4, 8), jetMaterial, spread * 1.6, 1.5, 2.6);
+    jet.rotation.x = 0.95;
+    jet.rotation.z = -spread * 0.35;
+  }
+  const groundLight = material({ color: 0xfff2c4, emissive: 0xffd27a, emissiveIntensity: 1.4, roughness: 0.4 });
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2;
+    add(statue, new THREE.SphereGeometry(0.16, 10, 8), groundLight, Math.cos(angle) * 4.6, 0.28, Math.sin(angle) * 4.6);
+  }
 
   // ---- Marina restaurant ship ------------------------------------------
   const ship = new THREE.Group();
@@ -420,15 +599,39 @@ export function buildEastBank(scope: ResourceScope, sampleElevation: ElevationSa
   }
   // 'MARINA' signs facing the river (west) and the bank (east).
   const signMaterial = scope.own(
-    new THREE.MeshStandardMaterial({ map: scope.own(marinaSignTexture()), roughness: 0.6 })
+    new THREE.MeshStandardMaterial({
+      map: scope.own(marinaSignTexture()),
+      emissive: 0xffffff,
+      emissiveIntensity: 0.3,
+      roughness: 0.6,
+    })
   );
+  signMaterial.emissiveMap = signMaterial.map;
   const signWest = add(ship, new THREE.PlaneGeometry(11, 2.05), signMaterial, -4.92, 6.35, 0);
   signWest.rotation.y = -Math.PI / 2;
   const signEast = add(ship, new THREE.PlaneGeometry(11, 2.05), signMaterial, 4.92, 6.35, 0);
   signEast.rotation.y = Math.PI / 2;
-  // Gangway from the main deck eastward to the bank.
+  // Gangway from the main deck eastward to the bank, then steps up
+  // to quay level (the gangway alone ended ~2 m below the bank).
   const gangwayLength = EAST_BANK_X - MARINA_POSITION.x - 4;
   box(ship, gangwayLength, 0.22, 2.2, deckMaterial, 5.7 + gangwayLength / 2, 2.75, 6);
+  for (let i = 0; i < 7; i++) {
+    const t = i / 6;
+    box(ship, 2.0, 0.24, 2.6, deckMaterial, 32.5 + i * 1.9, 3.0 + t * (EAST_BANK_QUAY.y - 3.0), 6);
+  }
+  // String lights along the top deck + a stern flag: the ship reads
+  // as a lit restaurant vessel from the west bank, not a white block.
+  const bulbMaterial = material({ color: 0xfff2c4, emissive: 0xffc46b, emissiveIntensity: 1.6, roughness: 0.4 });
+  for (const side of [-1, 1]) {
+    for (let z = -16; z <= 16; z += 4) {
+      add(ship, new THREE.SphereGeometry(0.17, 10, 8), bulbMaterial, side * 4.1, 10.35 - Math.abs(z) * 0.012, z);
+    }
+    add(ship, new THREE.CylinderGeometry(0.05, 0.05, 1.6, 8), poleMaterial, side * 4.1, 9.9, -16);
+    add(ship, new THREE.CylinderGeometry(0.05, 0.05, 1.6, 8), poleMaterial, side * 4.1, 9.9, 16);
+  }
+  add(ship, new THREE.CylinderGeometry(0.05, 0.07, 4.2, 8), poleMaterial, 0, 5.4, -23.5);
+  const flagMaterial = material({ color: 0xc62828, emissive: 0x7f1d1d, emissiveIntensity: 0.35, roughness: 0.7 });
+  box(ship, 0.06, 0.85, 1.7, flagMaterial, 0, 7.15, -22.6);
 
   const centreSample = loveBridgePoint(0.5);
   return {

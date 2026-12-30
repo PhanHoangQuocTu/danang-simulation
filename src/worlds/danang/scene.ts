@@ -20,6 +20,8 @@ import {
   NGA6_ROAD_CORRIDOR,
 } from './bach-dang';
 import { buildTerrainMesh } from './terrain-mesh';
+import { ROUTE_WAYPOINTS } from './route';
+import { APEC_PARK_DOME } from './nga6';
 import { PLATFORM_COLLIDERS, TREE_COLLIDERS, syntheticTerrainProvider } from './zones/synthetic-terrain';
 import { buildGisLayer, type GisLayerResult } from './gis-layer';
 import type { DanangGisData } from './data-assets';
@@ -34,6 +36,242 @@ import type { DanangGisData } from './data-assets';
  */
 export function resolveSkyDomeRadiusMeters(isGeographic: boolean): number {
   return isGeographic ? 6000 : 225;
+}
+
+/**
+ * West shore line of the Han River along Bach Dang: route
+ * centreline x (interpolated over the Bach Dang waypoints) plus
+ * the 23.5 m promenade edge, +0.5 m. Terrain vertices east of
+ * this line are river channel and are carved under the water
+ * plane (terrain-mesh.ts); west of it is street/promenade.
+ */
+export function bachDangWestShoreX(zMeters: number): number {
+  const points = ROUTE_WAYPOINTS.filter((p) => p.z >= -1930 && p.z <= -740 && p.x < 2500).sort((a, b) => a.z - b.z);
+  if (points.length === 0) return 2370;
+  if (zMeters <= points[0]!.z) return points[0]!.x + 24;
+  const last = points[points.length - 1]!;
+  if (zMeters >= last.z) return last.x + 24;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]!;
+    const b = points[i]!;
+    if (zMeters <= b.z) {
+      const t = (zMeters - a.z) / (b.z - a.z || 1);
+      return a.x + (b.x - a.x) * t + 24;
+    }
+  }
+  return last.x + 24;
+}
+
+/** East shore line (Tran Hung Dao quay edge, see east-bank.ts). */
+export function hanEastShoreX(): number {
+  return 2888;
+}
+
+/** Procedural blue-green ripple texture for the Han River surface. */
+function riverRippleTexture(scope: ResourceScope): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx && typeof ctx.beginPath === 'function') {
+    ctx.fillStyle = '#2e7f8c';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 220; i++) {
+      const y = (i * 37) % 256;
+      const x = (i * 91) % 256;
+      const len = 18 + ((i * 29) % 64);
+      const streakPalette = ['rgba(191,232,228,0.5)', 'rgba(31,95,110,0.45)', 'rgba(120,190,196,0.4)'];
+      ctx.strokeStyle = streakPalette[i % 3]!;
+      ctx.lineWidth = i % 5 === 0 ? 2.4 : 1.3;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + len / 2, y + ((i % 5) - 2) * 1.6, x + len, y);
+      ctx.stroke();
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(42, 72);
+  texture.anisotropy = 8;
+  return scope.own(texture);
+}
+
+/**
+ * Riverfront dressing for the DEM world (owner QA 2026-12-30:
+ * flat green river, grass levee, no visible quay/boats): a
+ * blue-green reflective ripple water surface, a paved vertical
+ * quay wall + coping + foam line along the Bach Dang shore
+ * (covering the DEM bank slope), river steps with landings, and
+ * moored cruise boats alongside the quay. The detailed segment /
+ * route builders already draw promenade, railing and embankment;
+ * this layer makes the water edge itself read as a city quay.
+ * If the GIS layer built its own water plane it is re-materialled
+ * in place; otherwise a channel plane is added here.
+ */
+function buildRiverfrontDressing(scope: ResourceScope, gisGroup: THREE.Group | null): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'han-riverfront-dressing';
+  const waterTexture = riverRippleTexture(scope);
+  let waterMesh: THREE.Mesh | null = null;
+  gisGroup?.traverse((object) => {
+    if (object.name === 'han-river-water' && object instanceof THREE.Mesh) waterMesh = object;
+  });
+  if (waterMesh !== null) {
+    // Mutate the existing material in place: the runtime holds a
+    // reference to it for night darkening (bach-dang nightMaterials),
+    // so replacing the material would orphan that control.
+    const existing = (waterMesh as THREE.Mesh).material as THREE.MeshPhongMaterial;
+    existing.map = waterTexture;
+    existing.color.setHex(0xd9f2f0);
+    existing.specular.setHex(0xeafcff);
+    existing.shininess = 190;
+    existing.transparent = true;
+    existing.opacity = 0.97;
+    existing.needsUpdate = true;
+  } else {
+    const geometry = scope.own(new THREE.PlaneGeometry(620, 1780, 1, 1));
+    geometry.rotateX(-Math.PI / 2);
+    const waterMaterial = scope.own(
+      new THREE.MeshPhongMaterial({
+        map: waterTexture,
+        color: 0xd9f2f0,
+        specular: 0xeafcff,
+        shininess: 190,
+        transparent: true,
+        opacity: 0.97,
+      })
+    );
+    waterMesh = new THREE.Mesh(geometry, waterMaterial);
+    waterMesh.position.set(2620, 0.18, -1285);
+    waterMesh.name = 'han-river-water';
+    group.add(waterMesh);
+  }
+  (waterMesh as THREE.Mesh).onBeforeRender = () => {
+    const t = performance.now() / 1000;
+    waterTexture.offset.set((t * 0.008) % 1, (t * 0.0035) % 1);
+  };
+
+  // APEC shell: re-centre/rescale to the park position clear of
+  // the Nga 6 arms (nga6.ts APEC_PARK_DOME) until bach-dang.ts
+  // adopts those coordinates for geometry + collider.
+  gisGroup?.traverse((object) => {
+    if (
+      (object.name === 'apec-shell-pavilion' || object.name === 'apec-shell-lattice') &&
+      object instanceof THREE.Mesh
+    ) {
+      const geometry = object.geometry as THREE.BufferGeometry;
+      geometry.computeBoundingBox();
+      const bounds = geometry.boundingBox;
+      if (!bounds) return;
+      const sizeX = bounds.max.x - bounds.min.x;
+      if (sizeX <= 0) return;
+      const targetDiameter = APEC_PARK_DOME.diameterXMeters + (object.name.includes('lattice') ? 1.2 : 0);
+      const scale = targetDiameter / sizeX;
+      const centreX = (bounds.min.x + bounds.max.x) / 2;
+      const centreZ = (bounds.min.z + bounds.max.z) / 2;
+      geometry.translate(-centreX, -bounds.min.y, -centreZ);
+      geometry.scale(scale, scale, scale);
+      geometry.translate(APEC_PARK_DOME.x, bounds.min.y, APEC_PARK_DOME.z);
+      geometry.computeBoundingBox();
+      geometry.computeBoundingSphere();
+    }
+  });
+
+  // Quay wall / coping / foam as vertex-coloured quads along shore.
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const quad = (
+    a: readonly [number, number, number],
+    b: readonly [number, number, number],
+    c: readonly [number, number, number],
+    d: readonly [number, number, number],
+    rgb: readonly [number, number, number]
+  ) => {
+    for (const p of [a, b, c, a, c, d]) {
+      positions.push(p[0], p[1], p[2]);
+      colors.push(rgb[0], rgb[1], rgb[2]);
+    }
+  };
+  const wallRgb: readonly [number, number, number] = [0.42, 0.45, 0.46];
+  const copingRgb: readonly [number, number, number] = [0.85, 0.87, 0.84];
+  const foamRgb: readonly [number, number, number] = [0.88, 0.94, 0.92];
+  for (let z = -1900; z < -780; z += 25) {
+    const z2 = z + 25;
+    const x1 = bachDangWestShoreX(z);
+    const x2 = bachDangWestShoreX(z2);
+    // Vertical-ish paved wall: promenade edge down to the water.
+    quad([x1 - 0.5, 5.32, z], [x2 - 0.5, 5.32, z2], [x2 + 3.0, 0.05, z2], [x1 + 3.0, 0.05, z], wallRgb);
+    // Pale coping strip on top of the wall.
+    quad([x1 - 1.4, 5.38, z], [x2 - 1.4, 5.38, z2], [x2 + 0.4, 5.38, z2], [x1 + 0.4, 5.38, z], copingRgb);
+    // Foam/waterline strip at the toe.
+    quad([x1 + 2.4, 0.26, z], [x2 + 2.4, 0.26, z2], [x2 + 4.4, 0.22, z2], [x1 + 4.4, 0.22, z], foamRgb);
+  }
+  const quayGeometry = scope.own(new THREE.BufferGeometry());
+  quayGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  quayGeometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  quayGeometry.computeVertexNormals();
+  const quayMesh = new THREE.Mesh(
+    quayGeometry,
+    scope.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide }))
+  );
+  quayMesh.name = 'bach-dang-quay-wall';
+  quayMesh.receiveShadow = true;
+  group.add(quayMesh);
+
+  // River steps + landings + moored cruise boats.
+  const stepMaterial = scope.own(new THREE.MeshStandardMaterial({ color: 0xc9c2b4, roughness: 0.95 }));
+  const hullMaterial = scope.own(new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.5 }));
+  const stripeMaterial = scope.own(new THREE.MeshStandardMaterial({ color: 0x0b5fa5, roughness: 0.55 }));
+  const glassMaterial = scope.own(
+    new THREE.MeshStandardMaterial({ color: 0x1e3a4c, emissive: 0xffc46b, emissiveIntensity: 0.35, roughness: 0.3 })
+  );
+  const canopyMaterial = scope.own(new THREE.MeshStandardMaterial({ color: 0x9d2c2c, roughness: 0.8 }));
+  const bulbMaterial = scope.own(
+    new THREE.MeshStandardMaterial({ color: 0xfff2c4, emissive: 0xffc46b, emissiveIntensity: 1.5, roughness: 0.4 })
+  );
+  const box = (w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number) => {
+    const mesh = new THREE.Mesh(scope.own(new THREE.BoxGeometry(w, h, d)), mat);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    return mesh;
+  };
+  for (const boatZ of [-980, -1350, -1700]) {
+    const shoreX = bachDangWestShoreX(boatZ);
+    for (let i = 0; i < 8; i++) {
+      box(0.9, 0.24, 5.5, stepMaterial, shoreX + 0.9 + i * 0.85, 4.95 - i * 0.52, boatZ);
+    }
+    box(3.6, 0.35, 7, stepMaterial, shoreX + 8.8, 0.85, boatZ);
+    for (const bollardZ of [boatZ - 15, boatZ + 15]) {
+      const bollard = new THREE.Mesh(scope.own(new THREE.CylinderGeometry(0.16, 0.2, 0.55, 10)), stripeMaterial);
+      bollard.position.set(shoreX - 0.9, 5.6, bollardZ);
+      group.add(bollard);
+    }
+    // Moored cruise boat parallel to the quay, bow north.
+    const bx = shoreX + 17;
+    const hull = box(7.6, 1.9, 38, hullMaterial, bx, 0.95, boatZ);
+    hull.name = 'moored-cruise-boat';
+    box(7.8, 0.55, 38.2, stripeMaterial, bx, 1.75, boatZ);
+    box(6.4, 2.1, 30, glassMaterial, bx, 3.05, boatZ + 1);
+    box(6.8, 0.3, 32, hullMaterial, bx, 4.25, boatZ + 1);
+    box(5.6, 1.9, 22, hullMaterial, bx, 5.35, boatZ + 2);
+    box(6.2, 0.35, 25, canopyMaterial, bx, 6.5, boatZ + 2);
+    box(5.8, 0.9, 5, hullMaterial, bx, 2.3, boatZ - 18.5);
+    const mast = new THREE.Mesh(scope.own(new THREE.CylinderGeometry(0.07, 0.1, 5.5, 8)), stripeMaterial);
+    mast.position.set(bx, 8.6, boatZ - 8);
+    group.add(mast);
+    for (let z = -14; z <= 14; z += 4) {
+      for (const side of [-1, 1]) {
+        const bulb = new THREE.Mesh(scope.own(new THREE.SphereGeometry(0.16, 10, 8)), bulbMaterial);
+        bulb.position.set(bx + side * 3.3, 6.15, boatZ + 2 + z * 0.8);
+        group.add(bulb);
+      }
+    }
+  }
+  return group;
 }
 
 /** The archived test environment uses synthetic local meters, not surveyed city geometry. */
@@ -273,19 +511,25 @@ export function createDaNangScene(
   const grassTexture = scope.own(createOrganicGrassTexture());
   const stoneTexture = scope.own(createStoneTexture());
 
+  // DEM terrain must NOT carry the grass texture: map × vertex
+  // colour turned blue-green water cells and grey urban lowland
+  // into a flat green grid (owner QA 2026-12-30). The synthetic
+  // world keeps its grass map; the DEM reads from vertex colours.
   const terrainMat = scope.own(
     new THREE.MeshStandardMaterial({
-      map: grassTexture,
+      ...(isDem ? {} : { map: grassTexture }),
       vertexColors: true,
-      roughness: 0.88,
-      metalness: 0.04,
+      roughness: isDem ? 0.96 : 0.88,
+      metalness: 0.0,
     })
   );
   const { mesh: terrainMesh } = buildTerrainMesh(
     scope,
     terrain,
     terrainMat,
-    isDem ? HAN_RIVER_CORRIDOR : undefined,
+    isDem
+      ? { ...HAN_RIVER_CORRIDOR, westShoreXMeters: bachDangWestShoreX, eastShoreXMeters: hanEastShoreX }
+      : undefined,
     isDem ? [HAN_BRIDGE_DECK_CORRIDOR, DRAGON_BRIDGE_DECK_CORRIDOR, NGA6_ROAD_CORRIDOR] : undefined,
     isDem ? bachDangFlattenedElevation : undefined
   );
@@ -305,6 +549,10 @@ export function createDaNangScene(
     gisLayer = buildGisLayer(scope, terrain, options.gisData);
     scene.add(gisLayer.group);
   }
+  // Riverfront dressing (water material, quay wall/steps, moored
+  // cruise boats, APEC dome placement) for every DEM scene, with
+  // or without the GIS layer.
+  if (isDem) scene.add(buildRiverfrontDressing(scope, gisLayer?.group ?? null));
 
   // 11. Origin Compass Plaza & Winding Cobblestone Trail
   const envGroup = new THREE.Group();

@@ -171,7 +171,21 @@ function bridgeRoute(
 ): TrafficRoute | null {
   const runs = roads.filter((road) => road.bridge && road.name === name);
   if (runs.length === 0) return null;
-  const points = runs
+  // Dragon Bridge has two parallel carriageway runs: merging their
+  // points sorted by x made the route weave across the median and
+  // sidewalks (cars clipping the dragon, owner QA 2026-12-30). Use
+  // the longest single run (the south/eastbound carriageway, same
+  // run the structure sits on); westbound traffic is lane-offset
+  // across the median onto the north carriageway. Han River Bridge
+  // is three collinear segments, so merging sorted by x is correct.
+  const runLengthOf = (road: GisRoad) =>
+    road.points.reduce(
+      (sum, point, index) =>
+        index === 0 ? sum : sum + Math.hypot(point.x - road.points[index - 1]!.x, point.z - road.points[index - 1]!.z),
+      0
+    );
+  const sourceRuns = name === 'Cầu Rồng' ? [[...runs].sort((a, b) => runLengthOf(b) - runLengthOf(a))[0]!] : runs;
+  const points = sourceRuns
     .flatMap((road) => road.points)
     .sort((a, b) => a.x - b.x)
     .filter(
@@ -263,6 +277,19 @@ export function buildTrafficSystem(
   }
   if (routes.length === 0) return null;
   const routesById = new Map(routes.map((route) => [route.id, route]));
+  // Open (non-closing) length of a route. Routes are marked loop so
+  // follow-gap maths wraps, but the closing segment (end back to
+  // start) must never be driven: it sent eastbound cars back west
+  // through the median / southbound down the one-way street.
+  // Vehicles wrap to the start instead (pop at the far edge).
+  const openLength = (route: TrafficRoute): number => {
+    let total = 0;
+    for (let i = 1; i < route.points.length; i++) {
+      total += Math.hypot(route.points[i]!.x - route.points[i - 1]!.x, route.points[i]!.z - route.points[i - 1]!.z);
+    }
+    return total;
+  };
+  const openLengths = new Map(routes.map((route) => [route.id, openLength(route)]));
 
   // Deterministic spawn plan (no Math.random: reproducible QA frames).
   let vehicles: TrafficVehicle[] = [];
@@ -302,12 +329,20 @@ export function buildTrafficSystem(
     spawn('bach-dang-northbound', 'bus', 0.2, 150, 1);
     spawn('bach-dang-northbound', 'truck', 0.2, 300, 1);
   }
-  // Bridges both directions (right-hand traffic lane offsets).
-  for (const [base, perDirection, laneOffset] of [
-    ['dragon-bridge', 6, 4.5],
-    ['han-bridge', 4, 2.3],
+  // Bridges both directions (right-hand traffic lane offsets,
+  // positive = right of travel). Dragon: the route centreline is
+  // the south carriageway, so eastbound sits +1.8 m right (its
+  // right lane, clear of the outer sidewalk at +4.2 m) and
+  // westbound +16.2 m right = across the 6 m median onto the north
+  // carriageway's right lane. The old +4.5 m put eastbound cars on
+  // the pink sidewalk and westbound cars in the median/dragon.
+  // Han is one 12.9 m carriageway: +2.3 m right each way.
+  for (const [base, perDirection, eastOffset, westOffset] of [
+    ['dragon-bridge', 6, 1.8, 16.2],
+    ['han-bridge', 4, 2.3, 2.3],
   ] as const) {
     for (const suffix of ['eastbound', 'westbound'] as const) {
+      const laneOffset = suffix === 'eastbound' ? eastOffset : westOffset;
       const routeId = `${base}-${suffix}`;
       if (!routesById.has(routeId)) continue;
       for (let i = 0; i < perDirection; i++) {
@@ -523,9 +558,12 @@ export function buildTrafficSystem(
   for (const dx of [44, 70]) addArrow(junction.x + dx, junction.z - 4.5, -Math.PI / 2, junctionY);
   for (const route of routes) {
     if (route.id === 'bach-dang-northbound') continue;
-    const length = routeLength(route);
+    const length = openLengths.get(route.id) ?? routeLength(route);
+    let arrowOffset = 1.8;
+    if (route.id.startsWith('han-bridge')) arrowOffset = 2.3;
+    else if (route.id.endsWith('westbound')) arrowOffset = 16.2;
     for (let d = 60; d < length - 30; d += 110) {
-      const sample = sampleRoute(route, d, route.id.startsWith('han-bridge') ? 2.3 : 4.5);
+      const sample = sampleRoute(route, d, arrowOffset);
       addArrow(sample.x, sample.z, sample.headingRad, sample.y + 0.05);
     }
   }
@@ -662,9 +700,18 @@ export function buildTrafficSystem(
         ? hanSwingStateAt(env.dayOfWeek, env.fractionalHours, env.swingOverride ?? null, env.swingFraction ?? null)
         : null;
       const hanEastbound = routesById.get('han-bridge-eastbound');
-      const hanRouteLength = hanEastbound ? routeLength(hanEastbound) : 0;
+      const hanRouteLength = hanEastbound ? (openLengths.get(hanEastbound.id) ?? 0) : 0;
       // OSM approach split west:east = 153:219 m of the fixed length.
       const hanWestApproach = hanRouteLength > 0 ? (hanRouteLength - HAN_BRIDGE_SPEC.swingSpanMeters) * (153 / 372) : 0;
+      // Wrap at the open end of each route before stepping, so no
+      // vehicle ever drives the loop-closing segment backwards.
+      vehicles = vehicles.map((vehicle) => {
+        const open = openLengths.get(vehicle.routeId) ?? 0;
+        if (open > 40 && vehicle.distanceMeters >= open - 6) {
+          return { ...vehicle, distanceMeters: Math.max(4, vehicle.distanceMeters - open + 12) };
+        }
+        return vehicle;
+      });
       const before = vehicles;
       vehicles = stepTraffic(vehicles, routesById, clamped, [
         {

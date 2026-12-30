@@ -65,7 +65,7 @@ describe('Phase 17 GIS layer', () => {
     // Generic-layer budget (segment counted separately): bridge
     // fidelity structures roughly offset the slimmer piers.
     expect(totalTriangles).toBeLessThan(272_000);
-    expect(layer.bachDang!.triangles).toBeLessThan(70_000);
+    expect(layer.bachDang!.triangles).toBeLessThan(80_000); // lit windows/signage/planters playtest2
     const names = layer.group.children.map((child) => child.name);
     expect(names).toEqual([
       'gis-roads',

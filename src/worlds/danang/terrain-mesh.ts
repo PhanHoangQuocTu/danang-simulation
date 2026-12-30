@@ -23,6 +23,33 @@ export interface RiverCorridor {
   readonly minZMeters: number;
   readonly maxZMeters: number;
   readonly bankHeightMeters: number;
+  /**
+   * Shore lines (world X at a given Z). When supplied, only vertices
+   * BETWEEN the shores are carved under the water plane, and the carve
+   * runs AFTER route flattening: flattening a carved vertex back to
+   * promenade level (5.1 m) east of the railing built a giant grass
+   * levee in the river (owner QA 2026-12-30), while carving the whole
+   * rectangle would sink the promenade itself. Without shores the
+   * legacy rectangle carve applies.
+   */
+  readonly westShoreXMeters?: (zMeters: number) => number;
+  readonly eastShoreXMeters?: (zMeters: number) => number;
+}
+
+/** True when (x, z) is river channel that must sit under the water plane. */
+export function isRiverChannelVertex(
+  x: number,
+  z: number,
+  rawHeightMeters: number,
+  corridor: RiverCorridor | undefined
+): boolean {
+  if (corridor === undefined) return false;
+  if (x < corridor.minXMeters || x > corridor.maxXMeters) return false;
+  if (z < corridor.minZMeters || z > corridor.maxZMeters) return false;
+  if (rawHeightMeters >= corridor.bankHeightMeters) return false;
+  if (corridor.westShoreXMeters && x <= corridor.westShoreXMeters(z)) return false;
+  if (corridor.eastShoreXMeters && x >= corridor.eastShoreXMeters(z)) return false;
+  return true;
 }
 
 /** Bridge deck corridor: cap DSM vertices near a deck centreline. */
@@ -86,16 +113,7 @@ export function buildTerrainMesh(
     const vz = posAttr.getZ(i) + centreZ;
     const vy = requireElevation(terrain.sampleElevation(vx, vz), vx, vz);
     heights[i] = vy;
-    // River-channel carve: depress bank-slope vertices inside the
-    // corridor under the water plane (see HAN_RIVER_CORRIDOR).
-    const inCorridor =
-      riverCorridor !== undefined &&
-      vx >= riverCorridor.minXMeters &&
-      vx <= riverCorridor.maxXMeters &&
-      vz >= riverCorridor.minZMeters &&
-      vz <= riverCorridor.maxZMeters &&
-      vy < riverCorridor.bankHeightMeters;
-    let meshY = inCorridor ? -0.6 : vy;
+    let meshY = vy;
     // Route corridor flattening (Han-Bach Dang-Dragon): terrain under
     // the traversable route follows the designed profile so DSM noise
     // cannot poke through road/promenade ribbons.
@@ -103,6 +121,12 @@ export function buildTerrainMesh(
     if (deckCorridors) {
       for (const corridor of deckCorridors) meshY = deckCorridorCappedHeight(vx, vz, meshY, corridor);
     }
+    // River-channel carve LAST (see RiverCorridor shore note): the
+    // previous carve-then-flatten order let the route profile raise
+    // channel vertices east of the Bach Dang railing back to 5.1 m,
+    // a grass levee standing in the river. Shore-aware carving keeps
+    // the promenade (west of the west shore) at street level.
+    if (isRiverChannelVertex(vx, vz, vy, riverCorridor)) meshY = -0.6;
     posAttr.setY(i, meshY);
     if (vy < minY) minY = vy;
     if (vy > maxY) maxY = vy;
@@ -113,30 +137,26 @@ export function buildTerrainMesh(
   const cGrassLush = new THREE.Color(0x3b7523);
   const cPathDirt = new THREE.Color(0x948268);
   const cRockSlope = new THREE.Color(0x64748b);
-  // Han River / sea cells: lighter sky-reflective blue-green-brown
-  // water (fidelity v3; same base hex as HAN_RIVER_WATER in
-  // bach-dang.ts so DEM cells and the river plane agree and read
-  // as water, not dark green land). DEM lowland is mostly built-up
-  // city, so its tint is muted urban grey-green rather than grass.
-  const cWater = new THREE.Color(0x74a39a);
-  const cUrbanLowland = new THREE.Color(0x77806a);
-  const cUrbanGreen = new THREE.Color(0x5d7350);
+  // Han River / sea cells: sky-reflective BLUE-green water (blue
+  // channel above red, owner QA 2026-12-30: the previous 0x74a39a
+  // multiplied by the grass texture in scene.ts read as a flat
+  // green grid; scene.ts no longer maps grass over the DEM and the
+  // base tint itself is now unmistakably water). DEM lowland is
+  // mostly built-up city, so its tint is muted urban grey-tan with
+  // only a hint of green, never lawn.
+  const cWater = new THREE.Color(0x2e7f8c);
+  const cUrbanLowland = new THREE.Color(0x8b8d7d);
+  const cUrbanGreen = new THREE.Color(0x6d7f60);
   // Muted wet-stone, not beach sand: the <=0.6 m band is mostly
   // riverbank/embankment in the city window (v4 owner report:
   // tan strip below the Han River read as land in the river).
-  const cSand = new THREE.Color(0x8a8d80);
+  const cSand = new THREE.Color(0x6f7d7a);
   const tempColor = new THREE.Color();
   for (let i = 0; i < posAttr.count; i++) {
     const vx = posAttr.getX(i) + centreX;
     const vz = posAttr.getZ(i) + centreZ;
     const vy = heights[i]!;
-    const carved =
-      riverCorridor !== undefined &&
-      vx >= riverCorridor.minXMeters &&
-      vx <= riverCorridor.maxXMeters &&
-      vz >= riverCorridor.minZMeters &&
-      vz <= riverCorridor.maxZMeters &&
-      vy < riverCorridor.bankHeightMeters;
+    const carved = isRiverChannelVertex(vx, vz, vy, riverCorridor);
     const underDeck =
       deckCorridors?.some((corridor) => {
         const abx = corridor.bxMeters - corridor.axMeters;
@@ -150,9 +170,24 @@ export function buildTerrainMesh(
           Math.hypot(vx - (corridor.axMeters + abx * t), vz - (corridor.azMeters + abz * t)) <= corridor.halfWidthMeters
         );
       }) ?? false;
+    const nearQuayWall =
+      isDem &&
+      riverCorridor !== undefined &&
+      vz >= riverCorridor.minZMeters &&
+      vz <= riverCorridor.maxZMeters &&
+      ((riverCorridor.westShoreXMeters !== undefined &&
+        vx >= riverCorridor.westShoreXMeters(vz) - 7 &&
+        vx <= riverCorridor.westShoreXMeters(vz) + 2) ||
+        (riverCorridor.eastShoreXMeters !== undefined &&
+          vx >= riverCorridor.eastShoreXMeters(vz) - 2 &&
+          vx <= riverCorridor.eastShoreXMeters(vz) + 7));
     if (isDem && underDeck) {
       // Asphalt-grey under decks/roads: never grass-green on carriageway.
       tempColor.setHex(0x5b6066);
+    } else if (nearQuayWall && !carved) {
+      // Paved quay/embankment band along both shores: concrete, so
+      // the bank slope can never read as a grass levee (2026-12-30).
+      tempColor.setHex(0x969da0);
     } else if (isDem && (carved || vy <= 0.35)) {
       // Copernicus GLO-30 marks sea/river cells as exactly 0 m: render them
       // as water instead of green plain (My Khe / Han river, QA 2026-12-28).

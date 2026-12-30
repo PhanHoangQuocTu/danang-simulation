@@ -22,7 +22,12 @@ import type { NormalizedWeatherState } from '@/integrations/weather/type';
 import type { GisMode } from '@/worlds/danang/gis-mode';
 import type { GisLayerResult } from '@/worlds/danang/gis-layer';
 import { DANANG_LANDMARKS } from '@/worlds/danang/data/danang-landmarks';
-import { bachDangEntryCameraYaw, bachDangGroundLiftMeters, bachDangSpawnWorld } from '@/worlds/danang/bach-dang';
+import {
+  bachDangEntryCameraYaw,
+  bachDangGroundLiftMeters,
+  bachDangSpawnWorld,
+  HAN_RIVER_WATER,
+} from '@/worlds/danang/bach-dang';
 import { isInBachDangTunnel, tunnelGroundYAt } from '@/worlds/danang/nga6';
 import { easeInOutCubic, flyDurationMs, interpolateYaw, landmarkWorldPosition, type FlyTarget } from '../landmarks';
 import { stepVehicle, VEHICLE_SPECS, type VehicleKind, type VehicleState } from '@/engine/vehicles/physics';
@@ -431,9 +436,14 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
     let riding: { vehicle: RideableVehicle; physics: VehicleState; wheelSpin: number } | null = null;
     let impactCooldownSeconds = 0;
     const nearRideable = (): RideableVehicle | null => {
+      // Nearest vehicle within a generous 6.5 m, any facing: E must
+      // mount reliably without pixel-perfect positioning (the old
+      // 4.2 m radius missed from the spawn promenade edge). Height
+      // guard stops mounting through a deck/underpass level change.
       let best: RideableVehicle | null = null;
-      let bestDistance = 4.2;
+      let bestDistance = 6.5;
       for (const rideable of rideables) {
+        if (Math.abs(rideable.group.position.y - state.position.y) > 3) continue;
         const distance = Math.hypot(
           rideable.group.position.x - state.position.x,
           rideable.group.position.z - state.position.z
@@ -850,13 +860,18 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
               options.dayOverride ?? new Date(Date.UTC(clock.year, clock.month - 1, clock.day)).getUTCDay();
             showPhase = dragonShowPhaseAt(dayOfWeek, clock.fractionalHours, options.showOverride ?? null);
             const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-            world.gisLayer?.traffic?.update(dt, nightFactor, showPhase !== 'none', {
-              fractionalHours: clock.fractionalHours,
-              dayOfWeek,
-              lightOverride: (urlParams?.get('light') as 'red' | 'green' | null) ?? null,
-              swingOverride: urlParams?.get('show') ?? null,
-              swingFraction: urlParams ? parseSwingFraction(urlParams) : null,
-            });
+            world.gisLayer?.traffic?.update(
+              dt,
+              Math.max(nightFactor, solar.twilightFactor * 0.9),
+              showPhase !== 'none',
+              {
+                fractionalHours: clock.fractionalHours,
+                dayOfWeek,
+                lightOverride: (urlParams?.get('light') as 'red' | 'green' | null) ?? null,
+                swingOverride: urlParams?.get('show') ?? null,
+                swingFraction: urlParams ? parseSwingFraction(urlParams) : null,
+              }
+            );
             // Fire/water particle simulation from the dragon mouth.
             const head = world.gisLayer?.bridgeNight.dragonHead;
             showPoints.visible = (showPhase === 'fire' || showPhase === 'water') && head !== null;
@@ -905,17 +920,36 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
               showGeometry.attributes.position!.needsUpdate = true;
               showGeometry.attributes.color!.needsUpdate = true;
             }
+            // Dusk factor: lights come ON at sunset (twilight), not
+            // only once fully dark; nightFactor alone lagged behind
+            // the warm sky so sunset read unlit (owner QA).
+            const duskFactor = Math.max(nightFactor, solar.twilightFactor * 0.9);
+            const wetness = (weatherOverride ?? weather)?.mapped.effects.groundWetness ?? 0;
+            // Rain wet darkening: terrain + water darken and shine
+            // (roughness is handled by the environment system).
+            world.terrainMat.color.setScalar(1 - wetness * 0.38);
             // Segment/east-bank night materials.
             const segmentNight = world.gisLayer?.bachDang?.nightMaterials;
             if (segmentNight?.water) {
-              segmentNight.water.color.setHex(0xcfe0d8).lerp(new THREE.Color(0x274b52), nightFactor);
+              segmentNight.water.color
+                .setHex(0xcfe0d8)
+                .lerp(new THREE.Color(0x1d3a44), nightFactor)
+                // Night reflection tint: pick up the bridge LED hue.
+                .lerp(new THREE.Color(bridgeNightColorHex(now / 1000 + 9, 0)), nightFactor * 0.16)
+                .multiplyScalar(1 - wetness * 0.25);
             }
-            if (segmentNight?.lampHead) segmentNight.lampHead.emissiveIntensity = 0.35 + nightFactor * 2.4;
-            if (segmentNight?.archStrip) segmentNight.archStrip.emissiveIntensity = 0.85 + nightFactor * 1.8;
+            if (segmentNight?.lampHead) segmentNight.lampHead.emissiveIntensity = 0.15 + duskFactor * 3;
+            if (segmentNight?.lampGlow) segmentNight.lampGlow.opacity = duskFactor * 0.38;
+            if (segmentNight?.archStrip) segmentNight.archStrip.emissiveIntensity = 0.35 + duskFactor * 1.3;
+            if (segmentNight?.windowGlow) segmentNight.windowGlow.color.setScalar(0.5 + duskFactor * 0.85);
+            if (segmentNight?.shopGlow) segmentNight.shopGlow.color.setScalar(0.6 + duskFactor * 0.75);
+            if (segmentNight) {
+              for (const sign of segmentNight.signGlow) sign.emissiveIntensity = duskFactor * 1.5;
+            }
             const eastBank = world.gisLayer?.eastBank;
             if (eastBank) {
-              eastBank.heartMaterial.emissiveIntensity = 0.25 + nightFactor * 2.6;
-              eastBank.shipWindowMaterial.emissiveIntensity = 0.15 + nightFactor * 2.2;
+              eastBank.heartMaterial.emissiveIntensity = 0.25 + duskFactor * 2.6;
+              eastBank.shipWindowMaterial.emissiveIntensity = 0.15 + duskFactor * 2.2;
             }
             const bridgeNight = world.gisLayer?.bridgeNight;
             if (bridgeNight?.hanSwing) {
@@ -955,26 +989,30 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
               }
             }
             if (bridgeNight) {
-              const elapsed = now / 1000;
+              // +9 s phase: the cycle starts in blue/green, not the
+              // gold palette entry that flooded the whole dragon
+              // yellow on the first night frame. Lower emissive so
+              // vertex colours survive; reflections carry the hue.
+              const elapsed = now / 1000 + 9;
               if (bridgeNight.dragonMaterial) {
                 bridgeNight.dragonMaterial.emissive.setHex(bridgeNightColorHex(elapsed, 0));
-                bridgeNight.dragonMaterial.emissiveIntensity = nightFactor * 0.85;
+                bridgeNight.dragonMaterial.emissiveIntensity = duskFactor * 0.5;
               }
               if (bridgeNight.hanMaterial) {
-                bridgeNight.hanMaterial.emissive.setHex(bridgeNightColorHex(elapsed, 13));
-                bridgeNight.hanMaterial.emissiveIntensity = nightFactor * 0.55;
+                bridgeNight.hanMaterial.emissive.setHex(bridgeNightColorHex(elapsed, 17));
+                bridgeNight.hanMaterial.emissiveIntensity = duskFactor * 0.42;
               }
               if (bridgeNight.dragonReflection) {
                 bridgeNight.dragonReflection.color.setHex(bridgeNightColorHex(elapsed, 0));
-                bridgeNight.dragonReflection.opacity = nightFactor * 0.34;
+                bridgeNight.dragonReflection.opacity = nightFactor * 0.42;
               }
               if (bridgeNight.hanReflection) {
-                bridgeNight.hanReflection.color.setHex(bridgeNightColorHex(elapsed, 13));
-                bridgeNight.hanReflection.opacity = nightFactor * 0.3;
+                bridgeNight.hanReflection.color.setHex(bridgeNightColorHex(elapsed, 17));
+                bridgeNight.hanReflection.opacity = nightFactor * 0.36;
               }
             }
             for (const rideable of rideables) {
-              rideable.headlightMaterial.emissiveIntensity = 0.1 + nightFactor * 2.2;
+              rideable.headlightMaterial.emissiveIntensity = 0.1 + duskFactor * 2.2;
             }
             if (!blocked && state.isGrounded && state.horizontalSpeed > 2.2) {
               dustTimer += dt * (state.animationState === 'RUN' ? 2.2 : 1.2);
@@ -1019,13 +1057,6 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
               lookAt.y + state.cameraDistance * Math.sin(state.cameraPitch),
               lookAt.z + Math.cos(state.cameraYaw) * horizontal
             );
-            const cameraSample = terrain.sampleElevation(cameraPosition.x, cameraPosition.z);
-            if (cameraSample.status === 'ok' && cameraSample.elevationMeters !== null) {
-              cameraPosition.y = Math.max(
-                cameraPosition.y,
-                cameraSample.elevationMeters + GAME_CONFIG.camera.groundClearance
-              );
-            }
             if (snapCamera) {
               camera.position.copy(cameraPosition);
               snapCameraNextFrame = false;
@@ -1035,13 +1066,32 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
             if (riding && Math.abs(riding.physics.speedMs) > 3 && isOffRoad(state.position.x, state.position.z)) {
               camera.position.y += Math.sin(now * 0.09) * 0.045;
             }
+            // Camera floor clamp LAST (after lerp + bob, which used
+            // to drag it back under): above raw terrain, above the
+            // walkable surface (deck/promenade/tunnel), and above
+            // the river surface — never under ground or water.
+            {
+              const sample = terrain.sampleElevation(camera.position.x, camera.position.z);
+              let floor = Number.NEGATIVE_INFINITY;
+              if (sample.status === 'ok' && sample.elevationMeters !== null) {
+                floor = Math.max(floor, sample.elevationMeters + GAME_CONFIG.camera.groundClearance);
+              }
+              const surface = surfaceHeightAt(camera.position.x, camera.position.z);
+              if (surface !== null) floor = Math.max(floor, surface + GAME_CONFIG.camera.groundClearance);
+              if (isDem) floor = Math.max(floor, HAN_RIVER_WATER.levelMeters + 0.7);
+              if (Number.isFinite(floor)) camera.position.y = Math.max(camera.position.y, floor);
+            }
             camera.lookAt(lookAt);
             environment.update(dt, now, state, solar, weatherOverride ?? weather, rainQuality);
-            // The sky dome is centred on the camera itself, so it can
-            // never appear as a disc silhouette however far the camera
-            // is from the character (QA rendered 2026-12-28, P1-1).
+            // Centre sky/stars on the camera AFTER the environment
+            // update (it re-centres them on the player at y=0, which
+            // left a horizon seam / disc silhouette — owner QA).
             world.skyDomeMesh.position.copy(camera.position);
-            world.starField.position.set(camera.position.x, camera.position.y, camera.position.z);
+            world.starField.position.copy(camera.position);
+            // Below-horizon dome colour = horizon colour; match the
+            // clear colour to it so no seam line shows at the edge
+            // of the terrain.
+            world.scene.background = world.skyUniforms.uHorizonColor.value;
             for (const beacon of world.beaconRingGroups) {
               const speed = registry.get(beacon.id)?.isActivated ? 3.4 : 1;
               beacon.ring.rotation.z += dt * 1.1 * speed;

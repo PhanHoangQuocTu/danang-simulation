@@ -11,6 +11,7 @@ import {
   landmarkSlug,
   parseLandmarkDeepLink,
   tourReducer,
+  tourNarration,
   tourRouteLandmarks,
   TOUR_DWELL_MS,
   TOUR_IDLE,
@@ -98,11 +99,26 @@ describe('tour route', () => {
   it('is a curated built-places loop, every stop inside the coverage window', () => {
     const route = tourRouteLandmarks();
     expect(route.map((entry) => entry.id)).toEqual([...TOUR_ROUTE_IDS]);
-    expect(route).toHaveLength(6);
+    expect(route).toHaveLength(8);
     for (const stop of route) expect(isInsideCoverage(stop)).toBe(true);
     expect(route[0].id).toBe('cau-song-han');
     expect(route[route.length - 1].id).toBe('bai-bien-my-khe');
     expect(TOUR_DWELL_MS).toBeGreaterThanOrEqual(4000);
+    expect(route.map((entry) => entry.id)).toContain('cong-vien-apec');
+    expect(route.map((entry) => entry.id)).toContain('cau-tinh-yeu');
+    // Every stop carries a bilingual narration card with real facts.
+    for (const stop of route) {
+      const narration = tourNarration(stop.id);
+      expect(narration?.vi.length).toBeGreaterThan(40);
+      expect(narration?.en.length).toBeGreaterThan(40);
+    }
+    expect(tourNarration('cau-rong')?.vi).toContain('666');
+    expect(tourNarration('cau-song-han')?.vi).toContain('23:00');
+    expect(tourNarration('khong-co')).toBeNull();
+    expect(findLandmarkBySlug('apec')?.id).toBe('cong-vien-apec');
+    expect(findLandmarkBySlug('love-bridge')?.id).toBe('cau-tinh-yeu');
+    expect(findLandmarkBySlug('marina')?.id).toBe('tau-marina');
+    expect(findLandmarkBySlug('ca-chep')?.id).toBe('tuong-ca-chep-hoa-rong');
   });
 });
 
@@ -195,7 +211,8 @@ describe('tour panel and copy-link UI', () => {
         <TourPanel model={model} />
       </NextIntlClientProvider>
     );
-    const progress = screen.getByText(/Điểm 3\/6: Hầm chui Bạch Đằng/);
+    const progress = screen.getByText(/Điểm 3\/8: Hầm chui Bạch Đằng/);
+    expect(screen.getByText(/phố đi bộ ven sông Hàn/)).toBeInTheDocument();
     expect(progress).toHaveAttribute('aria-live', 'polite');
     fireEvent.click(screen.getByRole('button', { name: messages.vi.worldExplorer.tourPause }));
     expect(pauseTour).toHaveBeenCalledOnce();
@@ -208,7 +225,7 @@ describe('tour panel and copy-link UI', () => {
   it('shows the completion notice when finished and nothing when idle', () => {
     const { rerender } = render(
       <NextIntlClientProvider locale='vi' messages={messages.vi}>
-        <TourPanel model={baseModel({ tour: { status: 'finished', index: 5, phase: 'dwelling' } })} />
+        <TourPanel model={baseModel({ tour: { status: 'finished', index: 7, phase: 'dwelling' } })} />
       </NextIntlClientProvider>
     );
     expect(screen.getByText(messages.vi.worldExplorer.tourFinished)).toBeInTheDocument();

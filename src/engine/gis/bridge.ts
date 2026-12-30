@@ -96,10 +96,11 @@ export const DRAGON_BRIDGE_SPEC = {
   bodySecondHumpAboveDeckMeters: 29,
   /** Head crown above deck: disproportionately large, above both humps. */
   headCrownAboveDeckMeters: 34,
-  /** Thin central arch-rib width across the median (~1/10 deck width). */
-  bodyRibWidthMeters: 3.6,
+  /** Central arch-rib width across the median (~1/8 deck width;
+   * widened 2026-12-30 so the body reads from spawn, not a ribbon). */
+  bodyRibWidthMeters: 4.6,
   /** Vertical depth of the rib: mass comes from depth, not width. */
-  bodyRibDepthMeters: 4.4,
+  bodyRibDepthMeters: 6.2,
 } as const;
 
 /**
@@ -458,7 +459,7 @@ export function bridgeDeckSnap(
         nx = -nx;
         nz = -nz;
       }
-      const offset = Math.max(0, surface.halfWidthMeters - 1.2);
+      const offset = Math.max(0, surface.halfWidthMeters - 1.6);
       const snappedX = px + nx * offset;
       const snappedZ = pz + nz * offset;
       // Score by snapped-point distance: parallel carriageways
@@ -500,6 +501,8 @@ const DRAGON_DECK: Rgb = [0.16, 0.17, 0.19]; // dark asphalt
 const DRAGON_FASCIA: Rgb = [0.32, 0.34, 0.37]; // deep grey deck fascia
 const DRAGON_RAILING_GREEN: Rgb = [0.05, 0.16, 0.12]; // dark green/black railing
 const BRICK_WALKWAY: Rgb = [0.76, 0.44, 0.36]; // salmon-pink/red tiles
+const MEDIAN_GREY: Rgb = [0.4, 0.42, 0.45]; // grey concrete median, never a walkable plank
+const MEDIAN_KERB: Rgb = [0.62, 0.64, 0.66];
 const KERB_PALE: Rgb = [0.82, 0.8, 0.74];
 const LAMP_POLE: Rgb = [0.72, 0.74, 0.76];
 const MARKING_WHITE: Rgb = [0.92, 0.93, 0.94];
@@ -813,18 +816,23 @@ export function buildBridgeDeckGeometry(
     }
     if (variant === 'dragon') {
       // Spec cross-section per carriageway run (two runs = 6 lanes):
-      // 2.5 m red-brick sidewalk inside the green railing, then three
-      // lanes with dashed white dividers and solid edge lines. The
-      // 6 m central median carrying the dragon body is drawn with the
-      // structure, between the two carriageway runs.
+      // 2.5 m red-brick sidewalk ONLY at the outer edge inside the
+      // green railing, then three lanes. The median side is a grey
+      // concrete shoulder — painting brick on both sides made a pink
+      // walkable plank beside the dragon (owner QA 2026-12-30). The
+      // median side is the side the structure offset points to
+      // (lateralOffsetMeters sign; the two carriageways run opposite
+      // directions, so this is the median side on both). With no
+      // offset (standalone deck) both edges keep the sidewalk.
       const sidewalk = DRAGON_BRIDGE_SPEC.sidewalkWidthMeters;
+      const medianSide = Math.sign(style.lateralOffsetMeters ?? 0);
       for (const side of [1, -1] as const) {
         builder.flatQuad(
           edge(a, side, 0.3, 0.03),
           edge(a, side, 0.3 + sidewalk, 0.03),
           edge(b, side, 0.3 + sidewalk, 0.03),
           edge(b, side, 0.3, 0.03),
-          BRICK_WALKWAY
+          medianSide !== 0 && side === medianSide ? MEDIAN_GREY : BRICK_WALKWAY
         );
       }
       // Lane dividers: carriageway between the two sidewalks split
@@ -1062,9 +1070,25 @@ function clamp(value: number, min: number, max: number): number {
 function buildDragonStructure(
   builder: GeometryBuilder,
   road: GisRoad,
-  profile: BridgeProfile,
-  lateralOffset: number
+  inputProfile: BridgeProfile,
+  inputLateralOffset: number
 ): void {
+  // Head east / tail west regardless of OSM way direction: a
+  // westbound-digitised run would otherwise put the head at the
+  // Bach Dang (west) foot. Reversing the profile flips the lateral
+  // normal, so the offset sign flips with it to stay on the median.
+  const first = inputProfile.points[0]!;
+  const last = inputProfile.points[inputProfile.points.length - 1]!;
+  const reversed = first.x > last.x;
+  const profile: BridgeProfile = reversed
+    ? {
+        ...inputProfile,
+        points: [...inputProfile.points]
+          .reverse()
+          .map((point) => ({ ...point, distance: inputProfile.lengthMeters - point.distance })),
+      }
+    : inputProfile;
+  const lateralOffset = reversed ? -inputLateralOffset : inputLateralOffset;
   const length = profile.lengthMeters;
   const half = road.widthMeters / 2;
   const scale = length / DRAGON_BRIDGE_SPEC.totalLengthMeters;
@@ -1078,19 +1102,37 @@ function buildDragonStructure(
     const d = spanStart + (spanEnd - spanStart) * t;
     return deckEdgePoint(profile, d, lateralOffset + lateral, dragonBodyRiseAt(t) + yOffset);
   };
-  // 6 m central median deck strip the body sits on (spec width),
-  // with yellow edge lines where it meets the carriageways.
+  // 6 m central median the body sits on (spec width): raised grey
+  // concrete with pale kerb faces and yellow edge lines where it
+  // meets the carriageways — reads as a non-walkable median, not a
+  // pink plank (owner QA 2026-12-30).
   const medianHalf = DRAGON_BRIDGE_SPEC.medianWidthMeters / 2;
   for (let i = 1; i < profile.points.length; i++) {
     const a = profile.points[i - 1]!.distance;
     const b = profile.points[i]!.distance;
     builder.flatQuad(
-      deckEdgePoint(profile, a, lateralOffset - medianHalf, 0.02),
-      deckEdgePoint(profile, a, lateralOffset + medianHalf, 0.02),
-      deckEdgePoint(profile, b, lateralOffset + medianHalf, 0.02),
-      deckEdgePoint(profile, b, lateralOffset - medianHalf, 0.02),
-      CONCRETE_COLOR
+      deckEdgePoint(profile, a, lateralOffset - medianHalf, 0.16),
+      deckEdgePoint(profile, a, lateralOffset + medianHalf, 0.16),
+      deckEdgePoint(profile, b, lateralOffset + medianHalf, 0.16),
+      deckEdgePoint(profile, b, lateralOffset - medianHalf, 0.16),
+      MEDIAN_GREY
     );
+    for (const side of [1, -1] as const) {
+      builder.quad(
+        deckEdgePoint(profile, a, lateralOffset + side * medianHalf, 0),
+        deckEdgePoint(profile, b, lateralOffset + side * medianHalf, 0),
+        deckEdgePoint(profile, b, lateralOffset + side * medianHalf, 0.16),
+        deckEdgePoint(profile, a, lateralOffset + side * medianHalf, 0.16),
+        MEDIAN_KERB
+      );
+      builder.flatQuad(
+        deckEdgePoint(profile, a, lateralOffset + side * (medianHalf - 0.35), 0.17),
+        deckEdgePoint(profile, a, lateralOffset + side * medianHalf, 0.17),
+        deckEdgePoint(profile, b, lateralOffset + side * medianHalf, 0.17),
+        deckEdgePoint(profile, b, lateralOffset + side * (medianHalf - 0.35), 0.17),
+        MEDIAN_KERB
+      );
+    }
     for (const side of [1, -1] as const) {
       builder.flatQuad(
         deckEdgePoint(profile, a, lateralOffset + side * (medianHalf + 0.12), 0.04),
@@ -1101,8 +1143,8 @@ function buildDragonStructure(
       );
     }
   }
-  // Thin central arch-rib (photo profile): ~3.6 m across the median
-  // (about 1/10 of the 37.5 m deck), 4.4 m deep vertically, matte
+  // Central arch-rib (photo profile): 4.6 m across the median,
+  // 6.2 m deep vertically (widened so it reads from spawn), matte
   // mustard-gold with transverse ribbing collars and overlapping
   // scale plates on both flanks. One rib only — no legs/claws/wings.
   const ribWidth = DRAGON_BRIDGE_SPEC.bodyRibWidthMeters;
@@ -1119,20 +1161,20 @@ function buildDragonStructure(
       // Transverse ribbing collar every ~12 m.
       if (i % 3 === 0) {
         const collarFrom = prevSpine.clone().lerp(spine, 0.72);
-        builder.ribSegment(collarFrom, spine, ribWidth + 0.35, ribDepth + 0.35, DRAGON_GOLD_DARK);
+        builder.ribSegment(collarFrom, spine, ribWidth + 0.55, ribDepth + 0.55, DRAGON_GOLD_DARK);
       }
       // Overlapping scale plates on both flanks, staggered.
       if (i % 2 === 0) {
         const { dx, dz } = directionAt(profile, d);
         for (const side of [1, -1] as const) {
-          const mid = archPoint(t, side * (ribWidth / 2 + 0.07), -0.5);
-          const along = 1.35;
+          const mid = archPoint(t, side * (ribWidth / 2 + 0.09), -0.7);
+          const along = 2.3;
           const p = (a: number, y: number) => new THREE.Vector3(mid.x + dx * a, mid.y + y, mid.z + dz * a);
           builder.quad(
-            p(-along, -0.85),
-            p(along, -0.85),
-            p(along * 0.7, 0.85),
-            p(-along * 0.7, 0.85),
+            p(-along, -1.55),
+            p(along, -1.55),
+            p(along * 0.62, 1.55),
+            p(-along * 0.62, 1.55),
             band ? DRAGON_GOLD_DARK : DRAGON_GOLD
           );
         }
@@ -1142,19 +1184,19 @@ function buildDragonStructure(
     // Dorsal crest: single central row of small triangular flame
     // plates raked back (west), larger near neck and tail, never
     // doubling the body height.
-    if (i > 1 && i < segments - 1 && i % 4 === 0) {
+    if (i > 1 && i < segments - 1 && i % 3 === 0) {
       const { dx, dz } = directionAt(profile, d);
       const endBoost = t > 0.9 || t < 0.08 ? 1.15 : 0;
-      const crestH = 0.85 + endBoost * 0.7;
+      const crestH = 1.7 + endBoost * 1.1;
       builder.pyramid(
         spine.x,
         spine.z,
         dx,
         dz,
-        2.4,
-        0.5,
-        spine.y + ribDepth / 2 - 0.35,
-        -1.7,
+        3.6,
+        0.85,
+        spine.y + ribDepth / 2 - 0.4,
+        -2.5,
         spine.y + ribDepth / 2 + crestH,
         DRAGON_MANE
       );
@@ -1162,7 +1204,7 @@ function buildDragonStructure(
     // Short support struts where the rib dips toward the deck.
     const rise = dragonBodyRiseAt(t);
     if (i > 0 && i < segments && i % 6 === 0 && rise < 9) {
-      builder.beam(spine, deckEdgePoint(profile, d, lateralOffset, 0), 1.1, DRAGON_GOLD_DARK);
+      builder.beam(spine, deckEdgePoint(profile, d, lateralOffset, 0), 1.5, DRAGON_GOLD_DARK);
     }
   }
   // Yellow body segments BELOW the deck edge between piers at each
@@ -1231,15 +1273,15 @@ function buildDragonStructure(
   boxAt(-7, 0, 13, 6.4, 0, 2.2, CONCRETE_COLOR);
   for (const side of [1, -1] as const) {
     // Rear diagonal strut and near-vertical front strut: open V.
-    builder.ribSegment(P(-12.5, side * 1.5, 2), P(-4.5, side * 1.3, 22), 1.7, 2.6, DRAGON_GOLD);
-    builder.ribSegment(P(-3.2, side * 1.5, 2), P(-1.2, side * 1.3, 23), 1.7, 2.6, DRAGON_GOLD_DARK);
+    builder.ribSegment(P(-12.5, side * 1.9, 2), P(-4.5, side * 1.6, 22), 2.3, 3.4, DRAGON_GOLD);
+    builder.ribSegment(P(-3.2, side * 1.9, 2), P(-1.2, side * 1.6, 23), 2.3, 3.4, DRAGON_GOLD_DARK);
   }
   // Neck mass sweeping from the dip up into the skull back.
   builder.ribSegment(archPoint(1, 0, 0), P(-7, 0, 17), ribWidth, ribDepth + 0.8, DRAGON_GOLD);
-  builder.ribSegment(P(-7, 0, 17), P(-3.5, 0, 25), ribWidth + 0.4, ribDepth + 1.2, DRAGON_GOLD);
+  builder.ribSegment(P(-7, 0, 17), P(-3.5, 0, 26), ribWidth + 1.1, ribDepth + 2.2, DRAGON_GOLD);
   // Skull (crown 34 m), heavy brow, long tapered snout down-tilted.
-  boxAt(-1, 0, 11, 5.8, 23, 32.5, DRAGON_GOLD);
-  boxAt(2.6, 0, 5, 6.6, 29.5, 33.6, DRAGON_GOLD_DARK);
+  boxAt(-1, 0, 13.5, 7.8, 22, 34.5, DRAGON_GOLD);
+  boxAt(2.6, 0, 6.5, 8.8, 30.5, 35.8, DRAGON_GOLD_DARK);
   {
     const c = P(8.5, 0, 0);
     builder.taperedBox(
@@ -1247,12 +1289,12 @@ function buildDragonStructure(
       c.z,
       headDir.dx,
       headDir.dz,
-      11 * scale,
-      5.2,
-      7 * scale,
-      3.6,
-      deckY + 24.6,
-      deckY + 29.6,
+      13 * scale,
+      7.0,
+      8.5 * scale,
+      4.8,
+      deckY + 24.2,
+      deckY + 30.4,
       DRAGON_GOLD
     );
   }
@@ -1264,43 +1306,43 @@ function buildDragonStructure(
       c.z,
       headDir.dx,
       headDir.dz,
-      3.6 * scale,
-      3.2,
-      deckY + 28.6,
-      1.8 * scale,
-      deckY + 33.2,
+      4.6 * scale,
+      4.2,
+      deckY + 29.2,
+      2.2 * scale,
+      deckY + 35.4,
       DRAGON_GOLD_DARK
     );
   }
   // Open mouth: dark orange-red interior, tongue, small lower jaw.
-  boxAt(7.6, 0, 10, 3.8, 20.6, 24.6, MOUTH_RED);
-  boxAt(9, 0, 7, 2.2, 20.2, 21.6, DRAGON_MANE);
-  builder.ribSegment(P(-2.5, 0, 21.5), P(13.8, 0, 18.6), 3.4, 2.2, DRAGON_GOLD_DARK);
-  builder.ribSegment(P(12.4, 0, 18.8), P(14.6, 0, 20.2), 2.6, 1.7, DRAGON_GOLD);
+  boxAt(7.6, 0, 11.5, 5.2, 20.2, 24.4, MOUTH_RED);
+  boxAt(9, 0, 8, 3.0, 19.8, 21.4, DRAGON_MANE);
+  builder.ribSegment(P(-2.5, 0, 21.5), P(14.6, 0, 18.2), 4.6, 2.9, DRAGON_GOLD_DARK);
+  builder.ribSegment(P(13.2, 0, 18.4), P(15.6, 0, 20.2), 3.4, 2.2, DRAGON_GOLD);
   // Small teeth: upper row down, lower row up.
   for (let i = 0; i < 6; i++) {
     for (const side of [1, -1] as const) {
-      const upper = P(5.2 + i * 1.5, side * 1.75, 0);
+      const upper = P(5.2 + i * 1.6, side * 2.35, 0);
       builder.pyramid(
         upper.x,
         upper.z,
         headDir.dx,
         headDir.dz,
-        0.85 * scale,
-        0.75,
+        1.1 * scale,
+        0.95,
         deckY + 24.6,
         0,
         deckY + 22.7,
         TEETH_WHITE
       );
-      const lower = P(6 + i * 1.35, side * 1.5, 0);
+      const lower = P(6 + i * 1.45, side * 2.0, 0);
       builder.pyramid(
         lower.x,
         lower.z,
         headDir.dx,
         headDir.dz,
-        0.7 * scale,
-        0.6,
+        0.9 * scale,
+        0.8,
         deckY + 19.9,
         0,
         deckY + 21.5,
@@ -1311,47 +1353,47 @@ function buildDragonStructure(
   // Bulging eyes under heavy brows, short back-swept horns,
   // whiskers, side fins.
   for (const side of [1, -1] as const) {
-    boxAt(2.6, side * 3.15, 3.2, 1.5, 30.4, 32.2, DRAGON_GOLD_DARK);
-    boxAt(3.1, side * 3.2, 2.3, 1.4, 27.6, 30.2, TEETH_WHITE);
-    boxAt(3.9, side * 3.85, 1.15, 0.8, 28.3, 29.6, EYE_DARK);
-    builder.beam(P(-3.6, side * 2.1, 31.6), P(-9.2, side * 3.6, 35.4), 1.15, DRAGON_GOLD_DARK);
-    builder.beam(P(-6.4, side * 3, 33.8), P(-9.4, side * 5, 36.2), 0.7, DRAGON_GOLD_DARK);
-    builder.beam(P(13.2, side * 2, 25.6), P(17.6, side * 6, 24.2), 0.28, TEETH_WHITE);
-    builder.beam(P(17.6, side * 6, 24.2), P(20.2, side * 8.8, 26.2), 0.22, TEETH_WHITE);
-    const fin = P(-4.6, side * 3.4, 0);
+    boxAt(2.6, side * 4.1, 4.2, 1.9, 31.2, 33.6, DRAGON_GOLD_DARK);
+    boxAt(3.1, side * 4.15, 3.0, 1.8, 27.8, 31.2, TEETH_WHITE);
+    boxAt(4.0, side * 5.0, 1.5, 1.0, 28.6, 30.4, EYE_DARK);
+    builder.beam(P(-3.6, side * 2.6, 33), P(-10.5, side * 4.6, 37.5), 1.6, DRAGON_GOLD_DARK);
+    builder.beam(P(-7, side * 3.8, 35.6), P(-10.8, side * 6.4, 38.4), 0.95, DRAGON_GOLD_DARK);
+    builder.beam(P(13.8, side * 2.6, 25.8), P(18.6, side * 7.4, 24.2), 0.42, TEETH_WHITE);
+    builder.beam(P(18.6, side * 7.4, 24.2), P(21.6, side * 10.6, 26.6), 0.34, TEETH_WHITE);
+    const fin = P(-4.6, side * 4.3, 0);
     builder.pyramid(
       fin.x,
       fin.z,
       headDir.dx,
       headDir.dz,
-      5 * scale,
-      0.6,
-      deckY + 23.5,
-      -3 * scale,
-      deckY + 31.5,
+      7.5 * scale,
+      0.85,
+      deckY + 22.5,
+      -4.2 * scale,
+      deckY + 34.5,
       DRAGON_MANE
     );
   }
   // Mane: layered flame plates sweeping back and down the neck.
   for (let row = 0; row < 3; row++) {
     for (let i = -2; i <= 2; i++) {
-      const c = P(-6.4 - row * 2.4, i * 1.65, 0);
+      const c = P(-6.4 - row * 2.6, i * 2.1, 0);
       builder.pyramid(
         c.x,
         c.z,
         headDir.dx,
         headDir.dz,
-        5.4 * scale,
-        0.7,
-        deckY + 24.5 - row * 3.4,
-        -3.6 * scale,
-        deckY + 34 - row * 3.2 - Math.abs(i) * 1.5,
+        7.6 * scale,
+        0.95,
+        deckY + 23.5 - row * 3.6,
+        -4.8 * scale,
+        deckY + 36.5 - row * 3.4 - Math.abs(i) * 1.8,
         DRAGON_MANE
       );
     }
   }
   // Beard under the chin.
-  builder.beam(P(11.8, 0, 19), P(14, 0, 15.8), 0.8, TEETH_WHITE);
+  builder.beam(P(12.4, 0, 18.6), P(15, 0, 14.8), 1.15, TEETH_WHITE);
   // ---- Tail at the west end: small low fin/flame cluster upright
   // in the median, not a long pointed or curled tail.
   const tailDistance = Math.max(10, spanStart - 6);
@@ -1362,15 +1404,15 @@ function buildDragonStructure(
     boxAtTailPlinth(builder, centre, dx, dz, tip.deckY);
     for (let i = -2; i <= 2; i++) {
       builder.pyramid(
-        centre.x - dz * i * 0.85,
-        centre.z + dx * i * 0.85,
+        centre.x - dz * i * 1.15,
+        centre.z + dx * i * 1.15,
         dx,
         dz,
-        4.6 * scale,
-        0.6,
-        tip.deckY + 3.4,
-        -2.4 * scale,
-        tip.deckY + 9.8 - Math.abs(i) * 1.35,
+        6.8 * scale,
+        0.85,
+        tip.deckY + 3.2,
+        -3.4 * scale,
+        tip.deckY + 14.5 - Math.abs(i) * 1.9,
         i === 0 ? DRAGON_MANE : DRAGON_GOLD_DARK
       );
     }
@@ -1386,7 +1428,7 @@ function buildDragonStructure(
 }
 
 function boxAtTailPlinth(builder: GeometryBuilder, centre: THREE.Vector3, dx: number, dz: number, deckY: number): void {
-  builder.box(centre.x, centre.z, dx, dz, 7, 5.6, deckY, deckY + 1.6, CONCRETE_COLOR);
+  builder.box(centre.x, centre.z, dx, dz, 9, 6.2, deckY, deckY + 1.9, MEDIAN_GREY);
 }
 
 /**

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MeshStandardMaterial } from 'three';
 import { ResourceScope } from '@/engine/core/resources';
-import { buildTerrainMesh, deckCorridorCappedHeight } from '../terrain-mesh';
+import { buildTerrainMesh, deckCorridorCappedHeight, isRiverChannelVertex } from '../terrain-mesh';
 import { HAN_BRIDGE_DECK_CORRIDOR, HAN_RIVER_CORRIDOR } from '../bach-dang';
 import { syntheticTerrainProvider } from '../zones/synthetic-terrain';
 import { danangDemPilotGridInput } from '../data/danang-dem-pilot';
@@ -92,11 +92,73 @@ describe('Phase 16 terrain mesh from the active provider', () => {
         const r = colors.getX(i);
         const g = colors.getY(i);
         const b = colors.getZ(i);
-        if (g > r * 1.15 && r > b * 1.3) water += 1;
+        // Blue-green water (2026-12-30): green AND blue above red,
+        // never the old green-dominant tint that read as grass.
+        if (g > r * 1.4 && b > r * 1.4) water += 1;
         if (r > 0.45 && g > 0.3 && r > b * 1.8) sand += 1;
       }
       expect(water).toBeGreaterThan(1000);
       expect(sand).toBe(0);
+    } finally {
+      scope.dispose();
+    }
+  });
+});
+
+describe('river channel carve vs route flattening (2026-12-30 levee)', () => {
+  const corridor = {
+    ...HAN_RIVER_CORRIDOR,
+    westShoreXMeters: () => 2370,
+    eastShoreXMeters: () => 2888,
+  };
+
+  it('carves only between the shores, never the promenade or east bank', () => {
+    expect(isRiverChannelVertex(2600, -900, 0, corridor)).toBe(true); // channel
+    expect(isRiverChannelVertex(2385, -900, 2, corridor)).toBe(true); // bank slope east of railing
+    expect(isRiverChannelVertex(2360, -900, 5, corridor)).toBe(false); // promenade
+    expect(isRiverChannelVertex(2900, -900, 5, corridor)).toBe(false); // east bank
+    expect(isRiverChannelVertex(2600, -900, 9, corridor)).toBe(false); // above bank height
+    expect(isRiverChannelVertex(2600, -300, 0, corridor)).toBe(false); // outside corridor z
+  });
+
+  it('flattening cannot raise channel vertices back into a levee', () => {
+    const scope = new ResourceScope();
+    try {
+      const provider = new GridDemProvider(danangDemPilotGridInput());
+      const { mesh } = buildTerrainMesh(
+        scope,
+        provider,
+        scope.own(new MeshStandardMaterial()),
+        corridor,
+        undefined,
+        // Route flattening to promenade level everywhere: the carve
+        // must still win east of the west shore.
+        () => 5.1
+      );
+      const positions = mesh.geometry.attributes.position as unknown as {
+        count: number;
+        getX: (i: number) => number;
+        getY: (i: number) => number;
+        getZ: (i: number) => number;
+      };
+      let channelVertices = 0;
+      let promenadeVertices = 0;
+      for (let i = 0; i < positions.count; i++) {
+        const x = positions.getX(i) + mesh.position.x;
+        const z = positions.getZ(i) + mesh.position.z;
+        if (z < -1100 || z > -750) continue;
+        const raw = provider.sampleElevation(x, z);
+        if (x > 2400 && x < 2850 && raw.status === 'ok' && raw.elevationMeters < corridor.bankHeightMeters) {
+          channelVertices++;
+          expect(positions.getY(i)).toBeLessThan(0.18); // under water plane
+        }
+        if (x > 2335 && x < 2365) {
+          promenadeVertices++;
+          expect(positions.getY(i)).toBeCloseTo(5.1, 5); // street level kept
+        }
+      }
+      expect(channelVertices).toBeGreaterThan(50);
+      expect(promenadeVertices).toBeGreaterThan(5);
     } finally {
       scope.dispose();
     }

@@ -69,6 +69,71 @@ export const EXTRA_LANDMARKS: readonly ExplorerLandmark[] = [
     aliases: ['ham', 'underpass', 'tunnel', 'ham cau rong', 'ham di bo'],
     viewpoint: { x: 2362, z: -798, cameraYaw: Math.PI },
   },
+  // Playtest 2026-12-30: APEC / Tinh Yeu / Marina / Ca Chep searches
+  // found nothing although all four are built in the scene. Geo points
+  // below are back-converted from the hand-placed scene positions
+  // (bach-dang.ts APEC shell at (2286, -668) with a 24 m collider;
+  // east-bank.ts Love Bridge arc (2895,-980)->(2835,-1010), statue
+  // (2898, -945), Marina ship (2865, -900)) about the 16.0544/108.2022
+  // anchor — approximate, like the geometry itself. Viewpoints stand
+  // on the promenade/bank clear of colliders and water, facing the
+  // landmark (cameraYaw -PI/2 faces east, +PI/2 faces west).
+  {
+    id: 'cong-vien-apec',
+    nameVi: 'Công viên APEC',
+    nameEn: 'APEC Park',
+    category: 'park',
+    latitudeDeg: 16.060441,
+    longitudeDeg: 108.223569,
+    osmType: 'node',
+    osmId: 0,
+    source: 'nominatim',
+    aliases: ['apec', 'cong vien apec', 'apec park', 'vuon apec'],
+    // West of the shell pavilion, outside its 24 m collider, facing east.
+    viewpoint: { x: 2248, z: -668, cameraYaw: -Math.PI / 2 },
+  },
+  {
+    id: 'cau-tinh-yeu',
+    nameVi: 'Cầu Tình Yêu',
+    nameEn: 'Love Bridge',
+    category: 'bridge',
+    latitudeDeg: 16.063444,
+    longitudeDeg: 108.228981,
+    osmType: 'node',
+    osmId: 0,
+    source: 'nominatim',
+    aliases: ['tinh yeu', 'cau tinh yeu', 'love bridge', 'love'],
+    // East-bank promenade at the pier entrance, facing west along it.
+    viewpoint: { x: 2904, z: -980, cameraYaw: Math.PI / 2 },
+  },
+  {
+    id: 'tuong-ca-chep-hoa-rong',
+    nameVi: 'Tượng Cá chép hóa rồng',
+    nameEn: 'Carp-Dragon Statue',
+    category: 'park',
+    latitudeDeg: 16.062946,
+    longitudeDeg: 108.22929,
+    osmType: 'node',
+    osmId: 0,
+    source: 'nominatim',
+    aliases: ['ca chep', 'ca chep hoa rong', 'tuong ca chep', 'carp', 'carp dragon'],
+    // Promenade west of the statue, facing east at it.
+    viewpoint: { x: 2884, z: -945, cameraYaw: -Math.PI / 2 },
+  },
+  {
+    id: 'tau-marina',
+    nameVi: 'Tàu Marina',
+    nameEn: 'Marina Restaurant Ship',
+    category: 'park',
+    latitudeDeg: 16.062539,
+    longitudeDeg: 108.228981,
+    osmType: 'node',
+    osmId: 0,
+    source: 'nominatim',
+    aliases: ['marina', 'tau marina', 'marina ship', 'tau nha hang'],
+    // East-bank promenade by the gangway, facing west at the ship.
+    viewpoint: { x: 2894, z: -900, cameraYaw: Math.PI / 2 },
+  },
 ];
 
 export const ALL_LANDMARKS: readonly ExplorerLandmark[] = [...DANANG_LANDMARKS, ...EXTRA_LANDMARKS];
@@ -87,6 +152,10 @@ export const BUILT_LANDMARK_IDS: ReadonlySet<string> = new Set([
   'bai-bien-my-khe',
   'nga-6-cau-rong',
   'ham-bach-dang',
+  'cong-vien-apec',
+  'cau-tinh-yeu',
+  'tuong-ca-chep-hoa-rong',
+  'tau-marina',
 ]);
 
 export function isBuiltLandmark(landmark: DaNangLandmark): boolean {
@@ -103,8 +172,32 @@ export function landmarkDistanceMeters(
   from: { x: number; z: number } | null | undefined
 ): number | null {
   if (!from) return null;
-  const point = landmarkWorldPosition(landmark);
+  // Hand-built places: distance to the safe viewpoint the player
+  // would actually land on, not the approximate geo point.
+  const viewpoint = (landmark as ExplorerLandmark).viewpoint;
+  const point = viewpoint ?? landmarkWorldPosition(landmark);
   return Math.hypot(point.x - from.x, point.z - from.z);
+}
+
+/**
+ * Sort by distance from the player, nearest first (playtest
+ * 2026-12-30: the list was in dataset order, so nearby places were
+ * buried). Without a position the input order is kept. Stable for
+ * equal distances; the input array is not mutated.
+ */
+export function sortLandmarksByDistance<T extends DaNangLandmark>(
+  landmarks: readonly T[],
+  from: { x: number; z: number } | null | undefined
+): T[] {
+  if (!from) return [...landmarks];
+  return landmarks
+    .map((landmark, index) => ({
+      landmark,
+      index,
+      distance: landmarkDistanceMeters(landmark, from) ?? Number.POSITIVE_INFINITY,
+    }))
+    .sort((a, b) => a.distance - b.distance || a.index - b.index)
+    .map((entry) => entry.landmark);
 }
 
 export function filterLandmarks(

@@ -1,7 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { hanSwingAngleAt, hanSwingStateAt, parseSwingFraction } from '../han-bridge';
+import {
+  HAN_DECK,
+  hanSpawnRailingClearanceMeters,
+  hanSwingAngleAt,
+  hanSwingStateAt,
+  parseSwingFraction,
+} from '../han-bridge';
 
 const DEG = 180 / Math.PI;
+
+describe('Han Bridge deck spawn (2026-12-30 ledge/sink/flags QA)', () => {
+  it('spawn is the sidewalk centre, clear of railing and carriageway', () => {
+    expect(HAN_DECK.spawnLateralMeters).toBeCloseTo(4.85, 9);
+    // Inside the railing with >1.4 m clearance, outside the lanes.
+    expect(hanSpawnRailingClearanceMeters()).toBeGreaterThan(1.4);
+    expect(HAN_DECK.spawnLateralMeters).toBeGreaterThan(HAN_DECK.carriagewayWidthMeters / 2);
+    expect(HAN_DECK.spawnLateralMeters + HAN_DECK.sidewalkWidthMeters / 2).toBeLessThan(HAN_DECK.widthMeters / 2);
+    // Feet on the sidewalk top, not sunk to deckY or below.
+    expect(HAN_DECK.spawnFeetYMeters).toBeCloseTo(11.21, 9);
+    // Flags hang on the railing above deck, never in the water.
+    expect(HAN_DECK.flagBottomAboveDeckMeters).toBeGreaterThan(0.5);
+    expect(HAN_DECK.deckYMeters + HAN_DECK.flagBottomAboveDeckMeters).toBeGreaterThan(11);
+  });
+});
 
 describe('Han Bridge swing schedule (rebuild 2026-12-29)', () => {
   it('weekend: closed 22:00, barriers 22:45, ~45° at 23:07, open 90° at 23:20, back by 00:00', () => {

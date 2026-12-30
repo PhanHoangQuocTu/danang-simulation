@@ -1267,8 +1267,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  width: 320px;
+  width: 360px;
   max-width: calc(100vw - 32px);
+  box-sizing: border-box;
 }
 .world-landmark-panel,
 .world-landmark-card {
@@ -1300,16 +1301,34 @@
 .world-landmark-list {
   list-style: none;
   margin: var(--space-2) 0 0;
-  padding: 0;
-  max-height: 264px;
-  overflow-y: auto;
+  /* Inset padding so the highlight outline and first glyphs are
+     never clipped by the scroll box (playtest: names cut on left). */
+  padding: 2px;
+  max-height: 300px;
+  overflow-y: scroll;
+  overflow-x: hidden;
   overscroll-behavior: contain;
   scrollbar-width: thin;
+  scrollbar-gutter: stable;
+}
+.world-landmark-list::-webkit-scrollbar {
+  width: 10px;
+}
+.world-landmark-list::-webkit-scrollbar-track {
+  background: var(--color-surface-inset);
+  border-radius: var(--radius-full);
+}
+.world-landmark-list::-webkit-scrollbar-thumb {
+  background: var(--color-border-accent);
+  border-radius: var(--radius-full);
 }
 .world-landmark-option {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-2);
+  box-sizing: border-box;
+  width: 100%;
   min-height: 40px;
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-md);
@@ -1327,18 +1346,21 @@
   outline: 1px solid var(--color-border-accent);
 }
 .world-landmark-option-text {
-  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
+  text-align: left;
 }
 .world-landmark-option-text strong {
+  display: block;
   font-size: var(--text-xs);
+  line-height: 1.35;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .world-landmark-option-text small {
+  display: block;
   font-size: var(--text-2xs);
   color: var(--color-text-muted);
   white-space: nowrap;
@@ -1346,13 +1368,42 @@
   text-overflow: ellipsis;
 }
 .world-landmark-badge {
-  flex: none;
+  /* Wrap inside a capped column instead of squeezing the name. */
+  max-width: 118px;
+  box-sizing: border-box;
   font-size: var(--text-2xs);
   font-weight: 650;
+  line-height: 1.35;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: break-word;
   padding: 2px var(--space-2);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-lg);
   border: 1px solid var(--color-border);
   color: var(--color-text-warning-soft);
+}
+.world-landmark-narration,
+.world-tour-narration p {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xs);
+  line-height: 1.55;
+  color: var(--color-text-secondary);
+}
+.world-tour-narration {
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-accent);
+  background: var(--color-surface-inset);
+}
+.world-tour-narration strong {
+  display: block;
+  margin-bottom: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--color-text-primary);
+}
+.world-tour-narration p {
+  margin: 0;
 }
 .world-landmark-badge.world-inside {
   color: var(--color-text-success-soft);
@@ -1437,7 +1488,8 @@
    Buttons reuse .world-button (32px desktop; the mobile/touch rules
    above raise them to the 40px touch target). Token-only colors. */
 .world-tour-panel {
-  width: 320px;
+  width: 360px;
+  box-sizing: border-box;
   max-width: calc(100vw - 32px);
   padding: var(--space-3);
   pointer-events: auto;

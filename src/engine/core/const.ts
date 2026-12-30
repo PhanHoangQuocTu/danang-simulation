@@ -45,7 +45,7 @@ export const GAME_CONFIG = {
   miniMap: {
     defaultZoom: 1.0,
     minZoom: 0.6,
-    maxZoom: 2.8,
+    maxZoom: 12,
     zoomStep: 0.35,
     orthoHalfExtent: 72,
     cameraHeight: 140,

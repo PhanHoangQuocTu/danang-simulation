@@ -35,6 +35,48 @@ export interface HanSwingState {
 
 export const HAN_SWING_OPEN_RAD = Math.PI / 2;
 
+/**
+ * Deck cross-section + safe teleport spawn (owner QA 2026-12-30:
+ * "spawn ledge outside railing / avatar sinks / flags in water").
+ * Verified against the geometry builders (engine/gis/bridge.ts,
+ * not edited here): deck 12.9 m wide, carriageway 7 m, sidewalks
+ * 2.7 m with top at deckY + 0.03, white railing centred 0.18 m
+ * inside the edge (lateral 6.27 m), flags hung on that railing at
+ * deckY + 0.72..1.26 — i.e. flags are ON the deck, not in the
+ * water; they only read as water-level from a low camera when the
+ * avatar has sunk below deck level.
+ *
+ * The landmark snap (engine bridgeDeckSnap) offsets halfWidth-1.2
+ * = 5.25 m from the centreline: inside the railing by 1.02 m, but
+ * only 0.4 m of avatar-radius clearance and hard against the
+ * railing/flags. The correct spawn is the SIDEWALK CENTRE:
+ * lateral 4.85 m south of the centreline, feet at deckY + 0.03
+ * (deckY = 11.18 m, so 11.21 m), facing east along the deck.
+ * Integrator: change the snap offset to halfWidth - 1.6 (= 4.85
+ * for Han) in bridgeDeckSnap / landmarks.ts; spawn coords live
+ * there, not in this file.
+ */
+export const HAN_DECK = {
+  deckYMeters: 11.18,
+  widthMeters: 12.9,
+  carriagewayWidthMeters: 7,
+  sidewalkWidthMeters: 2.7,
+  sidewalkTopOffsetMeters: 0.03,
+  /** Railing centreline lateral distance from deck centreline. */
+  railingLateralMeters: 12.9 / 2 - 0.18,
+  /** Flag band above deck surface (on the railing). */
+  flagBottomAboveDeckMeters: 0.72,
+  flagTopAboveDeckMeters: 1.26,
+  /** Safe spawn: sidewalk centre, south side. */
+  spawnLateralMeters: 7 / 2 + 2.7 / 2,
+  spawnFeetYMeters: 11.18 + 0.03,
+} as const;
+
+/** Lateral clearance from spawn centre to the railing (m). */
+export function hanSpawnRailingClearanceMeters(): number {
+  return HAN_DECK.railingLateralMeters - HAN_DECK.spawnLateralMeters;
+}
+
 /** Weekend (Sat/Sun) swing window, fractional local hours. */
 export const HAN_SWING_WEEKEND = {
   barriersCloseAt: 22.75, // 22:45

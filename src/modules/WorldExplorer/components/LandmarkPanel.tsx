@@ -9,7 +9,9 @@ import {
   isBuiltLandmark,
   isInsideCoverage,
   landmarkDistanceMeters,
+  sortLandmarksByDistance,
 } from '../landmarks';
+import { tourNarration } from '../tour';
 import type { WorldExplorerModel } from '../hooks/useWorldExplorer';
 import { getActiveTerrainProvider } from '../runtime/world';
 import { HudButton } from './WorldHud';
@@ -52,7 +54,16 @@ export function LandmarkPanel({ model: m }: { model: WorldExplorerModel }) {
   const [copyFeedback, setCopyFeedback] = useState<{ id: string; result: 'copied' | 'failed' } | null>(null);
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  const results = useMemo(() => filterLandmarks(query), [query]);
+  // Nearest-first from where the player stood when the panel opened /
+  // the query changed — not re-sorted every frame, so the highlight
+  // never jumps under the cursor while walking.
+  const snapshotRef = useRef(m.snapshot);
+  snapshotRef.current = m.snapshot;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-sort on open/query only, by design (see above)
+  const results = useMemo(
+    () => sortLandmarksByDistance(filterLandmarks(query), snapshotRef.current),
+    [query, m.landmarkPanelOpen]
+  );
   const selected = m.selectedLandmark;
   const isGeographic = getActiveTerrainProvider().metadata.isGeographic;
 
@@ -81,6 +92,7 @@ export function LandmarkPanel({ model: m }: { model: WorldExplorerModel }) {
       m.setLandmarkPanelOpen(false);
     }
   };
+  const selectedNarration = selected ? tourNarration(selected.id) : null;
   const displayName = (landmark: DaNangLandmark) => (locale === 'vi' ? landmark.nameVi : landmark.nameEn);
   const secondaryName = (landmark: DaNangLandmark) => (locale === 'vi' ? landmark.nameEn : landmark.nameVi);
 
@@ -134,7 +146,7 @@ export function LandmarkPanel({ model: m }: { model: WorldExplorerModel }) {
                 >
                   <MapPin />
                   <span className='world-landmark-option-text'>
-                    <strong>{displayName(landmark)}</strong>
+                    <strong title={displayName(landmark)}>{displayName(landmark)}</strong>
                     <small>
                       {t(categoryKeys[landmark.category])} · {secondaryName(landmark)}
                     </small>
@@ -181,6 +193,9 @@ export function LandmarkPanel({ model: m }: { model: WorldExplorerModel }) {
           <p className='world-landmark-card-meta'>
             {t(categoryKeys[selected.category])} · {secondaryName(selected)}
           </p>
+          {selectedNarration && (
+            <p className='world-landmark-narration'>{locale === 'vi' ? selectedNarration.vi : selectedNarration.en}</p>
+          )}
           <p className='world-landmark-card-meta'>
             {t('landmarkCoordinates', {
               lat: selected.latitudeDeg.toFixed(6),
