@@ -1,4 +1,5 @@
 import { ACESFilmicToneMapping, PCFShadowMap, SRGBColorSpace, Vector4, WebGLRenderer } from 'three';
+import { createPostProcessingPipeline, type AdaptiveQualityTier, type PostProcessingPipeline } from './postfx';
 import type { WorldRenderer } from './type';
 
 const activeRenderers = new WeakMap<HTMLCanvasElement, WebGLRenderer>();
@@ -15,12 +16,43 @@ export function createWebGlRenderer(canvas: HTMLCanvasElement): WorldRenderer {
   renderer.toneMappingExposure = 1.05;
   canvas.style.touchAction = 'none';
   let disposed = false;
+  let postFx: PostProcessingPipeline | null = null;
+  let lastWidth = 0;
+  let lastHeight = 0;
   const viewport = new Vector4();
   const scissor = new Vector4();
   return {
     canvas,
+    configurePostProcessing(scene, camera) {
+      if (disposed) return false;
+      postFx?.dispose();
+      postFx = null;
+      // Guard mocked/headless WebGLRenderer instances without a real WebGL context.
+      if (typeof renderer.getContext !== 'function' || !renderer.getContext()) return false;
+      try {
+        postFx = createPostProcessingPipeline(renderer, scene, camera, { bloomIntensity: 0 });
+        if (lastWidth > 0 && lastHeight > 0) postFx.resize(lastWidth, lastHeight);
+        return true;
+      } catch {
+        postFx = null;
+        return false;
+      }
+    },
+    setPostFxQualityTier(tier: AdaptiveQualityTier) {
+      postFx?.syncQualityTier(tier);
+    },
+    setPostFxBloomIntensity(intensity: number) {
+      postFx?.setBloomIntensity(intensity);
+    },
+    getRawRenderer() {
+      return renderer;
+    },
     render(scene, camera) {
       if (disposed) throw new Error('Renderer is disposed');
+      if (postFx?.isEnabled()) {
+        postFx.render();
+        return;
+      }
       renderer.render(scene, camera);
     },
     resize(width, height, pixelRatio) {
@@ -28,8 +60,11 @@ export function createWebGlRenderer(canvas: HTMLCanvasElement): WorldRenderer {
       if (![width, height, pixelRatio].every((value) => Number.isFinite(value) && value > 0)) {
         throw new Error('Invalid viewport size');
       }
+      lastWidth = width;
+      lastHeight = height;
       renderer.setPixelRatio(Math.min(pixelRatio, 2));
       renderer.setSize(width, height, false);
+      postFx?.resize(width, height);
     },
     captureOverview(scene, camera, target) {
       if (disposed) throw new Error('Renderer is disposed');
@@ -70,6 +105,8 @@ export function createWebGlRenderer(canvas: HTMLCanvasElement): WorldRenderer {
       if (disposed) return;
       disposed = true;
       try {
+        postFx?.dispose();
+        postFx = null;
         // Strict Mode may reuse this canvas/context. Reset upload flags before another renderer initializes.
         renderer.resetState();
       } finally {
