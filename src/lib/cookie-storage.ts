@@ -1,6 +1,8 @@
 import Cookies from 'js-cookie';
 import type { StateStorage } from 'zustand/middleware';
 
+import { env } from '@/constants/env';
+
 interface CookieStorageOptions {
   expires?: number | Date;
   path?: string;
@@ -9,14 +11,18 @@ interface CookieStorageOptions {
   sameSite?: 'strict' | 'lax' | 'none';
 }
 
+/** Use `Secure` cookies whenever the origin is HTTPS (avoids silently dropping cookies over local HTTP builds). */
+export const isSecureCookieContext = (): boolean =>
+  typeof window !== 'undefined' ? window.location.protocol === 'https:' : env.APP_URL.startsWith('https://');
+
 /**
  * Cookie storage adapter for Zustand persist middleware
  */
 export const createCookieStorage = (options?: CookieStorageOptions): StateStorage => {
   const defaultOptions: CookieStorageOptions = {
-    expires: 7, // 7 days
+    expires: 7,
     path: '/',
-    secure: process.env.NODE_ENV === 'production',
+    secure: isSecureCookieContext(),
     sameSite: 'lax',
     ...options,
   };
@@ -30,7 +36,10 @@ export const createCookieStorage = (options?: CookieStorageOptions): StateStorag
       Cookies.set(name, value, defaultOptions);
     },
     removeItem: (name: string): void => {
-      Cookies.remove(name, { path: defaultOptions.path });
+      Cookies.remove(name, {
+        path: defaultOptions.path,
+        ...(defaultOptions.domain ? { domain: defaultOptions.domain } : {}),
+      });
     },
   };
 };

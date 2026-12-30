@@ -2,8 +2,7 @@ import { GridDemProvider, type GridDemInput } from './grid';
 import type { TerrainProvider } from '@/engine/terrain/type';
 
 export type TerrainProviderSelection =
-  | { readonly kind: 'synthetic' }
-  | { readonly kind: 'dem'; readonly grid: GridDemInput };
+  { readonly kind: 'synthetic' } | { readonly kind: 'dem'; readonly grid: GridDemInput };
 
 /**
  * Explicit provider selection (Phase 15 §8). Synthetic is the default and

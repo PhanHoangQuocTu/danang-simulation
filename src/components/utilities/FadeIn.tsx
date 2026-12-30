@@ -1,6 +1,6 @@
 'use client';
 
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import type { ComponentProps } from 'react';
 
 type FadeInProps = Omit<ComponentProps<typeof motion.div>, 'initial' | 'animate' | 'transition'> & {
@@ -12,15 +12,16 @@ type FadeInProps = Omit<ComponentProps<typeof motion.div>, 'initial' | 'animate'
   y?: number;
 };
 
-/** Fade + slide-up on mount. Honours `prefers-reduced-motion` through framer-motion's `MotionConfig`. */
+/** Fade + slide-up on mount. Honours `prefers-reduced-motion` via `useReducedMotion`. */
 export const FadeIn = ({ as = 'div', delay = 0, duration = 0.4, y = 12, children, ...props }: FadeInProps) => {
+  const prefersReducedMotion = useReducedMotion();
   const Component = motion[as] as typeof motion.div;
 
   return (
     <Component
-      initial={{ opacity: 0, y }}
+      initial={prefersReducedMotion ? false : { opacity: 0, y }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration, delay, ease: 'easeOut' }}
+      transition={prefersReducedMotion ? { duration: 0 } : { duration, delay, ease: 'easeOut' }}
       {...props}
     >
       {children}

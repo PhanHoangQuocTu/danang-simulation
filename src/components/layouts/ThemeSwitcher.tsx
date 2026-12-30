@@ -1,10 +1,8 @@
 'use client';
 
-import { MonitorIcon, MoonIcon, SunIcon } from 'lucide-react';
+import { CheckIcon, MonitorIcon, MoonIcon, SunIcon } from 'lucide-react';
 
 import { useTheme } from '@/components/providers/ThemeProvider';
-import { useTranslations } from '@/hooks';
-
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -13,10 +11,11 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Theme } from '@/enums/enum';
+import { useTranslations } from '@/hooks';
 
 export const ThemeSwitcher = () => {
   const { t } = useTranslations('common.theme');
-  const { setTheme } = useTheme();
+  const { theme, setTheme } = useTheme();
 
   return (
     <DropdownMenu>
@@ -29,12 +28,15 @@ export const ThemeSwitcher = () => {
       <DropdownMenuContent align='end'>
         <DropdownMenuItem onSelect={() => setTheme(Theme.LIGHT)}>
           <SunIcon /> {t('light')}
+          {theme === Theme.LIGHT ? <CheckIcon className='ml-auto' /> : null}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => setTheme(Theme.DARK)}>
           <MoonIcon /> {t('dark')}
+          {theme === Theme.DARK ? <CheckIcon className='ml-auto' /> : null}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => setTheme(Theme.SYSTEM)}>
           <MonitorIcon /> {t('system')}
+          {theme === Theme.SYSTEM ? <CheckIcon className='ml-auto' /> : null}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

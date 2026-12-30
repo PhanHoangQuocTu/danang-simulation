@@ -1,3 +1,4 @@
+import { isDevelopmentEnv } from '@/constants/env';
 import { HttpStatus } from '@/enums/enum';
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
@@ -20,5 +21,13 @@ export const getApiErrorMessage = (error: unknown, fallbackMessage = 'Something 
 };
 
 /** Build the `Response` a Route Handler returns when the upstream request fails. */
-export const createApiErrorResponse = (error: unknown, fallbackMessage?: string): Response =>
-  Response.json({ message: getApiErrorMessage(error, fallbackMessage) }, { status: getApiErrorStatus(error) });
+export const createApiErrorResponse = (error: unknown, fallbackMessage = 'Something went wrong'): Response => {
+  const status = getApiErrorStatus(error);
+  // Outside development, never leak internal 5xx/network messages (e.g. ECONNREFUSED <ip>) to clients.
+  const message =
+    status >= HttpStatus.INTERNAL_SERVER_ERROR && !isDevelopmentEnv
+      ? fallbackMessage
+      : getApiErrorMessage(error, fallbackMessage);
+
+  return Response.json({ message }, { status });
+};

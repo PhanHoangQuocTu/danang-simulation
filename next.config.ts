@@ -12,11 +12,24 @@ const isProductionEnv = process.env.NEXT_PUBLIC_APP_ENV === 'production';
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
 
 const nextConfig: NextConfig = {
+  agentRules: false,
   reactStrictMode: true,
   output: 'standalone',
+  // Preserve the request origin for next-intl rewrites, including loopback IPs.
+  skipProxyUrlNormalize: true,
   compress: true,
   poweredByHeader: false,
-  experimental: { globalNotFound: true },
+  experimental: {
+    globalNotFound: true,
+    optimizePackageImports: [
+      'radix-ui',
+      '@base-ui/react',
+      'framer-motion',
+      '@tanstack/react-query',
+      'react-day-picker',
+      'lucide-react',
+    ],
+  },
   env: { APP_VERSION: pkg.version },
   async rewrites() {
     return API_URL ? [{ source: '/proxy/:path*', destination: `${API_URL}/:path*` }] : [];
@@ -31,7 +44,21 @@ const nextConfig: NextConfig = {
     // Keep non-production environments out of search engines.
     const noindex = isProductionEnv ? [] : [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }];
 
-    return [{ source: '/:path*', headers: [...security, ...noindex] }];
+    return [
+      { source: '/:path*', headers: [...security, ...noindex] },
+      {
+        source: '/draco/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+      {
+        source: '/basis/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+      {
+        source: '/data/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' }],
+      },
+    ];
   },
   images: {
     // Tighten `remotePatterns` to your CDN hosts before going to production.

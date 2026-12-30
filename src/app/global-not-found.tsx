@@ -2,7 +2,11 @@ import type { Metadata } from 'next';
 
 import { siteConfig } from '@/config/site';
 
-export const metadata: Metadata = { metadataBase: new URL(siteConfig.appUrl) };
+export const metadata: Metadata = {
+  metadataBase: new URL(siteConfig.appUrl),
+  title: '404',
+  robots: { index: false, follow: false },
+};
 
 // Fallback for URLs outside any locale segment (the locale layout is not available here).
 export default function RootNotFound() {

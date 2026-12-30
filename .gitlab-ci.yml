@@ -16,7 +16,7 @@ stages:
 variables:
   NODE_IMAGE: node:22-alpine
   PNPM_STORE_DIR: .pnpm-store
-  NEXT_TELEMETRY_DISABLED: '1'
+  NEXT_TELEMETRY_DISABLED: "1"
 
 default:
   image: $NODE_IMAGE
@@ -75,7 +75,7 @@ dockerize:
   stage: dockerize
   image:
     name: gcr.io/kaniko-project/executor:debug
-    entrypoint: ['']
+    entrypoint: [""]
   cache: []
   before_script: []
   rules:

@@ -151,13 +151,9 @@
         "noImgElement": "warn"
       },
       "nursery": {
-        "useSortedClasses": {
+        "useTailwindSortedClasses": {
           "level": "error",
-          "fix": "safe",
-          "options": {
-            "attributes": ["className"],
-            "functions": ["cx"]
-          }
+          "fix": "safe"
         }
       }
     }

@@ -4,6 +4,7 @@ interface IconProps extends React.SVGProps<SVGSVGElement> {
 }
 
 const createSvgIcon = (paths: React.ReactNode): React.FC<IconProps> => {
+  // biome-ignore lint/correctness/noComponentHookFactories: module-level SVG icon factory, never invoked during render
   const IconComponent: React.FC<IconProps> = ({ className = 'h-4 w-4', ...rest }) => (
     <svg
       aria-hidden='true'

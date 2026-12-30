@@ -15,7 +15,7 @@ let refreshPromise: Promise<string | null> | null = null;
  * Register how expired access tokens are renewed. Call it once at app start-up, e.g.
  *
  * ```ts
- * setRefreshTokenHandler(async (refreshToken) => (await requestInternal.post('/auth/refresh', { refreshToken })).data);
+ * setRefreshTokenHandler(async (refreshToken) => (await requestAuth.post('/auth/refresh', { refreshToken })).data);
  * ```
  *
  * Without a handler, a 401 simply clears the session.
@@ -97,7 +97,12 @@ export const createErrorInterceptor = (instance: AxiosInstance) => async (error:
   return Promise.reject(normalizeApiError(error));
 };
 
-/** Wire auth + error handling into an axios instance. */
+/** Wire error normalization only (safe for server-side instances without shared client session state). */
+export const attachErrorInterceptor = (instance: AxiosInstance) => {
+  instance.interceptors.response.use(successInterceptor, (error: unknown) => Promise.reject(normalizeApiError(error)));
+};
+
+/** Wire browser auth + 401 refresh + error normalization into an axios instance. */
 export const attachInterceptors = (instance: AxiosInstance) => {
   instance.interceptors.request.use(requestInterceptor);
   instance.interceptors.response.use(successInterceptor, createErrorInterceptor(instance));

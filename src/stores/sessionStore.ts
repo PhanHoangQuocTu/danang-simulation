@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { STORAGE_KEYS } from '@/constants/const';
-import { createCookieStorage } from '@/lib/cookie-storage';
+import { createCookieStorage, isSecureCookieContext } from '@/lib/cookie-storage';
 import type { ISessionUser } from '@/types/type';
 
 export const SESSION_STORE_COOKIE_NAME = STORAGE_KEYS.SESSION;
@@ -11,7 +11,7 @@ export const SESSION_STORE_VERSION = 0;
 export const SESSION_COOKIE_OPTIONS = {
   expiresInDays: 7,
   path: '/',
-  secure: process.env.NODE_ENV === 'production',
+  secure: isSecureCookieContext(),
   sameSite: 'lax' as const,
 };
 
