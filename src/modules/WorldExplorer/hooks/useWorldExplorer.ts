@@ -337,11 +337,32 @@ export function useWorldExplorer() {
             cameraPitchRadians: 0.48,
           },
           'han-profile': {
-            x: 2720,
-            z: -1985,
+            x: 2635,
+            z: -1964,
             cameraYaw: 0,
-            cameraDistanceMeters: 330,
-            cameraPitchRadians: 0.1,
+            cameraDistanceMeters: 300,
+            cameraPitchRadians: 0.08,
+          },
+          'han-deck': {
+            x: 2500,
+            z: -1947,
+            cameraYaw: -Math.PI / 2,
+            cameraDistanceMeters: 30,
+            cameraPitchRadians: 0.16,
+          },
+          'han-aerial': {
+            x: 2635,
+            z: -1964,
+            cameraYaw: 0.6,
+            cameraDistanceMeters: 270,
+            cameraPitchRadians: 0.8,
+          },
+          'han-east': {
+            x: 2870,
+            z: -1996,
+            cameraYaw: Math.PI / 2,
+            cameraDistanceMeters: 70,
+            cameraPitchRadians: 0.22,
           },
         };
         if (qaView && qaViews[qaView])

@@ -25,11 +25,43 @@ export interface RiverCorridor {
   readonly bankHeightMeters: number;
 }
 
+/** Bridge deck corridor: cap DSM vertices near a deck centreline. */
+export interface DeckCorridor {
+  readonly axMeters: number;
+  readonly azMeters: number;
+  readonly bxMeters: number;
+  readonly bzMeters: number;
+  readonly halfWidthMeters: number;
+  readonly blendMeters: number;
+  readonly maxHeightMeters: number;
+}
+
+/** Terrain height capped under a bridge deck corridor (blended edge). */
+export function deckCorridorCappedHeight(x: number, z: number, height: number, corridor: DeckCorridor): number {
+  const abx = corridor.bxMeters - corridor.axMeters;
+  const abz = corridor.bzMeters - corridor.azMeters;
+  const lengthSq = abx * abx + abz * abz;
+  const t =
+    lengthSq === 0
+      ? 0
+      : Math.min(1, Math.max(0, ((x - corridor.axMeters) * abx + (z - corridor.azMeters) * abz) / lengthSq));
+  const px = corridor.axMeters + abx * t;
+  const pz = corridor.azMeters + abz * t;
+  const distance = Math.hypot(x - px, z - pz);
+  if (distance >= corridor.halfWidthMeters + corridor.blendMeters) return height;
+  const capped = Math.min(height, corridor.maxHeightMeters);
+  if (distance <= corridor.halfWidthMeters) return capped;
+  const k = (distance - corridor.halfWidthMeters) / corridor.blendMeters;
+  const blend = k * k * (3 - 2 * k);
+  return capped + (height - capped) * blend;
+}
+
 export function buildTerrainMesh(
   scope: ResourceScope,
   terrain: TerrainProvider,
   material: THREE.Material,
-  riverCorridor?: RiverCorridor
+  riverCorridor?: RiverCorridor,
+  deckCorridors?: readonly DeckCorridor[]
 ): { mesh: THREE.Mesh; sizeXMeters: number; sizeZMeters: number; segmentsX: number; segmentsZ: number } {
   const isDem = terrain.metadata.isGeographic;
   const spanX = terrain.coverage.maxXMeters - terrain.coverage.minXMeters;
@@ -62,7 +94,11 @@ export function buildTerrainMesh(
       vz >= riverCorridor.minZMeters &&
       vz <= riverCorridor.maxZMeters &&
       vy < riverCorridor.bankHeightMeters;
-    posAttr.setY(i, inCorridor ? -0.6 : vy);
+    let meshY = inCorridor ? -0.6 : vy;
+    if (deckCorridors) {
+      for (const corridor of deckCorridors) meshY = deckCorridorCappedHeight(vx, vz, meshY, corridor);
+    }
+    posAttr.setY(i, meshY);
     if (vy < minY) minY = vy;
     if (vy > maxY) maxY = vy;
   }

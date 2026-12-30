@@ -46,8 +46,9 @@ describe('Phase 17 GIS layer', () => {
     expect(layer.bridgeRuns).toBe(24);
     expect(layer.bridgePiers).toBeGreaterThan(0);
     expect(layer.iconicBridges).toEqual(['Cầu Rồng', 'Cầu Trần Thị Lý', 'Cầu Sông Hàn', 'Cầu Thuận Phước']);
-    // 8 GIS groups + traffic + east bank + underpass + reflections etc. (v5)
-    expect(layer.group.children).toHaveLength(17);
+    // GIS groups + traffic + east bank + underpass + reflections +
+    // Han swing assembly + 4 barrier arms (rebuild 2026-12-29)
+    expect(layer.group.children).toHaveLength(21);
     expect(layer.roadTriangles).toBeGreaterThan(0);
     expect(layer.buildingTriangles).toBeGreaterThan(0);
     expect(layer.junctionTriangles).toBeGreaterThan(0);
@@ -84,7 +85,19 @@ describe('Phase 17 GIS layer', () => {
       'east-bank-landmarks',
       'bach-dang-underpass',
       'han-bridge-swing-span',
+      'han-bridge-barrier-arm',
+      'han-bridge-barrier-arm',
+      'han-bridge-barrier-arm',
+      'han-bridge-barrier-arm',
     ]);
+    // Swing assembly pivots on the movable-run midpoint at deck
+    // elevation, barriers at both ends, deck surfaces at spec width.
+    expect(layer.bridgeNight.hanSwing).not.toBeNull();
+    expect(layer.bridgeNight.hanSwing!.children[0]!.name).toBe('han-bridge-swing-assembly');
+    expect(layer.bridgeNight.hanSwingPivot!.deckY).toBeCloseTo(11.18, 5);
+    expect(layer.bridgeNight.hanBarriers).toHaveLength(4);
+    const hanSurfaces = layer.bridgeDeckSurfaces.filter((surface) => surface.halfWidthMeters === 12.9 / 2);
+    expect(hanSurfaces).toHaveLength(3);
     terrain.dispose();
     scope.dispose();
   });

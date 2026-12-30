@@ -8,6 +8,10 @@ import {
   buildBridgePiers,
   buildBridgeStructure,
   DRAGON_BRIDGE_SPEC,
+  HAN_BRIDGE_SPEC,
+  buildHanSwingAssemblyGeometry,
+  hanApproachPierDistances,
+  hanStayCables,
   dragonBodyRiseAt,
   dragonSpanSupportFractions,
   profileAt,
@@ -127,29 +131,24 @@ describe('GIS bridges', () => {
     structure.dispose();
   });
 
-  it('builds the han variant: blue A-pylon, red cables, circular pier', () => {
-    const road = bridgeRoad(490);
-    const profile = bridgeDeckProfile(road, 1, water)!;
+  it('builds the han static structure: circular pier below water, no pylon', () => {
+    const road = bridgeRoad(495);
+    const profile = bridgeDeckProfile(road, 1, water, { targetDeckYMeters: 11.18, flatDeck: true })!;
     const structure = buildBridgeStructure('cable-stayed', road, profile, [0.05, 0.32, 0.78], {
       variant: 'han',
+      hanPivotDistanceMeters: 153 + HAN_BRIDGE_SPEC.swingSpanMeters / 2,
     })!;
     const positions = structure.attributes.position!;
-    const colors = structure.attributes.color!;
     let maxY = Number.NEGATIVE_INFINITY;
-    let blueVertices = 0;
-    let redVertices = 0;
     let minY = Number.POSITIVE_INFINITY;
     for (let i = 0; i < positions.count; i++) {
       maxY = Math.max(maxY, positions.getY(i));
       minY = Math.min(minY, positions.getY(i));
-      if (colors.getZ(i) > 0.65 && colors.getX(i) < 0.2) blueVertices++;
-      if (colors.getX(i) > 0.7 && colors.getY(i) < 0.25) redVertices++;
     }
-    expect(maxY).toBeGreaterThan(profile.maxDeckY + 55);
-    expect(blueVertices).toBeGreaterThan(100);
-    expect(redVertices).toBeGreaterThan(50);
-    // Circular pier reaches below the waterline.
+    // Circular pier reaches below the waterline; the static part
+    // stays below lamp height — pylon/cables rotate with the span.
     expect(minY).toBeLessThan(0);
+    expect(maxY).toBeLessThan(profile.maxDeckY + 9);
     structure.dispose();
   });
 
@@ -253,5 +252,181 @@ describe('Dragon Bridge published spec (fidelity v3)', () => {
     expect(piers).toBe(4);
     expect(geometry).not.toBeNull();
     geometry!.dispose();
+  });
+});
+
+describe('Han River Bridge published spec (rebuild 2026-12-29)', () => {
+  it('carries the verified dimensions: 487.7 m, 12.9 m wide, 122.7 m swing, 11x33 m approaches', () => {
+    expect(HAN_BRIDGE_SPEC.totalLengthMeters).toBe(487.7);
+    expect(HAN_BRIDGE_SPEC.widthMeters).toBe(12.9);
+    expect(HAN_BRIDGE_SPEC.lanes).toBe(2);
+    expect(HAN_BRIDGE_SPEC.approachSpanCount).toBe(11);
+    expect(HAN_BRIDGE_SPEC.approachSpanMeters).toBe(33);
+    expect(HAN_BRIDGE_SPEC.swingSpanMeters).toBe(122.7);
+    expect(HAN_BRIDGE_SPEC.navigationClearanceMeters).toBe(25);
+    // Cross-section sums to the published width.
+    const crossSection = HAN_BRIDGE_SPEC.carriagewayWidthMeters + 2 * HAN_BRIDGE_SPEC.sidewalkWidthMeters + 0.5;
+    expect(crossSection).toBeCloseTo(HAN_BRIDGE_SPEC.widthMeters, 9);
+    // Fixed spans + swing span account for the total length.
+    const accounted =
+      HAN_BRIDGE_SPEC.approachSpanCount * HAN_BRIDGE_SPEC.approachSpanMeters + HAN_BRIDGE_SPEC.swingSpanMeters;
+    expect(Math.abs(accounted - HAN_BRIDGE_SPEC.totalLengthMeters)).toBeLessThan(2.5);
+  });
+
+  it('stay cables fan symmetrically: both half-spans, both edges, rising heights', () => {
+    const cables = hanStayCables();
+    expect(cables).toHaveLength(HAN_BRIDGE_SPEC.stayAnchorDistancesMeters.length * 4);
+    for (const cable of cables) {
+      // Mirror across the pivot and across the centreline exists.
+      expect(
+        cables.some(
+          (other) =>
+            other.deckAlongMeters === -cable.deckAlongMeters &&
+            other.deckLateralMeters === cable.deckLateralMeters &&
+            other.pylonHeightMeters === cable.pylonHeightMeters
+        )
+      ).toBe(true);
+      expect(
+        cables.some(
+          (other) =>
+            other.deckAlongMeters === cable.deckAlongMeters &&
+            other.deckLateralMeters === -cable.deckLateralMeters &&
+            other.pylonHeightMeters === cable.pylonHeightMeters
+        )
+      ).toBe(true);
+      // Anchors stay on the swing deck, inside the railing.
+      expect(Math.abs(cable.deckAlongMeters)).toBeLessThan(HAN_BRIDGE_SPEC.swingSpanMeters / 2);
+      expect(Math.abs(cable.deckLateralMeters)).toBeLessThan(HAN_BRIDGE_SPEC.widthMeters / 2);
+      expect(cable.pylonHeightMeters).toBeLessThan(HAN_BRIDGE_SPEC.pylonHeightAboveDeckMeters);
+    }
+    // Fan: farther deck anchor = higher pylon anchor.
+    const byReach = [...HAN_BRIDGE_SPEC.stayAnchorDistancesMeters].map(
+      (reach) => cables.find((cable) => cable.deckAlongMeters === reach)!.pylonHeightMeters
+    );
+    for (let i = 1; i < byReach.length; i++) expect(byReach[i]!).toBeGreaterThan(byReach[i - 1]!);
+  });
+
+  it('approach piers sit on the 33 m grid anchored at the swing end, never under the swing span', () => {
+    // OSM dataset runs: west approach 153 m, east approach 219 m.
+    const west = hanApproachPierDistances(153, 'end');
+    expect(west).toEqual([21, 54, 87, 120]);
+    const east = hanApproachPierDistances(219, 'start');
+    expect(east).toEqual([33, 66, 99, 132, 165, 198]);
+    for (const distances of [west, east]) {
+      for (let i = 1; i < distances.length; i++) {
+        expect(distances[i]! - distances[i - 1]!).toBe(33);
+      }
+    }
+  });
+
+  it('swing assembly is one 122.7 x 12.9 m group: deck, A-pylon, red cables, crown', () => {
+    const geometry = buildHanSwingAssemblyGeometry();
+    const positions = geometry.attributes.position!;
+    const colors = geometry.attributes.color!;
+    let minX = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let minZ = Number.POSITIVE_INFINITY;
+    let maxZ = Number.NEGATIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    let blueVertices = 0;
+    let redVertices = 0;
+    let whiteVertices = 0;
+    for (let i = 0; i < positions.count; i++) {
+      minX = Math.min(minX, positions.getX(i));
+      maxX = Math.max(maxX, positions.getX(i));
+      // Deck-level width only: the turntable disc below the deck is
+      // wider than the deck, like the real circular pier.
+      if (positions.getY(i) > -1.55) {
+        minZ = Math.min(minZ, positions.getZ(i));
+        maxZ = Math.max(maxZ, positions.getZ(i));
+      }
+      maxY = Math.max(maxY, positions.getY(i));
+      if (colors.getZ(i) > 0.65 && colors.getX(i) < 0.2) blueVertices++;
+      if (colors.getX(i) > 0.7 && colors.getY(i) < 0.25) redVertices++;
+      if (colors.getX(i) > 0.88 && colors.getY(i) > 0.88 && colors.getZ(i) > 0.88) whiteVertices++;
+    }
+    // Exact spec footprint (edge-light strip adds centimetres).
+    expect(maxX - minX).toBeCloseTo(HAN_BRIDGE_SPEC.swingSpanMeters, 0);
+    expect(maxZ - minZ).toBeGreaterThan(HAN_BRIDGE_SPEC.widthMeters - 0.1);
+    expect(maxZ - minZ).toBeLessThan(HAN_BRIDGE_SPEC.widthMeters + 0.3);
+    // Pylon + crown rise well above the deck; blue pylon, red
+    // cables, white railings all present.
+    expect(maxY).toBeGreaterThan(HAN_BRIDGE_SPEC.pylonHeightAboveDeckMeters + HAN_BRIDGE_SPEC.crownHeightMeters - 1);
+    expect(blueVertices).toBeGreaterThan(100);
+    expect(redVertices).toBeGreaterThan(100);
+    expect(whiteVertices).toBeGreaterThan(100);
+    geometry.dispose();
+  });
+
+  it('approach deck is spec width and flat; swing run has no static deck or piers', () => {
+    const road = bridgeRoad(219);
+    const profile = bridgeDeckProfile(road, 1, water, { targetDeckYMeters: 11.18, flatDeck: true })!;
+    for (const d of [60, 110, 160]) expect(profileAt(profile, d).deckY).toBeCloseTo(11.18, 5);
+    const deck = buildBridgeDeckGeometry(road, profile, { variant: 'han', hanRole: 'approach-east' })!;
+    const positions = deck.attributes.position!;
+    let minZ = Number.POSITIVE_INFINITY;
+    let maxZ = Number.NEGATIVE_INFINITY;
+    for (let i = 0; i < positions.count; i++) {
+      minZ = Math.min(minZ, positions.getZ(i));
+      maxZ = Math.max(maxZ, positions.getZ(i));
+    }
+    expect(maxZ - minZ).toBeCloseTo(HAN_BRIDGE_SPEC.widthMeters, 1);
+    deck.dispose();
+    expect(buildBridgeDeckGeometry(road, profile, { variant: 'han', hanRole: 'swing' })).toBeNull();
+    expect(buildBridgePiers(road, profile, { variant: 'han', hanRole: 'swing' }).piers).toBe(0);
+    const { geometry, piers } = buildBridgePiers(road, profile, { variant: 'han', hanRole: 'approach-east' });
+    expect(piers).toBe(6);
+    geometry!.dispose();
+  });
+
+  it('landmark snap lands on the Han deck sidewalk at deck elevation', () => {
+    const road = bridgeRoad(495);
+    const profile = bridgeDeckProfile(road, 1, water, { targetDeckYMeters: 11.18, flatDeck: true })!;
+    const surfaces = [{ points: profile.points, halfWidthMeters: HAN_BRIDGE_SPEC.widthMeters / 2 }];
+    const snapped = bridgeDeckSnap(surfaces, 214, -40)!;
+    expect(snapped).not.toBeNull();
+    expect(snapped.deckY).toBeCloseTo(11.18, 5);
+    expect(Math.abs(snapped.z)).toBeLessThan(HAN_BRIDGE_SPEC.widthMeters / 2);
+    expect(bridgeDeckHeightAt(surfaces, snapped.x, snapped.z)).toBeCloseTo(11.18, 5);
+  });
+});
+
+describe('deck surface winding + approach flush ends (2026-12-29)', () => {
+  it('han approach deck top faces point up (not culled from above)', () => {
+    const road = bridgeRoad(219);
+    const profile = bridgeDeckProfile(road, 1, water, { targetDeckYMeters: 11.18, flatDeck: true })!;
+    const deck = buildBridgeDeckGeometry(road, profile, { variant: 'han', hanRole: 'approach-east' })!;
+    const positions = deck.attributes.position!;
+    const normals = deck.attributes.normal!;
+    let topFaces = 0;
+    let topFacesUp = 0;
+    for (let i = 0; i < positions.count; i += 3) {
+      const ys = [positions.getY(i), positions.getY(i + 1), positions.getY(i + 2)];
+      if (Math.min(...ys) > 11 && Math.max(...ys) - Math.min(...ys) < 0.01) {
+        topFaces++;
+        if (normals.getY(i) > 0.9) topFacesUp++;
+      }
+    }
+    expect(topFaces).toBeGreaterThan(20);
+    expect(topFacesUp).toBe(topFaces);
+    deck.dispose();
+  });
+
+  it('approach profile meets the swing deck flush at the swing end', () => {
+    const west = bridgeDeckProfile(bridgeRoad(153), 1, water, {
+      targetDeckYMeters: 11.18,
+      flatDeck: true,
+      endDeckYMeters: 11.18,
+    })!;
+    expect(west.points[west.points.length - 1]!.deckY).toBeCloseTo(11.18, 5);
+    const east = bridgeDeckProfile(bridgeRoad(219), 1, water, {
+      targetDeckYMeters: 11.18,
+      flatDeck: true,
+      startDeckYMeters: 11.18,
+    })!;
+    expect(east.points[0]!.deckY).toBeCloseTo(11.18, 5);
+    // No dip near the swing junction (bank ends still land).
+    for (const point of west.points.filter((p) => p.distance > 120)) expect(point.deckY).toBeGreaterThan(10);
+    for (const point of east.points.filter((p) => p.distance < 33)) expect(point.deckY).toBeGreaterThan(10);
   });
 });

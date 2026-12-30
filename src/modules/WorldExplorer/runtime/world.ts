@@ -28,8 +28,9 @@ import { stepVehicle, VEHICLE_SPECS, type VehicleKind, type VehicleState } from 
 import { resolveStaticColliders } from '@/engine/character/colliders';
 import { buildRideables, type RideableVehicle } from '@/worlds/danang/rideables';
 import { bridgeNightColorHex, nightFactorFromAltitude } from '@/worlds/danang/environment/sky-mapping';
-import { dragonShowPhaseAt, hanSwingAngleAt, type DragonShowPhase } from '@/worlds/danang/dragon-show';
-import { bridgeDeckHeightAt, bridgeDeckSnap } from '@/engine/gis/bridge';
+import { dragonShowPhaseAt, type DragonShowPhase } from '@/worlds/danang/dragon-show';
+import { hanSwingStateAt, parseSwingFraction } from '@/worlds/danang/han-bridge';
+import { bridgeDeckHeightAt, bridgeDeckSnap, HAN_BRIDGE_SPEC } from '@/engine/gis/bridge';
 
 export const idleTarget = (): ActiveInteractionTargetState => ({
   targetId: null,
@@ -246,12 +247,29 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
     // raised to bridge deck height on a deck footprint so landmark
     // teleports and walking a bridge stand ON the deck, never in the
     // river below (owner report 2026-12-29).
+    // Current Han swing angle (radians from closed); the deck
+    // surface and a carried player follow the rotating assembly.
+    let hanSwingAngleRad = 0;
     const surfaceHeightAt = (x: number, z: number): number | null => {
       const sample = terrain.sampleElevation(x, z);
       if (sample.status !== 'ok' || sample.elevationMeters === null) return null;
       let surface = sample.elevationMeters + bachDangGroundLiftMeters(x, z, sample.elevationMeters);
       const deckY = world.gisLayer ? bridgeDeckHeightAt(world.gisLayer.bridgeDeckSurfaces, x, z) : null;
       if (deckY !== null) surface = Math.max(surface, deckY);
+      const pivot = world.gisLayer?.bridgeNight.hanSwingPivot;
+      if (pivot && hanSwingAngleRad !== 0) {
+        const theta = (world.gisLayer?.bridgeNight.hanSwingBaseRotationY ?? 0) + hanSwingAngleRad;
+        const dx = x - pivot.x;
+        const dz = z - pivot.z;
+        const localX = dx * Math.cos(theta) - dz * Math.sin(theta);
+        const localZ = dx * Math.sin(theta) + dz * Math.cos(theta);
+        if (
+          Math.abs(localX) <= HAN_BRIDGE_SPEC.swingSpanMeters / 2 &&
+          Math.abs(localZ) <= HAN_BRIDGE_SPEC.widthMeters / 2
+        ) {
+          surface = Math.max(surface, pivot.deckY);
+        }
+      }
       return surface;
     };
     // Landmark markers: one merged THREE.Points draw call for every
@@ -753,13 +771,13 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
             const dayOfWeek =
               options.dayOverride ?? new Date(Date.UTC(clock.year, clock.month - 1, clock.day)).getUTCDay();
             showPhase = dragonShowPhaseAt(dayOfWeek, clock.fractionalHours, options.showOverride ?? null);
+            const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
             world.gisLayer?.traffic?.update(dt, nightFactor, showPhase !== 'none', {
               fractionalHours: clock.fractionalHours,
               dayOfWeek,
-              lightOverride:
-                typeof window !== 'undefined'
-                  ? ((new URLSearchParams(window.location.search).get('light') as 'red' | 'green' | null) ?? null)
-                  : null,
+              lightOverride: (urlParams?.get('light') as 'red' | 'green' | null) ?? null,
+              swingOverride: urlParams?.get('show') ?? null,
+              swingFraction: urlParams ? parseSwingFraction(urlParams) : null,
             });
             // Fire/water particle simulation from the dragon mouth.
             const head = world.gisLayer?.bridgeNight.dragonHead;
@@ -823,9 +841,40 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
             }
             const bridgeNight = world.gisLayer?.bridgeNight;
             if (bridgeNight?.hanSwing) {
-              const swingOverride =
-                typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('show') : null;
-              bridgeNight.hanSwing.rotation.y = hanSwingAngleAt(dayOfWeek, clock.fractionalHours, swingOverride);
+              const swing = hanSwingStateAt(
+                dayOfWeek,
+                clock.fractionalHours,
+                urlParams?.get('show') ?? null,
+                urlParams ? parseSwingFraction(urlParams) : null
+              );
+              const delta = swing.angleRad - hanSwingAngleRad;
+              const pivot = bridgeNight.hanSwingPivot;
+              if (delta !== 0 && pivot) {
+                // Carry a player standing on the swing span with the
+                // rotating assembly (documented choice over blocking).
+                const theta = bridgeNight.hanSwingBaseRotationY + hanSwingAngleRad;
+                const dx = state.position.x - pivot.x;
+                const dz = state.position.z - pivot.z;
+                const localX = dx * Math.cos(theta) - dz * Math.sin(theta);
+                const localZ = dx * Math.sin(theta) + dz * Math.cos(theta);
+                if (
+                  Math.abs(localX) <= HAN_BRIDGE_SPEC.swingSpanMeters / 2 &&
+                  Math.abs(localZ) <= HAN_BRIDGE_SPEC.widthMeters / 2 &&
+                  Math.abs(state.position.y - pivot.deckY) < 3
+                ) {
+                  state.position.x = pivot.x + dx * Math.cos(delta) + dz * Math.sin(delta);
+                  state.position.z = pivot.z - dx * Math.sin(delta) + dz * Math.cos(delta);
+                  state.rotationY += delta;
+                  state.cameraYaw += delta;
+                }
+              }
+              hanSwingAngleRad = swing.angleRad;
+              bridgeNight.hanSwing.rotation.y = bridgeNight.hanSwingBaseRotationY + swing.angleRad;
+              // Barrier arms lower while the span is closed to traffic.
+              const armLift = swing.barriersClosed ? 0 : 1.25;
+              for (const arm of bridgeNight.hanBarriers) {
+                arm.rotation.z += (armLift - arm.rotation.z) * Math.min(1, dt * 2.5);
+              }
             }
             if (bridgeNight) {
               const elapsed = now / 1000;
@@ -835,7 +884,7 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
               }
               if (bridgeNight.hanMaterial) {
                 bridgeNight.hanMaterial.emissive.setHex(bridgeNightColorHex(elapsed, 13));
-                bridgeNight.hanMaterial.emissiveIntensity = nightFactor * 1.0;
+                bridgeNight.hanMaterial.emissiveIntensity = nightFactor * 0.55;
               }
               if (bridgeNight.dragonReflection) {
                 bridgeNight.dragonReflection.color.setHex(bridgeNightColorHex(elapsed, 0));

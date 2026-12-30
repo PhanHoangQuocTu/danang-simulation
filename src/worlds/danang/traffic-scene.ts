@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import type { ResourceScope } from '@/engine/core/resources';
-import { bridgeDeckProfile, DRAGON_BRIDGE_SPEC } from '@/engine/gis/bridge';
+import { bridgeDeckProfile, DRAGON_BRIDGE_SPEC, HAN_BRIDGE_SPEC } from '@/engine/gis/bridge';
 import type { GisRoad } from '@/engine/gis/type';
 import { bachDangCentreline, bachDangFlattenedElevation, HAN_RIVER_WATER } from './bach-dang';
 import { bachDangWalkingStreet, opposingLightAt, trafficLightAt } from './traffic-lights';
+import { hanSwingStateAt } from './han-bridge';
 import {
   routeLength,
   sampleRoute,
@@ -42,7 +43,13 @@ export interface TrafficSystem {
     dt: number,
     nightFactor: number,
     dragonBridgeClosed?: boolean,
-    env?: { fractionalHours: number; dayOfWeek: number; lightOverride?: 'red' | 'green' | null }
+    env?: {
+      fractionalHours: number;
+      dayOfWeek: number;
+      lightOverride?: 'red' | 'green' | null;
+      swingOverride?: string | null;
+      swingFraction?: number | null;
+    }
   ): void;
   /** Current vehicle world positions (rider collision / QA). */
   positions(): readonly { x: number; z: number; radius: number }[];
@@ -175,7 +182,7 @@ function bridgeRoute(
     syntheticRoad,
     1,
     (x, z) => sampleElevation(x, z) ?? 0,
-    targetDeckY !== undefined ? { targetDeckYMeters: targetDeckY } : {}
+    targetDeckY !== undefined ? { targetDeckYMeters: targetDeckY, flatDeck: true } : {}
   );
   if (profile === null) return null;
   return {
@@ -214,7 +221,13 @@ export function buildTrafficSystem(
     routes.push(dragon);
     routes.push({ id: 'dragon-bridge-westbound', loop: true, points: [...dragon.points].reverse() });
   }
-  const han = bridgeRoute('han-bridge-eastbound', roads, 'Cầu Sông Hàn', sampleElevation);
+  const han = bridgeRoute(
+    'han-bridge-eastbound',
+    roads,
+    'Cầu Sông Hàn',
+    sampleElevation,
+    HAN_RIVER_WATER.levelMeters + 11
+  );
   if (han) {
     routes.push(han);
     routes.push({ id: 'han-bridge-westbound', loop: true, points: [...han.points].reverse() });
@@ -282,18 +295,20 @@ export function buildTrafficSystem(
     spawn('bach-dang-northbound', 'truck', 0.2, 300, 1);
   }
   // Bridges both directions (right-hand traffic lane offsets).
-  for (const [base, perDirection] of [
-    ['dragon-bridge', 6],
-    ['han-bridge', 4],
+  for (const [base, perDirection, laneOffset] of [
+    ['dragon-bridge', 6, 4.5],
+    ['han-bridge', 4, 2.3],
   ] as const) {
     for (const suffix of ['eastbound', 'westbound'] as const) {
       const routeId = `${base}-${suffix}`;
       if (!routesById.has(routeId)) continue;
       for (let i = 0; i < perDirection; i++) {
         const kind: TrafficVehicleKind = i % 3 === 0 ? 'motorbike' : 'car';
-        spawn(routeId, kind, 4.5, 40 + i * 95 + (suffix === 'eastbound' ? 0 : 47), 1);
+        spawn(routeId, kind, laneOffset, 40 + i * 95 + (suffix === 'eastbound' ? 0 : 47), 1);
       }
-      spawn(routeId, 'bus', 4.5, 320 + (suffix === 'eastbound' ? 0 : 160), 1);
+      // No bus on the narrow 12.9 m Han deck spawn plan mid-span;
+      // Dragon Bridge keeps its bus.
+      if (base === 'dragon-bridge') spawn(routeId, 'bus', laneOffset, 320 + (suffix === 'eastbound' ? 0 : 160), 1);
     }
   }
   if (routesById.has('tran-hung-dao-southbound')) {
@@ -480,7 +495,7 @@ export function buildTrafficSystem(
     if (route.id === 'bach-dang-northbound') continue;
     const length = routeLength(route);
     for (let d = 60; d < length - 30; d += 110) {
-      const sample = sampleRoute(route, d, 4.5);
+      const sample = sampleRoute(route, d, route.id.startsWith('han-bridge') ? 2.3 : 4.5);
       addArrow(sample.x, sample.z, sample.headingRad, sample.y + 0.05);
     }
   }
@@ -610,6 +625,16 @@ export function buildTrafficSystem(
         }
       }
       const walking = env ? bachDangWalkingStreet(env.dayOfWeek, env.fractionalHours) : null;
+      // Han Bridge swing: barriers close 22:45 weekend / 00:45
+      // weekday; traffic queues at the barrier stop lines at both
+      // swing-span ends, and holds while the span is misaligned.
+      const swing = env
+        ? hanSwingStateAt(env.dayOfWeek, env.fractionalHours, env.swingOverride ?? null, env.swingFraction ?? null)
+        : null;
+      const hanEastbound = routesById.get('han-bridge-eastbound');
+      const hanRouteLength = hanEastbound ? routeLength(hanEastbound) : 0;
+      // OSM approach split west:east = 153:219 m of the fixed length.
+      const hanWestApproach = hanRouteLength > 0 ? (hanRouteLength - HAN_BRIDGE_SPEC.swingSpanMeters) * (153 / 372) : 0;
       const before = vehicles;
       vehicles = stepTraffic(vehicles, routesById, clamped, [
         {
@@ -617,7 +642,24 @@ export function buildTrafficSystem(
           distanceMeters: Math.max(6, junction.distance - 19),
           active: nsLight.mustStop,
         },
+        {
+          routeId: 'han-bridge-eastbound',
+          distanceMeters: Math.max(6, hanWestApproach - 4),
+          active: swing?.barriersClosed ?? false,
+        },
+        {
+          routeId: 'han-bridge-westbound',
+          distanceMeters: Math.max(6, hanRouteLength - hanWestApproach - HAN_BRIDGE_SPEC.swingSpanMeters - 4),
+          active: swing?.barriersClosed ?? false,
+        },
       ]);
+      if (swing?.spanMisaligned) {
+        vehicles = vehicles.map((vehicle, index) =>
+          vehicle.routeId.startsWith('han-bridge')
+            ? { ...vehicle, distanceMeters: before[index]!.distanceMeters, speedMs: 0 }
+            : vehicle
+        );
+      }
       if (walking?.closedToTraffic) {
         // Fri-Sun 15:00-24:00 walking street: Bach Dang segment
         // closed to traffic; vehicles hold (documented simplification).

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { MeshStandardMaterial } from 'three';
 import { ResourceScope } from '@/engine/core/resources';
-import { buildTerrainMesh } from '../terrain-mesh';
+import { buildTerrainMesh, deckCorridorCappedHeight } from '../terrain-mesh';
+import { HAN_BRIDGE_DECK_CORRIDOR, HAN_RIVER_CORRIDOR } from '../bach-dang';
 import { syntheticTerrainProvider } from '../zones/synthetic-terrain';
 import { danangDemPilotGridInput } from '../data/danang-dem-pilot';
 import { GridDemProvider } from '@/world-core/terrain/grid';
@@ -99,5 +100,32 @@ describe('Phase 16 terrain mesh from the active provider', () => {
     } finally {
       scope.dispose();
     }
+  });
+});
+
+describe('Han Bridge terrain carve (rebuild 2026-12-29)', () => {
+  it('river corridor covers the Han Bridge latitude', () => {
+    expect(HAN_RIVER_CORRIDOR.minZMeters).toBeLessThan(-1965);
+    expect(HAN_RIVER_CORRIDOR.maxZMeters).toBeGreaterThan(-1965);
+  });
+
+  it('deck corridor caps DSM height under the approach deck, blends at edges', () => {
+    const corridor = HAN_BRIDGE_DECK_CORRIDOR;
+    // On the centreline east of the river corridor: capped below deck.
+    expect(deckCorridorCappedHeight(2930, -2004, 9.5, corridor)).toBe(corridor.maxHeightMeters);
+    expect(corridor.maxHeightMeters).toBeLessThan(11.18 - 1.6);
+    // Far away: untouched.
+    expect(deckCorridorCappedHeight(2930, -1800, 9.5, corridor)).toBe(9.5);
+    // Low terrain stays low (cap only lowers).
+    expect(deckCorridorCappedHeight(2700, -1973, 0, corridor)).toBe(0);
+    // Blend band: between capped and raw.
+    const blended = deckCorridorCappedHeight(
+      2930,
+      -2004 + corridor.halfWidthMeters + corridor.blendMeters / 2,
+      9.5,
+      corridor
+    );
+    expect(blended).toBeGreaterThan(corridor.maxHeightMeters);
+    expect(blended).toBeLessThan(9.5);
   });
 });

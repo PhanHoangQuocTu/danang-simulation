@@ -6,7 +6,11 @@ import {
   buildBridgeDeckGeometry,
   buildBridgePiers,
   buildBridgeStructure,
+  buildHanSwingAssemblyGeometry,
   DRAGON_BRIDGE_SPEC,
+  HAN_BRIDGE_SPEC,
+  hanBarrierAnchors,
+  hanSwingPivot,
   type BridgeDeckSurface,
   type BridgeStyleOptions,
 } from '@/engine/gis/bridge';
@@ -116,8 +120,14 @@ export interface GisLayerResult {
     readonly hanReflection: THREE.MeshBasicMaterial | null;
     /** Dragon head mouth world position (fire/water show origin). */
     readonly dragonHead: { x: number; y: number; z: number } | null;
-    /** Han Bridge swing-span group (rotates open ~23:00 weekends). */
+    /** Han Bridge swing assembly group (deck+pylon+cables, rotates as one). */
     readonly hanSwing: THREE.Group | null;
+    /** Group rotation.y when the swing span is closed (aligned). */
+    readonly hanSwingBaseRotationY: number;
+    /** Swing pivot world position + deck elevation (player carry). */
+    readonly hanSwingPivot: { x: number; z: number; deckY: number } | null;
+    /** Barrier arm groups at both swing ends (runtime raises/lowers). */
+    readonly hanBarriers: readonly THREE.Group[];
   };
   /** Walkable bridge deck surfaces (character grounding on decks). */
   readonly bridgeDeckSurfaces: readonly BridgeDeckSurface[];
@@ -194,14 +204,31 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
   // wavy, dragon body sine): constant deck + gentle approach ramps.
   const dragonDeckY = HAN_RIVER_WATER.levelMeters + DRAGON_BRIDGE_SPEC.navigationClearanceMeters;
   const hanDeckY = HAN_RIVER_WATER.levelMeters + 11; // above east-bank DSM terrain
-  const hanSwingPoints = normalized.roads
+  // Han Bridge OSM runs west-to-east: approach / movable swing /
+  // approach (153 + 123 + 219 m in the dataset, spec 487.7 m total
+  // with a 122.7 m swing span). Roles drive deck/piers/structure;
+  // the pivot sits at the movable run's midpoint, which is NOT the
+  // combined-profile midpoint (asymmetric approaches).
+  const hanRuns = normalized.roads
     .filter((road) => road.bridge && road.name === 'Cầu Sông Hàn')
-    .flatMap((road) => road.points)
-    .sort((a, b) => a.x - b.x);
-  const hanSwingMid = hanSwingPoints.length >= 2 ? hanSwingPoints[Math.floor(hanSwingPoints.length / 2)]! : null;
-  const hanSkipBox = hanSwingMid
-    ? { minX: hanSwingMid.x - 48, maxX: hanSwingMid.x + 48, minZ: hanSwingMid.z - 16, maxZ: hanSwingMid.z + 16 }
-    : undefined;
+    .map((road) => {
+      let length = 0;
+      for (let i = 1; i < road.points.length; i++) {
+        length += Math.hypot(road.points[i]!.x - road.points[i - 1]!.x, road.points[i]!.z - road.points[i - 1]!.z);
+      }
+      const midX = road.points.reduce((sum, point) => sum + point.x, 0) / road.points.length;
+      return { road, length, midX };
+    })
+    .sort((a, b) => a.midX - b.midX);
+  const hanRoleByOsmId = new Map<number, NonNullable<BridgeStyleOptions['hanRole']>>();
+  hanRuns.forEach((entry, index) => {
+    let role: NonNullable<BridgeStyleOptions['hanRole']> = 'approach-east';
+    if (hanRuns.length === 3 && index === 1) role = 'swing';
+    else if (index === 0) role = 'approach-west';
+    hanRoleByOsmId.set(entry.road.osmId, role);
+  });
+  const hanWestLength = hanRuns[0]?.length ?? 0;
+  const hanPivotDistance = hanWestLength + HAN_BRIDGE_SPEC.swingSpanMeters / 2;
   const bridgeDeckSurfaces: BridgeDeckSurface[] = [];
   for (const road of normalized.roads) {
     if (!road.bridge) {
@@ -218,10 +245,18 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
     // Dragon Bridge deck sits at the published 7 m navigation
     // clearance above the river surface (fidelity v3 spec), not the
     // generic length-based clearance estimate.
+    const hanRole = iconicEntry?.style === 'han' ? hanRoleByOsmId.get(road.osmId) : undefined;
     const profileOptions =
       iconicEntry?.style === 'dragon'
         ? { targetDeckYMeters: dragonDeckY, flatDeck: true }
-        : { targetDeckYMeters: hanDeckY, flatDeck: true };
+        : {
+            targetDeckYMeters: hanDeckY,
+            flatDeck: true,
+            // Approach runs meet the swing deck flush; only the bank
+            // end ramps down to the terrain.
+            startDeckYMeters: hanRole === 'approach-east' || hanRole === 'swing' ? hanDeckY : undefined,
+            endDeckYMeters: hanRole === 'approach-west' || hanRole === 'swing' ? hanDeckY : undefined,
+          };
     const profile = bridgeDeckProfile(
       road,
       layer,
@@ -233,13 +268,17 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
       continue;
     }
     bridgeRuns++;
-    bridgeDeckSurfaces.push({ points: profile.points, halfWidthMeters: road.widthMeters / 2 });
+    bridgeDeckSurfaces.push({
+      points: profile.points,
+      halfWidthMeters: iconicEntry?.style === 'han' ? HAN_BRIDGE_SPEC.widthMeters / 2 : road.widthMeters / 2,
+    });
     const style: BridgeStyleOptions =
       iconicEntry?.style !== undefined
         ? {
             variant: iconicEntry.style,
             lateralOffsetMeters: iconicEntry.structureLateralOffsetMeters ?? 0,
-            deckSkipBox: iconicEntry.style === 'han' ? hanSkipBox : undefined,
+            hanRole: iconicEntry.style === 'han' ? hanRoleByOsmId.get(road.osmId) : undefined,
+            hanPivotDistanceMeters: iconicEntry.style === 'han' ? hanPivotDistance : undefined,
           }
         : {};
     const deck = buildBridgeDeckGeometry(road, profile, style);
@@ -349,7 +388,9 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
     const owned = scope.own(entry.geometry);
     let material = bridgeMaterial;
     if (entry.style === 'dragon') material = dragonMaterial;
-    else if (entry.style === 'han') material = hanMaterial;
+    // Han static structure (pier/lamps/flags) keeps the shared
+    // material; only the rotating swing assembly carries the night
+    // LED emissive material.
     if (entry.style === 'dragon') hasDragon = true;
     if (entry.style === 'han') hasHan = true;
     const mesh = new THREE.Mesh(owned, material);
@@ -542,44 +583,69 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
       }
     );
   }
-  // Han Bridge swing span: central deck segment on a pivot at the
-  // circular pier; runtime rotates it open ~23:00 Sat/Sun
-  // (?show=swing forces open). The static deck is cut out under the
-  // span (deckSkipBox), so closed = one flush flat deck.
+  // Han Bridge swing assembly (rebuild 2026-12-29): the WHOLE
+  // central span — 122.7 m deck at spec 12.9 m width, blue A-pylon,
+  // red stay cables, crown, lamps, flags, turntable — is one group
+  // pivoting on the circular pier axis, like the real bridge.
+  // Runtime rotates it per han-bridge.ts schedule (weekend 23:00 /
+  // weekday 01:00, ?show=swing / ?swing=0..1 QA overrides) and
+  // carries a player standing on the span. Barrier arms at both
+  // ends lower while the span is closed to traffic.
   let hanSwing: THREE.Group | null = null;
+  let hanSwingBaseRotationY = 0;
+  let hanSwingPivotWorld: { x: number; z: number; deckY: number } | null = null;
+  const hanBarriers: THREE.Group[] = [];
   {
-    const hanPoints = normalized.roads
-      .filter((road) => road.bridge && road.name === 'Cầu Sông Hàn')
-      .flatMap((road) => road.points)
-      .sort((a, b) => a.x - b.x);
-    if (hanPoints.length >= 2) {
-      const mid = hanPoints[Math.floor(hanPoints.length / 2)]!;
-      const deckY = hanDeckY;
+    const points = hanRuns
+      .flatMap((entry) => entry.road.points)
+      .sort((a, b) => a.x - b.x)
+      .filter(
+        (point, index, all) => index === 0 || Math.hypot(point.x - all[index - 1]!.x, point.z - all[index - 1]!.z) > 4
+      );
+    const combinedRoad = hanRuns[0] ? { ...hanRuns[0].road, points } : null;
+    const combinedProfile = combinedRoad
+      ? bridgeDeckProfile(combinedRoad, 1, sampleElevation, { targetDeckYMeters: hanDeckY, flatDeck: true })
+      : null;
+    if (combinedProfile !== null) {
+      const pivot = hanSwingPivot(combinedProfile, hanPivotDistance);
+      hanSwingPivotWorld = { x: pivot.x, z: pivot.z, deckY: pivot.deckY };
+      // Local +X (east along deck) onto the OSM heading.
+      hanSwingBaseRotationY = Math.atan2(-pivot.dz, pivot.dx);
       hanSwing = new THREE.Group();
       hanSwing.name = 'han-bridge-swing-span';
-      hanSwing.position.set(mid.x, deckY, mid.z);
-      const slab = new THREE.Mesh(
-        scope.own(new THREE.BoxGeometry(96, 1.1, 13)),
-        scope.own(new THREE.MeshStandardMaterial({ color: 0x3a4048, roughness: 0.9 }))
-      );
-      slab.position.y = -0.55; // slab top flush with the flat deck
-      slab.castShadow = true;
-      hanSwing.add(slab);
-      for (const side of [1, -1] as const) {
-        const rail = new THREE.Mesh(
-          scope.own(new THREE.BoxGeometry(96, 1.0, 0.35)),
-          scope.own(new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.6 }))
-        );
-        rail.position.set(0, 0.5, side * 6.3);
-        hanSwing.add(rail);
-        const walk = new THREE.Mesh(
-          scope.own(new THREE.BoxGeometry(96, 0.18, 2.2)),
-          scope.own(new THREE.MeshStandardMaterial({ color: 0xc2705c, roughness: 0.9 }))
-        );
-        walk.position.set(0, 0.09, side * 5.1);
-        hanSwing.add(walk);
-      }
+      hanSwing.position.set(pivot.x, pivot.deckY, pivot.z);
+      hanSwing.rotation.y = hanSwingBaseRotationY;
+      const assembly = new THREE.Mesh(scope.own(buildHanSwingAssemblyGeometry()), hanMaterial);
+      assembly.castShadow = true;
+      assembly.receiveShadow = true;
+      assembly.name = 'han-bridge-swing-assembly';
+      hanSwing.add(assembly);
       group.add(hanSwing);
+      // Barrier arms: striped red/white, pivoting at the posts the
+      // static structure built; runtime sets the lift angle.
+      const armRed = scope.own(new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.6 }));
+      const armWhite = scope.own(new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.6 }));
+      for (const anchor of hanBarrierAnchors(combinedProfile, hanPivotDistance)) {
+        const arm = new THREE.Group();
+        arm.name = 'han-bridge-barrier-arm';
+        arm.position.set(anchor.x, anchor.deckY + 1.05, anchor.z);
+        // Arm reaches from the sidewalk post toward the centreline.
+        const armDirX = anchor.dz * anchor.side;
+        const armDirZ = -anchor.dx * anchor.side;
+        arm.rotation.y = Math.atan2(-armDirZ, armDirX);
+        for (let segment = 0; segment < 4; segment++) {
+          const part = new THREE.Mesh(
+            scope.own(new THREE.BoxGeometry(1.55, 0.16, 0.3)),
+            segment % 2 === 0 ? armRed : armWhite
+          );
+          part.position.set(0.85 + segment * 1.55, 0, 0);
+          part.castShadow = true;
+          arm.add(part);
+        }
+        arm.rotation.z = 1.25; // raised while traffic flows
+        group.add(arm);
+        hanBarriers.push(arm);
+      }
     }
   }
   const dragonPoints = normalized.roads
@@ -617,6 +683,9 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
         ? { x: dragonHeadPoint.x, y: HAN_RIVER_WATER.levelMeters + 7 + 23, z: dragonHeadPoint.z }
         : null,
       hanSwing,
+      hanSwingBaseRotationY,
+      hanSwingPivot: hanSwingPivotWorld,
+      hanBarriers,
     },
     eastBank: eastBankScene,
     underpassColliders,

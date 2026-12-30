@@ -44,11 +44,21 @@ export interface BridgeStyleOptions {
   /** Lateral offset of the structure from the run centreline, metres. */
   readonly lateralOffsetMeters?: number;
   /**
-   * World-space box where static deck segments are omitted (Han
-   * Bridge swing span: the rotating span fills the gap, so the
-   * closed state is one flush deck, never a double deck).
+   * Han River Bridge run role (2026-12-29 rebuild): the OSM dataset
+   * splits the bridge into west approach / movable (bridge=movable)
+   * / east approach runs. The movable run's static deck and piers
+   * are omitted — the rotating swing assembly fills the gap flush —
+   * and approach piers sit on the published 33 m span grid anchored
+   * at the swing-span ends.
    */
-  readonly deckSkipBox?: { readonly minX: number; readonly maxX: number; readonly minZ: number; readonly maxZ: number };
+  readonly hanRole?: 'approach-west' | 'swing' | 'approach-east';
+  /**
+   * Arc-length distance of the swing pivot along the combined Han
+   * profile (west approach length + half the swing span). The
+   * approaches are asymmetric in OSM, so the pivot is NOT the
+   * profile midpoint.
+   */
+  readonly hanPivotDistanceMeters?: number;
 }
 
 /**
@@ -88,6 +98,90 @@ export const DRAGON_BRIDGE_SPEC = {
   /** Vertical depth of the rib: mass comes from depth, not width. */
   bodyRibDepthMeters: 4.4,
 } as const;
+
+/**
+ * Han River Bridge (Cầu Sông Hàn) published dimensions (rebuild
+ * 2026-12-29; verified research facts supplied by the project
+ * owner). A NARROW two-lane swing bridge — 12.9 m wide, not the
+ * 14 m OSM estimate — linking Lê Duẩn (west) to Phạm Văn Đồng
+ * (east): 11 fixed approach spans of 33 m prestressed concrete on
+ * concrete piers plus a central 122.7 m swing span (two
+ * cable-stayed half-spans, steel girder + tower, concrete deck)
+ * rotating as ONE assembly (deck + A-pylon + stay cables) 90°
+ * around a single circular central pier with a rim-bearing
+ * turntable and circular control house. Pylon height, crown size,
+ * cable count and pier diameters are photo-proportioned visual
+ * estimates, named as such; length/width/span dimensions are the
+ * published spec the model is built to. The OSM runs in the dataset
+ * measure 153 + 123 + 219 = 495 m, so the swing assembly is built
+ * at the exact 122.7 m spec centred on the OSM movable run and the
+ * approaches keep their OSM centrelines.
+ */
+export const HAN_BRIDGE_SPEC = {
+  totalLengthMeters: 487.7,
+  widthMeters: 12.9,
+  lanes: 2,
+  approachSpanCount: 11,
+  approachSpanMeters: 33,
+  swingSpanMeters: 122.7,
+  navigationClearanceMeters: 25,
+  /** Cross-section: 2 x 3.5 m lanes + 2 x 2.7 m sidewalks + railings. */
+  carriagewayWidthMeters: 7,
+  sidewalkWidthMeters: 2.7,
+  /** A-pylon apex above deck (visual estimate from photos). */
+  pylonHeightAboveDeckMeters: 52,
+  /** Lotus/flame crown above the apex (visual estimate). */
+  crownHeightMeters: 8,
+  /** Circular central pier radius (visual estimate). */
+  centralPierRadiusMeters: 11,
+  /** Stay-cable deck anchor distances from the pivot, per half-span. */
+  stayAnchorDistancesMeters: [12, 20, 28, 36, 44, 52, 59],
+} as const;
+
+/** One stay cable: deck anchor + pylon anchor, pivot-centred metres. */
+export interface HanStayCable {
+  /** Signed distance along the deck from the pivot (+ east). */
+  readonly deckAlongMeters: number;
+  /** Lateral offset of the deck anchor (+ south edge). */
+  readonly deckLateralMeters: number;
+  /** Pylon anchor height above deck. */
+  readonly pylonHeightMeters: number;
+}
+
+/**
+ * Symmetric stay-cable fan: every anchor distance appears on both
+ * half-spans and both deck edges with the same pylon height, the
+ * outermost cable anchoring highest on the pylon (photo fan).
+ */
+export function hanStayCables(): HanStayCable[] {
+  const edge = HAN_BRIDGE_SPEC.widthMeters / 2 - 0.55;
+  const cables: HanStayCable[] = [];
+  for (const reach of HAN_BRIDGE_SPEC.stayAnchorDistancesMeters) {
+    const height = 16 + (reach / 59) * (HAN_BRIDGE_SPEC.pylonHeightAboveDeckMeters - 18);
+    for (const dir of [1, -1] as const) {
+      for (const side of [1, -1] as const) {
+        cables.push({ deckAlongMeters: dir * reach, deckLateralMeters: side * edge, pylonHeightMeters: height });
+      }
+    }
+  }
+  return cables;
+}
+
+/**
+ * Approach pier distances along one fixed approach run, on the
+ * published 33 m span grid anchored at the swing-span end (the end
+ * where the approach meets the rotating span), so no pier ever
+ * stands under the swing span. `swingEnd` says which run end that
+ * is. The bank-end span is whatever remains (OSM runs extend onto
+ * the bank roads, so it is shorter than 33 m).
+ */
+export function hanApproachPierDistances(runLengthMeters: number, swingEnd: 'start' | 'end'): number[] {
+  const distances: number[] = [];
+  for (let d = HAN_BRIDGE_SPEC.approachSpanMeters; d < runLengthMeters - 12; d += HAN_BRIDGE_SPEC.approachSpanMeters) {
+    distances.push(swingEnd === 'end' ? runLengthMeters - d : d);
+  }
+  return distances.sort((a, b) => a - b);
+}
 
 /** Cumulative span-support fractions of the spanned length (0..1). */
 export function dragonSpanSupportFractions(): number[] {
@@ -216,6 +310,13 @@ export interface BridgeProfileOptions {
    * bumps under the span (owner report 2026-12-29: Han deck wavy).
    */
   readonly flatDeck?: boolean;
+  /**
+   * Deck elevation overrides at the run ends (Han Bridge approach
+   * runs: the swing-span end must meet the rotating deck flush at
+   * deck height, not ramp down to the water terrain sample).
+   */
+  readonly startDeckYMeters?: number;
+  readonly endDeckYMeters?: number;
 }
 
 export function bridgeDeckProfile(
@@ -240,8 +341,8 @@ export function bridgeDeckProfile(
   const clearance = options.clearanceMeters ?? bridgeClearanceMeters(length, layer);
   const targetY = options.targetDeckYMeters ?? Math.max(...terrain) + clearance;
   const rampMeters = options.flatDeck ? Math.min(length * 0.16, 110) : Math.min(length * 0.35, 180);
-  const startY = terrain[0]! + ROAD_LIFT_METERS;
-  const endY = terrain[terrain.length - 1]! + ROAD_LIFT_METERS;
+  const startY = options.startDeckYMeters ?? terrain[0]! + ROAD_LIFT_METERS;
+  const endY = options.endDeckYMeters ?? terrain[terrain.length - 1]! + ROAD_LIFT_METERS;
   const profilePoints: BridgeProfilePoint[] = points.map((point, i) => {
     const d = distances[i]!;
     const rampIn = smoothstep(d / rampMeters);
@@ -404,8 +505,15 @@ const MOUTH_RED: Rgb = [0.55, 0.12, 0.1];
 const EYE_DARK: Rgb = [0.08, 0.08, 0.1];
 /** Han River Bridge photo colours (visual estimates). */
 const HAN_BLUE: Rgb = [0.05, 0.32, 0.78];
+const HAN_BLUE_DARK: Rgb = [0.04, 0.22, 0.58];
 const HAN_RED_CABLE: Rgb = [0.82, 0.12, 0.14];
-const HAN_DECK: Rgb = [0.78, 0.8, 0.82];
+const HAN_DECK: Rgb = [0.3, 0.32, 0.35]; // grey asphalt carriageway
+const HAN_SIDEWALK: Rgb = [0.74, 0.72, 0.68]; // pale concrete sidewalks
+const HAN_RAILING_WHITE: Rgb = [0.92, 0.93, 0.94];
+const HAN_GIRDER: Rgb = [0.42, 0.5, 0.6]; // blue-grey steel girder fascia
+const HAN_PIER_WHITE: Rgb = [0.8, 0.81, 0.8]; // white concrete approach piers
+const FLAG_RED: Rgb = [0.78, 0.1, 0.1];
+const FLAG_YELLOW: Rgb = [0.95, 0.78, 0.1];
 
 class GeometryBuilder {
   readonly positions: number[] = [];
@@ -424,6 +532,15 @@ class GeometryBuilder {
       this.normals.push(normal.x, normal.y, normal.z);
       this.colors.push(color[0], color[1], color[2]);
     }
+  }
+
+  /** Horizontal quad with guaranteed up-facing normal (deck surfaces). */
+  flatQuad(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, color: Rgb): void {
+    const ab = new THREE.Vector3().subVectors(b, a);
+    const ac = new THREE.Vector3().subVectors(c, a);
+    const normalY = ab.z * ac.x - ab.x * ac.z;
+    if (normalY < 0) this.quad(a, d, c, b, color);
+    else this.quad(a, b, c, d, color);
   }
 
   /** Axis-aligned-in-plan box: centre, plan direction, sizes, y range. */
@@ -621,18 +738,28 @@ export function buildBridgeDeckGeometry(
   profile: BridgeProfile,
   style: BridgeStyleOptions = {}
 ): THREE.BufferGeometry | null {
+  // Han swing run: no static deck — the rotating assembly is the deck.
+  if (style.variant === 'han' && style.hanRole === 'swing') return null;
   const builder = new GeometryBuilder();
-  const half = road.widthMeters / 2;
-  const parapetInset = 0.35;
   const variant = style.variant ?? 'generic';
+  // Han Bridge deck is built at the published 12.9 m width, narrower
+  // than the 14 m OSM width estimate (owner-verified spec).
+  const half = variant === 'han' ? HAN_BRIDGE_SPEC.widthMeters / 2 : road.widthMeters / 2;
+  const parapetInset = 0.35;
   const deckColors: Record<BridgeStyleVariant, Rgb> = { dragon: DRAGON_DECK, han: HAN_DECK, generic: DECK_COLOR };
   const parapetColors: Record<BridgeStyleVariant, Rgb> = {
     dragon: DRAGON_RAILING_GREEN,
-    han: HAN_BLUE,
+    han: HAN_RAILING_WHITE,
     generic: PARAPET_COLOR,
   };
   const deckColor = deckColors[variant];
   const parapetColor = parapetColors[variant];
+  const fasciaColors: Record<BridgeStyleVariant, Rgb> = {
+    dragon: DRAGON_FASCIA,
+    han: HAN_GIRDER,
+    generic: CONCRETE_COLOR,
+  };
+  const fasciaColor = fasciaColors[variant];
   const points = profile.points;
   const edge = (index: number, side: 1 | -1, inset: number, yOffset: number): THREE.Vector3 => {
     const point = points[index]!;
@@ -649,14 +776,38 @@ export function buildBridgeDeckGeometry(
   for (let i = 1; i < points.length; i++) {
     const a = i - 1;
     const b = i;
-    const skip = style.deckSkipBox;
-    if (skip) {
-      const midX = (points[a]!.x + points[b]!.x) / 2;
-      const midZ = (points[a]!.z + points[b]!.z) / 2;
-      if (midX >= skip.minX && midX <= skip.maxX && midZ >= skip.minZ && midZ <= skip.maxZ) continue;
-    }
     // Driving surface.
-    builder.quad(edge(a, 1, 0, 0), edge(a, -1, 0, 0), edge(b, -1, 0, 0), edge(b, 1, 0, 0), deckColor);
+    builder.flatQuad(edge(a, 1, 0, 0), edge(a, -1, 0, 0), edge(b, -1, 0, 0), edge(b, 1, 0, 0), deckColor);
+    if (variant === 'han') {
+      // Spec cross-section: 7 m two-lane carriageway, 2.7 m pale
+      // sidewalks, dashed centre line, solid edge lines (photos).
+      const sidewalk = HAN_BRIDGE_SPEC.sidewalkWidthMeters;
+      for (const side of [1, -1] as const) {
+        builder.flatQuad(
+          edge(a, side, 0.25, 0.03),
+          edge(a, side, 0.25 + sidewalk, 0.03),
+          edge(b, side, 0.25 + sidewalk, 0.03),
+          edge(b, side, 0.25, 0.03),
+          HAN_SIDEWALK
+        );
+        builder.flatQuad(
+          edge(a, side, 0.25 + sidewalk + 0.08, 0.035),
+          edge(a, side, 0.25 + sidewalk + 0.26, 0.035),
+          edge(b, side, 0.25 + sidewalk + 0.26, 0.035),
+          edge(b, side, 0.25 + sidewalk + 0.08, 0.035),
+          MARKING_WHITE
+        );
+      }
+      if (points[a]!.distance % 12 < 6) {
+        builder.flatQuad(
+          edge(a, 1, half - 0.09, 0.035),
+          edge(a, 1, half + 0.09, 0.035),
+          edge(b, 1, half + 0.09, 0.035),
+          edge(b, 1, half - 0.09, 0.035),
+          MARKING_WHITE
+        );
+      }
+    }
     if (variant === 'dragon') {
       // Spec cross-section per carriageway run (two runs = 6 lanes):
       // 2.5 m red-brick sidewalk inside the green railing, then three
@@ -665,7 +816,7 @@ export function buildBridgeDeckGeometry(
       // structure, between the two carriageway runs.
       const sidewalk = DRAGON_BRIDGE_SPEC.sidewalkWidthMeters;
       for (const side of [1, -1] as const) {
-        builder.quad(
+        builder.flatQuad(
           edge(a, side, 0.3, 0.03),
           edge(a, side, 0.3 + sidewalk, 0.03),
           edge(b, side, 0.3 + sidewalk, 0.03),
@@ -681,7 +832,7 @@ export function buildBridgeDeckGeometry(
         if (dashPhase >= 6) continue;
         const lateral = fraction * carriagewayHalf;
         const inset = half - lateral;
-        builder.quad(
+        builder.flatQuad(
           edge(a, 1, inset - 0.09, 0.035),
           edge(a, 1, inset + 0.09, 0.035),
           edge(b, 1, inset + 0.09, 0.035),
@@ -690,7 +841,7 @@ export function buildBridgeDeckGeometry(
         );
       }
       for (const side of [1, -1] as const) {
-        builder.quad(
+        builder.flatQuad(
           edge(a, side, 0.3 + sidewalk + 0.1, 0.035),
           edge(a, side, 0.3 + sidewalk + 0.28, 0.035),
           edge(b, side, 0.3 + sidewalk + 0.28, 0.035),
@@ -700,17 +851,18 @@ export function buildBridgeDeckGeometry(
       }
     }
     for (const side of [1, -1] as const) {
-      // Fascia skirt below the deck edge (deep grey on Dragon Bridge).
+      // Fascia skirt below the deck edge (deep grey on Dragon Bridge,
+      // blue-grey steel girder on Han Bridge).
       builder.quad(
         edge(a, side, 0, -DECK_SKIRT_METERS),
         edge(b, side, 0, -DECK_SKIRT_METERS),
         edge(b, side, 0, 0),
         edge(a, side, 0, 0),
-        variant === 'dragon' ? DRAGON_FASCIA : CONCRETE_COLOR
+        fasciaColor
       );
-      if (variant === 'dragon') {
-        // Photo railing: low concrete parapet + pale kerb, dark
-        // green/black top rail on dense vertical balusters.
+      if (variant === 'dragon' || variant === 'han') {
+        // Photo railing: low concrete parapet + pale kerb, top rail
+        // (dark green Dragon / white Han) on dense vertical balusters.
         builder.quad(
           edge(a, side, 0, 0),
           edge(b, side, 0, 0),
@@ -773,24 +925,33 @@ export function buildBridgePiers(
 ): { geometry: THREE.BufferGeometry | null; piers: number } {
   const builder = new GeometryBuilder();
   let piers = 0;
+  // Han swing run: the only support is the circular central pier
+  // (built with the static structure); nothing stands under the
+  // rotating span or it could not swing.
+  if (style.variant === 'han' && style.hanRole === 'swing') return { geometry: null, piers: 0 };
   // Modest tapered concrete piers (photo proportions): the previous
   // wide white blocks read as giant slabs in the river. Iconic river
   // bridges get slimmer shafts and wider spacing than generic runs.
-  const iconic = style.variant === 'dragon' || style.variant === 'han';
-  const spacing = iconic ? 72 : PIER_SPACING_METERS;
+  const spacing = style.variant === 'dragon' ? 72 : PIER_SPACING_METERS;
   const acrossTop = Math.min(road.widthMeters * 0.34, 4.6);
   // Dragon Bridge piers stand ONLY at the published span supports
   // (64.15 / 128 / 200 / 128 / 72 m), mapped onto the OSM run length;
-  // other bridges keep the regular visual-estimate spacing.
-  const pierDistances: number[] =
-    style.variant === 'dragon'
-      ? dragonSpanSupportFractions()
-          .slice(1, -1)
-          .map((fraction) => fraction * profile.lengthMeters)
-      : Array.from(
-          { length: Math.max(0, Math.floor((profile.lengthMeters - 30 - spacing / 2) / spacing) + 1) },
-          (_, index) => spacing / 2 + index * spacing
-        ).filter((d) => d < profile.lengthMeters - 30);
+  // Han Bridge approach piers sit on the published 33 m span grid
+  // anchored at the swing-span end; other bridges keep the regular
+  // visual-estimate spacing.
+  let pierDistances: number[];
+  if (style.variant === 'dragon') {
+    pierDistances = dragonSpanSupportFractions()
+      .slice(1, -1)
+      .map((fraction) => fraction * profile.lengthMeters);
+  } else if (style.variant === 'han') {
+    pierDistances = hanApproachPierDistances(profile.lengthMeters, style.hanRole === 'approach-east' ? 'start' : 'end');
+  } else {
+    pierDistances = Array.from(
+      { length: Math.max(0, Math.floor((profile.lengthMeters - 30 - spacing / 2) / spacing) + 1) },
+      (_, index) => spacing / 2 + index * spacing
+    ).filter((d) => d < profile.lengthMeters - 30);
+  }
   for (const d of pierDistances) {
     const point = profileAt(profile, d);
     // Dragon span-support piers stand even where the approach deck
@@ -826,6 +987,22 @@ export function buildBridgePiers(
           12
         );
       }
+    } else if (style.variant === 'han') {
+      // Thick white concrete approach pier (photos): twin-shaft look
+      // via a wide tapered wall pier under the narrow deck.
+      builder.taperedBox(
+        point.x,
+        point.z,
+        dx,
+        dz,
+        4.6,
+        9.6,
+        3.2,
+        8.2,
+        point.terrainY - 2.5,
+        point.deckY - DECK_SKIRT_METERS - 0.8,
+        HAN_PIER_WHITE
+      );
     } else {
       builder.taperedBox(
         point.x,
@@ -847,10 +1024,10 @@ export function buildBridgePiers(
       dx,
       dz,
       2.6,
-      Math.min(road.widthMeters * 0.7, 9),
+      style.variant === 'han' ? HAN_BRIDGE_SPEC.widthMeters * 0.82 : Math.min(road.widthMeters * 0.7, 9),
       point.deckY - DECK_SKIRT_METERS - 0.8,
       point.deckY - DECK_SKIRT_METERS,
-      CONCRETE_COLOR
+      style.variant === 'han' ? HAN_PIER_WHITE : CONCRETE_COLOR
     );
     piers++;
   }
@@ -904,7 +1081,7 @@ function buildDragonStructure(
   for (let i = 1; i < profile.points.length; i++) {
     const a = profile.points[i - 1]!.distance;
     const b = profile.points[i]!.distance;
-    builder.quad(
+    builder.flatQuad(
       deckEdgePoint(profile, a, lateralOffset - medianHalf, 0.02),
       deckEdgePoint(profile, a, lateralOffset + medianHalf, 0.02),
       deckEdgePoint(profile, b, lateralOffset + medianHalf, 0.02),
@@ -912,7 +1089,7 @@ function buildDragonStructure(
       CONCRETE_COLOR
     );
     for (const side of [1, -1] as const) {
-      builder.quad(
+      builder.flatQuad(
         deckEdgePoint(profile, a, lateralOffset + side * (medianHalf + 0.12), 0.04),
         deckEdgePoint(profile, a, lateralOffset + side * (medianHalf + 0.3), 0.04),
         deckEdgePoint(profile, b, lateralOffset + side * (medianHalf + 0.3), 0.04),
@@ -1210,93 +1387,238 @@ function boxAtTailPlinth(builder: GeometryBuilder, centre: THREE.Vector3, dx: nu
 }
 
 /**
- * Han River Bridge (photo fidelity pass): blue A-frame pylon with
- * cross beams, red stay cables fanning to both deck edges, a
- * crown/sail finial, and the circular central pier in the river.
+ * Han River Bridge swing assembly (rebuild 2026-12-29), built in
+ * LOCAL pivot-centred coordinates: origin at the circular pier axis
+ * on the deck surface, +X east along the deck, +Z south, deck top
+ * y=0. The WHOLE assembly — 122.7 m deck, blue A-pylon, red stay
+ * cables, crown, lamps, flags, turntable — rotates as one group
+ * around the pier axis, exactly like the real swing span. The
+ * caller positions/orients the group on the OSM movable run.
  */
-function buildHanStructure(builder: GeometryBuilder, road: GisRoad, profile: BridgeProfile): void {
-  const length = profile.lengthMeters;
-  const half = road.widthMeters / 2;
-  const towerDistance = length / 2;
-  const towerHeight = clamp(length * 0.13, 46, 68);
-  const base = profileAt(profile, towerDistance);
-  const { dx, dz } = directionAt(profile, towerDistance);
-  const legPoint = (side: 1 | -1, fraction: number): THREE.Vector3 => {
-    const foot = deckEdgePoint(profile, towerDistance, side * (half - 0.3), -2);
-    const top = new THREE.Vector3(base.x, base.deckY + towerHeight, base.z);
-    return foot.lerp(top, fraction);
-  };
+export function buildHanSwingAssemblyGeometry(): THREE.BufferGeometry {
+  const builder = new GeometryBuilder();
+  const spec = HAN_BRIDGE_SPEC;
+  const halfLength = spec.swingSpanMeters / 2;
+  const halfWidth = spec.widthMeters / 2;
+  const box = (
+    cx: number,
+    cz: number,
+    along: number,
+    across: number,
+    yBottom: number,
+    yTop: number,
+    color: Rgb
+  ): void => builder.box(cx, cz, 1, 0, along, across, yBottom, yTop, color);
+  // Steel girder + concrete deck cross-section (spec widths).
+  box(0, 0, spec.swingSpanMeters, spec.widthMeters, -1.6, -0.15, HAN_GIRDER);
+  box(0, 0, spec.swingSpanMeters, spec.carriagewayWidthMeters, -0.15, 0, HAN_DECK);
   for (const side of [1, -1] as const) {
-    builder.beam(legPoint(side, 0), legPoint(side, 1), 3.1, HAN_BLUE);
-    // Secondary inner leg so the A reads in elevation as well.
-    const footInner = deckEdgePoint(profile, towerDistance + side * 0, side * (half - 3.4), -2);
-    builder.beam(footInner, legPoint(side, 0.62), 1.9, HAN_BLUE);
-  }
-  for (const fraction of [0.34, 0.58, 0.8]) {
-    builder.beam(legPoint(-1, fraction), legPoint(1, fraction), 1.7, HAN_BLUE);
-  }
-  // Crown / sail finial above the A apex.
-  const apex = new THREE.Vector3(base.x, base.deckY + towerHeight, base.z);
-  builder.beam(apex, new THREE.Vector3(base.x, base.deckY + towerHeight + 10, base.z), 1.5, HAN_BLUE);
-  builder.pyramid(
-    base.x,
-    base.z,
-    dx,
-    dz,
-    9,
-    0.9,
-    base.deckY + towerHeight + 1,
-    -2.5,
-    base.deckY + towerHeight + 12.5,
-    HAN_BLUE
-  );
-  builder.box(
-    base.x,
-    base.z,
-    dx,
-    dz,
-    2.6,
-    2.6,
-    base.deckY + towerHeight + 11.4,
-    base.deckY + towerHeight + 13.6,
-    HAN_RED_CABLE
-  );
-  // Red stay cables: fan from rising anchor heights to deck edges.
-  // Numerous red cables fanning symmetrically to both deck edges
-  // (photo: dense fan, blue pylon / red cables by day).
-  const anchors: readonly (readonly [number, number])[] = [
-    [0.3, 34],
-    [0.4, 58],
-    [0.5, 82],
-    [0.6, 106],
-    [0.69, 130],
-    [0.78, 154],
-    [0.86, 178],
-    [0.93, 198],
-    [0.98, 216],
-  ];
-  for (const [fraction, reach] of anchors) {
-    const anchor = new THREE.Vector3(base.x, base.deckY + towerHeight * fraction, base.z);
-    for (const dir of [1, -1] as const) {
-      const d = towerDistance + dir * reach;
-      if (d < 12 || d > length - 12) continue;
-      for (const side of [1, -1] as const) {
-        builder.beam(anchor, deckEdgePoint(profile, d, side * (half - 0.4), 0.4), 0.26, HAN_RED_CABLE);
-      }
+    const sidewalkCentre = spec.carriagewayWidthMeters / 2 + spec.sidewalkWidthMeters / 2;
+    box(0, side * sidewalkCentre, spec.swingSpanMeters, spec.sidewalkWidthMeters, -0.15, 0.03, HAN_SIDEWALK);
+    // Solid edge line + night deck-edge light strip on the fascia.
+    box(0, side * (spec.carriagewayWidthMeters / 2 + 0.17), spec.swingSpanMeters, 0.18, 0, 0.035, MARKING_WHITE);
+    box(0, side * (halfWidth + 0.03), spec.swingSpanMeters, 0.08, -0.62, -0.42, [0.75, 0.9, 1]);
+    // White railing: kerb, top rail, dense balusters (photos).
+    box(0, side * (halfWidth - 0.18), spec.swingSpanMeters, 0.36, 0, 0.32, KERB_PALE);
+    box(0, side * (halfWidth - 0.18), spec.swingSpanMeters, 0.22, 1.08, 1.26, HAN_RAILING_WHITE);
+    for (let x = -halfLength + 1.5; x < halfLength; x += 3) {
+      builder.beam(
+        new THREE.Vector3(x, 0.32, side * (halfWidth - 0.18)),
+        new THREE.Vector3(x, 1.08, side * (halfWidth - 0.18)),
+        0.09,
+        HAN_RAILING_WHITE
+      );
     }
   }
-  // Circular central pier + cap + blue band, partly submerged.
-  builder.cylinder(base.x, base.z, 11.5, base.terrainY - 2.5, base.deckY - DECK_SKIRT_METERS, PIER_COLOR, 24);
-  builder.cylinder(
-    base.x,
-    base.z,
-    13.2,
-    base.deckY - DECK_SKIRT_METERS - 1.6,
-    base.deckY - DECK_SKIRT_METERS,
-    CONCRETE_COLOR,
-    24
+  // Dashed centre line between the two lanes.
+  for (let x = -halfLength + 3; x < halfLength - 3; x += 12) {
+    box(x + 3, 0, 6, 0.18, 0, 0.035, MARKING_WHITE);
+  }
+  // Expansion-joint end plates where the span meets the approaches.
+  for (const end of [1, -1] as const) {
+    box(end * (halfLength - 0.3), 0, 0.6, spec.widthMeters, -1.6, 0.04, HAN_BLUE_DARK);
+  }
+  // Turntable disc under the deck centre, riding the pier rim.
+  builder.cylinder(0, 0, 8.6, -3.3, -1.6, HAN_BLUE_DARK, 28);
+  builder.cylinder(0, 0, 9.4, -3.3, -2.7, HAN_BLUE, 28);
+  // Blue A-frame pylon: legs spread across the deck width at the
+  // sidewalks, converging to one apex over the centreline.
+  const apex = new THREE.Vector3(0, spec.pylonHeightAboveDeckMeters, 0);
+  const legPoint = (side: 1 | -1, fraction: number): THREE.Vector3 =>
+    new THREE.Vector3(0, -1, side * (halfWidth - 1.65)).lerp(apex, fraction);
+  for (const side of [1, -1] as const) {
+    builder.beam(legPoint(side, 0), legPoint(side, 1), 2.4, HAN_BLUE);
+    // Secondary inner leg so the A reads solid in elevation.
+    builder.beam(new THREE.Vector3(0, -1, side * (halfWidth - 3.7)), legPoint(side, 0.55), 1.7, HAN_BLUE);
+    // Leg foot block on the sidewalk edge, inside the spec width.
+    box(0, side * (halfWidth - 1.65), 3.4, 1.7, -0.15, 1.1, HAN_BLUE_DARK);
+  }
+  for (const fraction of [0.3, 0.52, 0.74]) {
+    builder.beam(legPoint(-1, fraction), legPoint(1, fraction), 1.6, HAN_BLUE);
+  }
+  // Lotus/flame crown sculpture above the apex (photos): central
+  // spike, layered petals sweeping up, red tip light.
+  builder.beam(apex, new THREE.Vector3(0, spec.pylonHeightAboveDeckMeters + spec.crownHeightMeters, 0), 1.3, HAN_BLUE);
+  for (let i = 0; i < 6; i++) {
+    const angle = (i / 6) * Math.PI * 2;
+    const px = Math.cos(angle) * 2.1;
+    const pz = Math.sin(angle) * 2.1;
+    builder.pyramid(
+      px,
+      pz,
+      Math.cos(angle),
+      Math.sin(angle),
+      4.6,
+      0.8,
+      spec.pylonHeightAboveDeckMeters + 0.4,
+      1.6,
+      spec.pylonHeightAboveDeckMeters + spec.crownHeightMeters - 1.2,
+      i % 2 === 0 ? HAN_BLUE : HAN_BLUE_DARK
+    );
+  }
+  box(
+    0,
+    0,
+    1.7,
+    1.7,
+    spec.pylonHeightAboveDeckMeters + spec.crownHeightMeters - 0.4,
+    spec.pylonHeightAboveDeckMeters + spec.crownHeightMeters + 0.9,
+    HAN_RED_CABLE
   );
-  builder.cylinder(base.x, base.z, 11.85, base.deckY - 6.5, base.deckY - 4.6, HAN_BLUE, 24);
+  // Red stay cables: symmetric fan to both deck edges (hanStayCables).
+  for (const cable of hanStayCables()) {
+    builder.beam(
+      new THREE.Vector3(0, cable.pylonHeightMeters, 0),
+      new THREE.Vector3(cable.deckAlongMeters, 0.4, cable.deckLateralMeters),
+      0.24,
+      HAN_RED_CABLE
+    );
+    box(cable.deckAlongMeters, cable.deckLateralMeters, 1.1, 0.7, 0, 0.55, HAN_BLUE_DARK);
+  }
+  // Streetlights both sides + small flags/banners on the railing.
+  for (const x of [-58, -42, -18, 18, 42, 58]) {
+    for (const side of [1, -1] as const) {
+      const z = side * (halfWidth - 0.85);
+      builder.beam(new THREE.Vector3(x, 0, z), new THREE.Vector3(x, 7, z), 0.16, LAMP_POLE);
+      builder.beam(new THREE.Vector3(x, 7, z), new THREE.Vector3(x, 7.45, z - side * 1.9), 0.13, LAMP_POLE);
+      box(x, z - side * 2.1, 0.9, 0.42, 7.3, 7.58, [1, 0.93, 0.75]);
+    }
+  }
+  let flagIndex = 0;
+  for (let x = -halfLength + 6; x < halfLength - 4; x += 8) {
+    for (const side of [1, -1] as const) {
+      const z = side * (halfWidth - 0.18);
+      const color = flagIndex % 2 === 0 ? FLAG_RED : FLAG_YELLOW;
+      builder.quad(
+        new THREE.Vector3(x, 1.26, z),
+        new THREE.Vector3(x + 1.15, 1.05, z),
+        new THREE.Vector3(x, 0.72, z),
+        new THREE.Vector3(x, 0.72, z),
+        color
+      );
+      flagIndex++;
+    }
+  }
+  return builder.build()!;
+}
+
+/** Swing pivot on a combined Han profile: centre point + heading. */
+export function hanSwingPivot(
+  profile: BridgeProfile,
+  pivotDistanceMeters?: number
+): {
+  x: number;
+  z: number;
+  deckY: number;
+  dx: number;
+  dz: number;
+  centreDistance: number;
+} {
+  const centreDistance = pivotDistanceMeters ?? profile.lengthMeters / 2;
+  const point = profileAt(profile, centreDistance);
+  const { dx, dz } = directionAt(profile, centreDistance);
+  return { x: point.x, z: point.z, deckY: point.deckY, dx, dz, centreDistance };
+}
+
+/** Barrier post anchors at both swing-span ends (approach side). */
+export function hanBarrierAnchors(
+  profile: BridgeProfile,
+  pivotDistanceMeters?: number
+): readonly {
+  x: number;
+  z: number;
+  deckY: number;
+  dx: number;
+  dz: number;
+  side: 1 | -1;
+  end: 1 | -1;
+}[] {
+  const pivot = hanSwingPivot(profile, pivotDistanceMeters);
+  const anchors = [];
+  for (const end of [1, -1] as const) {
+    const d = pivot.centreDistance + end * (HAN_BRIDGE_SPEC.swingSpanMeters / 2 + 2.2);
+    for (const side of [1, -1] as const) {
+      const point = deckEdgePoint(profile, d, side * (HAN_BRIDGE_SPEC.widthMeters / 2 - 0.85), 0);
+      const { dx, dz } = directionAt(profile, d);
+      anchors.push({ x: point.x, z: point.z, deckY: point.y, dx, dz, side, end });
+    }
+  }
+  return anchors;
+}
+
+/**
+ * Han River Bridge STATIC structure on the combined profile:
+ * circular central pier with rim-bearing ring + circular control
+ * house, approach streetlights/flags, barrier posts. The pylon,
+ * cables and swing deck live in buildHanSwingAssemblyGeometry and
+ * rotate; nothing here may intrude into the swing swept volume.
+ */
+function buildHanStaticStructure(builder: GeometryBuilder, profile: BridgeProfile, pivotDistanceMeters?: number): void {
+  const pivot = hanSwingPivot(profile, pivotDistanceMeters);
+  const base = profileAt(profile, pivot.centreDistance);
+  const radius = HAN_BRIDGE_SPEC.centralPierRadiusMeters;
+  // Circular central pier, partly submerged, with rim-bearing ring
+  // the turntable rides on and a blue band (photos).
+  builder.cylinder(base.x, base.z, radius, base.terrainY - 2.5, base.deckY - 3.3, PIER_COLOR, 28);
+  builder.cylinder(base.x, base.z, radius + 1.3, base.deckY - 4.1, base.deckY - 3.3, CONCRETE_COLOR, 28);
+  builder.cylinder(base.x, base.z, radius + 0.35, base.deckY - 6.8, base.deckY - 5.2, HAN_BLUE, 28);
+  // Circular control house on the pier, south of the turntable,
+  // clear of the rotating deck (top below the deck skirt).
+  const houseX = base.x - pivot.dz * 7.4;
+  const houseZ = base.z + pivot.dx * 7.4;
+  builder.cylinder(houseX, houseZ, 3.6, base.deckY - 6.4, base.deckY - 3.1, HAN_PIER_WHITE, 20);
+  builder.cylinder(houseX, houseZ, 3.75, base.deckY - 4.3, base.deckY - 3.55, [0.16, 0.22, 0.3], 20);
+  builder.pyramid(houseX, houseZ, pivot.dx, pivot.dz, 8.6, 8.6, base.deckY - 3.1, 0, base.deckY - 1.9, HAN_BLUE);
+  // Approach streetlights + railing flags outside the swing zone.
+  const halfWidth = HAN_BRIDGE_SPEC.widthMeters / 2;
+  const swingHalf = HAN_BRIDGE_SPEC.swingSpanMeters / 2;
+  for (let d = 16; d < profile.lengthMeters - 8; d += 33) {
+    if (Math.abs(d - pivot.centreDistance) < swingHalf + 4) continue;
+    for (const side of [1, -1] as const) {
+      const foot = deckEdgePoint(profile, d, side * (halfWidth - 0.85), 0);
+      const head = deckEdgePoint(profile, d, side * (halfWidth - 2.75), 7.45);
+      builder.beam(foot, new THREE.Vector3(foot.x, foot.y + 7, foot.z), 0.16, LAMP_POLE);
+      builder.beam(new THREE.Vector3(foot.x, foot.y + 7, foot.z), head, 0.13, LAMP_POLE);
+      const { dx, dz } = directionAt(profile, d);
+      builder.box(head.x, head.z, dx, dz, 0.9, 0.42, head.y - 0.14, head.y + 0.14, [1, 0.93, 0.75]);
+    }
+  }
+  let flagIndex = 0;
+  for (let d = 10; d < profile.lengthMeters - 6; d += 16) {
+    if (Math.abs(d - pivot.centreDistance) < swingHalf + 2) continue;
+    for (const side of [1, -1] as const) {
+      const a = deckEdgePoint(profile, d, side * (halfWidth - 0.18), 1.26);
+      const b = deckEdgePoint(profile, d + 1.15, side * (halfWidth - 0.18), 1.05);
+      const c = deckEdgePoint(profile, d, side * (halfWidth - 0.18), 0.72);
+      builder.quad(a, b, c, c, flagIndex % 2 === 0 ? FLAG_RED : FLAG_YELLOW);
+      flagIndex++;
+    }
+  }
+  // Barrier posts at both swing ends (arms are runtime meshes).
+  for (const anchor of hanBarrierAnchors(profile, pivotDistanceMeters)) {
+    builder.box(anchor.x, anchor.z, anchor.dx, anchor.dz, 0.55, 0.55, anchor.deckY, anchor.deckY + 1.15, HAN_BLUE_DARK);
+    builder.box(anchor.x, anchor.z, anchor.dx, anchor.dz, 0.7, 0.7, anchor.deckY + 1.15, anchor.deckY + 1.38, FLAG_RED);
+  }
 }
 
 /**
@@ -1320,7 +1642,9 @@ export function buildBridgeStructure(
     return builder.build();
   }
   if (style.variant === 'han') {
-    buildHanStructure(builder, road, profile);
+    // Static part only; the swing assembly is a separate rotating
+    // group (buildHanSwingAssemblyGeometry) placed by the caller.
+    buildHanStaticStructure(builder, profile, style.hanPivotDistanceMeters);
     return builder.build();
   }
   if (kind === 'arch') {

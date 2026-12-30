@@ -36,7 +36,7 @@ describe('Phase 17 GIS scene integration', () => {
     // Roads, junctions, bridge decks+piers, bridge structures,
     // buildings, footprints, footprint outlines, plus the detailed
     // Bach Dang entry segment group (2026-12-28).
-    expect(gisGroup!.children).toHaveLength(17); // v5: +traffic/east-bank/underpass/reflections/split structures;
+    expect(gisGroup!.children).toHaveLength(21); // v5 + Han swing assembly/barrier arms (2026-12-29);
     expect(world.scene.getObjectByName('bach-dang-segment')).toBeDefined();
     expect(world.scene.getObjectByName('han-river-water')).toBeDefined();
     provider.dispose();

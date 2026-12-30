@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { hanSwingAngleAt } from '../dragon-show';
 import { stepTraffic, type TrafficRoute, type TrafficVehicle } from '../traffic-model';
 import { bachDangWalkingStreet, opposingLightAt, trafficLightAt } from '../traffic-lights';
 
@@ -65,15 +64,5 @@ describe('traffic stops at red stop line', () => {
       vehicles = stepTraffic(vehicles, routes, 0.1, [{ routeId: route.id, distanceMeters: 200, active: false }]);
     }
     expect(vehicles[0]!.distanceMeters).toBeGreaterThan(210);
-  });
-});
-
-describe('Han Bridge swing span', () => {
-  it('opens ~23:00 weekends only, override forces open', () => {
-    expect(hanSwingAngleAt(6, 22.5)).toBe(0);
-    expect(hanSwingAngleAt(6, 23.2)).toBeGreaterThan(1.2);
-    expect(hanSwingAngleAt(0, 23.35)).toBeLessThan(1.35);
-    expect(hanSwingAngleAt(1, 23.2)).toBe(0);
-    expect(hanSwingAngleAt(2, 12, 'swing')).toBeCloseTo(1.35, 5);
   });
 });

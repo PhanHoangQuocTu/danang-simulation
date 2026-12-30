@@ -107,24 +107,8 @@ export function parseShowOverride(search: string | URLSearchParams): ShowOverrid
 }
 
 /**
- * Han River Bridge swing span: the central span rotates open around
- * the circular pier late on weekend nights (~23:00 Sat/Sun) to let
- * boats pass. Returns the swing angle in radians (0 = closed to
- * traffic, ~1.35 rad = open parallel to the river), easing open
- * 23:00-23:08, holding, closing 23:16-23:24. `?show=swing` forces
- * the open angle for QA.
+ * Han River Bridge swing schedule lives in han-bridge.ts (rebuild
+ * 2026-12-29: whole-assembly 90° rotation, weekend 23:00 / weekday
+ * 01:00 windows); re-exported here for existing imports.
  */
-export function hanSwingAngleAt(dayOfWeek: number, fractionalHours: number, override?: string | null): number {
-  const OPEN = 1.35;
-  if (override === 'swing') return OPEN;
-  if (dayOfWeek !== 6 && dayOfWeek !== 0) return 0;
-  const t = fractionalHours;
-  const ease = (x: number) => {
-    const c = Math.min(1, Math.max(0, x));
-    return c * c * (3 - 2 * c);
-  };
-  if (t < 23 || t >= 23.4) return 0;
-  if (t < 23 + 8 / 60) return OPEN * ease((t - 23) / (8 / 60));
-  if (t < 23 + 16 / 60) return OPEN;
-  return OPEN * (1 - ease((t - (23 + 16 / 60)) / (8 / 60)));
-}
+export { hanSwingAngleAt, hanSwingStateAt, parseSwingFraction, type HanSwingState } from './han-bridge';

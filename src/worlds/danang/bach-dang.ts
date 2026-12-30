@@ -140,9 +140,29 @@ export const HAN_RIVER_WATER = {
 export const HAN_RIVER_CORRIDOR = {
   minXMeters: 2335,
   maxXMeters: 2905,
-  minZMeters: -1400,
+  // Extended north 2026-12-29 to cover Han River Bridge (z ~ -1965):
+  // the old -1400 limit left the DSM bank slope uncarved there and
+  // grass terrain poked through the east approach deck.
+  minZMeters: -2150,
   maxZMeters: -420,
   bankHeightMeters: 7,
+} as const;
+
+/**
+ * Han Bridge approach deck corridor (world metres, OSM run ends
+ * west (2423,-1936) to east (2913,-2002)): DSM vertices within
+ * `halfWidthMeters` of the centreline are capped below the deck so
+ * bank/building DSM noise cannot poke through the approach deck
+ * east of the river corridor (x > 2905) or beside the ramps.
+ */
+export const HAN_BRIDGE_DECK_CORRIDOR = {
+  axMeters: 2400,
+  azMeters: -1933,
+  bxMeters: 2960,
+  bzMeters: -2008,
+  halfWidthMeters: 13,
+  blendMeters: 22,
+  maxHeightMeters: 4.6,
 } as const;
 
 /**
