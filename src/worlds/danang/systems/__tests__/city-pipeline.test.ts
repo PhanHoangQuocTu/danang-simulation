@@ -91,4 +91,63 @@ describe('Da Nang city pipeline and composition root', () => {
     expect(upgraded.visual.kind).toBe('gltf');
     expect(upgraded.fallbackVisual?.kind).toBe('procedural');
   });
+
+  it('keeps Dragon Bridge warm gold during sunset dusk instead of tinting it green before night', () => {
+    const scene = new THREE.Scene();
+    const scope = new ResourceScope();
+    const sprite = scope.own(new THREE.Texture());
+    const terrainMat = scope.own(new THREE.MeshStandardMaterial({ color: 0xffffff }));
+    const dragonMat = scope.own(new THREE.MeshStandardMaterial({ emissive: 0x000000 }));
+    const hanMat = scope.own(new THREE.MeshStandardMaterial({ emissive: 0x000000 }));
+    const waterUpdate = vi.fn();
+
+    const gisLayer = {
+      traffic: null,
+      bachDang: null,
+      eastBank: null,
+      bridgeDeckSurfaces: [],
+      routeColliders: [],
+      nga6Colliders: [],
+      bridgeNight: {
+        dragonMaterial: dragonMat,
+        hanMaterial: hanMat,
+        dragonReflection: null,
+        hanReflection: null,
+        dragonHead: null,
+        hanSwing: null,
+        hanSwingBaseRotationY: 0,
+        hanSwingPivot: null,
+        hanBarriers: [],
+      },
+    } as unknown as GisLayerResult;
+
+    const city = createDaNangCityPipeline({
+      scene,
+      scope,
+      spriteTexture: sprite,
+      terrainMat,
+      gisLayer,
+      pbrWater: {
+        material: scope.own(new THREE.MeshStandardMaterial()),
+        update: waterUpdate,
+        dispose: () => undefined,
+      },
+      rideables: [],
+      player: { position: { x: 0, y: 0, z: 0 }, rotationY: 0, cameraYaw: 0 },
+      showOverride: null,
+      getClock: () => ({ dayOfWeek: 3, fractionalHours: 16.9 }),
+      getLightingState: () => ({ nightFactor: 0, duskFactor: 0.85, wetness: 0 }),
+      getUrlParams: () => null,
+    });
+
+    city.pipeline.update(0.016, 16_000);
+    // Warm gold has stronger red channel than green/blue; never neon green at sunset.
+    expect(dragonMat.emissive.r).toBeGreaterThan(dragonMat.emissive.b * 2);
+    expect(dragonMat.emissiveIntensity).toBeCloseTo(0.85 * 0.12, 4);
+    expect(hanMat.emissiveIntensity).toBe(0);
+    expect(waterUpdate).toHaveBeenCalledTimes(1);
+
+    city.pipeline.dispose();
+    scope.dispose();
+  });
 });

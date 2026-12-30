@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import { SystemPipeline } from '@/engine/core/pipeline';
 import type { ResourceScope } from '@/engine/core/resources';
+import type { PbrWaterHandle } from '@/engine/renderer/water';
 import type { DragonShowOverride, DragonShowPhase } from '../dragon-show';
 import type { GisLayerResult } from '../gis-layer';
 import type { RideableVehicle } from '../rideables';
@@ -15,6 +16,7 @@ export interface DaNangCityPipelineOptions {
   readonly spriteTexture: THREE.Texture;
   readonly terrainMat: THREE.MeshStandardMaterial;
   readonly gisLayer: GisLayerResult | null;
+  readonly pbrWater?: PbrWaterHandle | null;
   readonly rideables: readonly RideableVehicle[];
   readonly player: HanSwingPlayerRef;
   readonly showOverride: DragonShowOverride | null;
@@ -63,6 +65,7 @@ export function createDaNangCityPipeline(options: DaNangCityPipelineOptions): Da
   const nightLighting = createNightLightingSystem({
     terrainMat: options.terrainMat,
     gisLayer: options.gisLayer,
+    pbrWater: options.pbrWater,
     rideables: options.rideables,
     getLightingState: options.getLightingState,
   });

@@ -6,7 +6,12 @@ import { GAME_CONFIG } from '@/engine/core/const';
 import { createCasualExplorerRig } from '@/engine/character/humanoid';
 import { createFootstepParticleSystem } from '@/engine/environment/dust';
 import { createOrganicGrassTexture, createStoneTexture } from '@/engine/materials/textures';
-import { createSyntheticRockCatalog } from '@/world-assets/catalog/synthetic-rock';
+import { createPbrWaterMaterial, type PbrWaterHandle } from '@/engine/renderer/water';
+import {
+  createDaNangPbrMaterialCatalog,
+  createSyntheticRockCatalog,
+  type DaNangPbrMaterialCatalog,
+} from '@/world-assets';
 import { PrefabRegistry } from '@/world-core/registries/prefabs';
 import { syntheticManifest } from './zones/manifest';
 import { INITIAL_INTERACTABLE_FIXTURES } from './zones/fixtures';
@@ -110,48 +115,40 @@ function riverRippleTexture(scope: ResourceScope): THREE.CanvasTexture {
  * If the GIS layer built its own water plane it is re-materialled
  * in place; otherwise a channel plane is added here.
  */
-function buildRiverfrontDressing(scope: ResourceScope, gisGroup: THREE.Group | null): THREE.Group {
+function buildRiverfrontDressing(
+  scope: ResourceScope,
+  gisGroup: THREE.Group | null,
+  pbrCatalog: DaNangPbrMaterialCatalog
+): { readonly group: THREE.Group; readonly pbrWater: PbrWaterHandle } {
   const group = new THREE.Group();
   group.name = 'han-riverfront-dressing';
   const waterTexture = riverRippleTexture(scope);
+  const pbrWater = createPbrWaterMaterial(scope, {
+    normalMap: pbrCatalog.waterNormalMap,
+    albedoMap: waterTexture,
+    dayColorHex: 0x3b848c,
+    sunsetColorHex: 0x365468,
+    nightColorHex: 0x091622,
+    repeatX: 22,
+    repeatY: 44,
+  });
   let waterMesh: THREE.Mesh | null = null;
   gisGroup?.traverse((object) => {
     if (object.name === 'han-river-water' && object instanceof THREE.Mesh) waterMesh = object;
   });
   if (waterMesh !== null) {
-    // Mutate the existing material in place: the runtime holds a
-    // reference to it for night darkening (bach-dang nightMaterials),
-    // so replacing the material would orphan that control.
-    const existing = (waterMesh as THREE.Mesh).material as THREE.MeshPhongMaterial;
-    existing.map = waterTexture;
-    existing.color.setHex(0xd9f2f0);
-    existing.specular.setHex(0xeafcff);
-    existing.shininess = 190;
-    existing.transparent = true;
-    existing.opacity = 0.97;
-    existing.needsUpdate = true;
+    (waterMesh as THREE.Mesh).material = pbrWater.material;
+    (waterMesh as THREE.Mesh).receiveShadow = true;
+    (waterMesh as THREE.Mesh).onBeforeRender = () => undefined;
   } else {
     const geometry = scope.own(new THREE.PlaneGeometry(620, 1780, 1, 1));
     geometry.rotateX(-Math.PI / 2);
-    const waterMaterial = scope.own(
-      new THREE.MeshPhongMaterial({
-        map: waterTexture,
-        color: 0xd9f2f0,
-        specular: 0xeafcff,
-        shininess: 190,
-        transparent: true,
-        opacity: 0.97,
-      })
-    );
-    waterMesh = new THREE.Mesh(geometry, waterMaterial);
+    waterMesh = new THREE.Mesh(geometry, pbrWater.material);
     waterMesh.position.set(2620, 0.18, -1285);
     waterMesh.name = 'han-river-water';
+    waterMesh.receiveShadow = true;
     group.add(waterMesh);
   }
-  (waterMesh as THREE.Mesh).onBeforeRender = () => {
-    const t = performance.now() / 1000;
-    waterTexture.offset.set((t * 0.008) % 1, (t * 0.0035) % 1);
-  };
 
   // APEC shell: re-centre/rescale to the park position clear of
   // the Nga 6 arms (nga6.ts APEC_PARK_DOME) until bach-dang.ts
@@ -214,7 +211,17 @@ function buildRiverfrontDressing(scope: ResourceScope, gisGroup: THREE.Group | n
   quayGeometry.computeVertexNormals();
   const quayMesh = new THREE.Mesh(
     quayGeometry,
-    scope.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide }))
+    scope.own(
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        bumpMap: pbrCatalog.concrete.bumpMap,
+        bumpScale: 0.08,
+        roughnessMap: pbrCatalog.concrete.roughnessMap,
+        roughness: 0.88,
+        metalness: 0.04,
+        side: THREE.DoubleSide,
+      })
+    )
   );
   quayMesh.name = 'bach-dang-quay-wall';
   quayMesh.receiveShadow = true;
@@ -271,7 +278,7 @@ function buildRiverfrontDressing(scope: ResourceScope, gisGroup: THREE.Group | n
       }
     }
   }
-  return group;
+  return { group, pbrWater };
 }
 
 /**
@@ -602,7 +609,8 @@ export function createDaNangScene(
   mainDirLight.shadow.camera.right = shadowExtent;
   mainDirLight.shadow.camera.top = shadowExtent;
   mainDirLight.shadow.camera.bottom = -shadowExtent;
-  mainDirLight.shadow.bias = -0.0005;
+  mainDirLight.shadow.bias = -0.0004;
+  mainDirLight.shadow.normalBias = 0.04;
   scope.own(mainDirLight.shadow);
   scene.add(mainDirLight);
   scene.add(mainDirLight.target);
@@ -651,10 +659,15 @@ export function createDaNangScene(
     gisLayer = buildGisLayer(scope, terrain, options.gisData);
     scene.add(gisLayer.group);
   }
-  // Riverfront dressing (water material, quay wall/steps, moored
-  // cruise boats, APEC dome placement) for every DEM scene, with
-  // or without the GIS layer.
-  if (isDem) scene.add(buildRiverfrontDressing(scope, gisLayer?.group ?? null));
+  // Riverfront dressing (PBR normal-mapped reflective water, quay wall,
+  // moored cruise boats, APEC dome placement) for every DEM scene.
+  let pbrWater: PbrWaterHandle | null = null;
+  if (isDem) {
+    const pbrCatalog = gisLayer?.pbrCatalog ?? createDaNangPbrMaterialCatalog(scope);
+    const riverfront = buildRiverfrontDressing(scope, gisLayer?.group ?? null, pbrCatalog);
+    pbrWater = riverfront.pbrWater;
+    scene.add(riverfront.group);
+  }
   if (isDem && gisLayer) scene.add(buildHanPivotDressing(scope, gisLayer));
 
   // 11. Origin Compass Plaza & Winding Cobblestone Trail
@@ -1118,5 +1131,6 @@ export function createDaNangScene(
     beaconRingGroups,
     blockerMeshes,
     gisLayer,
+    pbrWater,
   };
 }

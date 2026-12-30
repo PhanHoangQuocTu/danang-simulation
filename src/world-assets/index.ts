@@ -2,6 +2,16 @@ import * as THREE from 'three';
 import type { WorldAssetManager } from '@/engine/assets/loader';
 
 export { createSyntheticRockCatalog } from './catalog/synthetic-rock';
+export {
+  createDaNangPbrMaterialCatalog,
+  generateAsphaltPbrBytes,
+  generateBrushedMetalPbrBytes,
+  generateConcretePbrBytes,
+  generateFacadePbrBytes,
+  generateSoftReflectionBytes,
+  type DaNangPbrMaterialCatalog,
+  type PbrSurfaceMaps,
+} from './materials/pbr-library';
 
 /**
  * Registers baseline shared procedural placeholder factories in a

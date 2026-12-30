@@ -24,6 +24,7 @@ import {
 } from '@/engine/gis/geometry';
 import { normalizeGisFeatures, type NormalizedGis } from '@/engine/gis/normalize';
 import type { GisBuilding } from '@/engine/gis/type';
+import { createDaNangPbrMaterialCatalog, type DaNangPbrMaterialCatalog } from '@/world-assets';
 import {
   buildBachDangSegment,
   HAN_RIVER_WATER,
@@ -137,6 +138,8 @@ export interface GisLayerResult {
   readonly routeColliders: readonly import('@/engine/character/colliders').StaticCollider[];
   /** Bach Dang underpass (ham chui) wall colliders. */
   readonly nga6Colliders: readonly import('@/engine/character/colliders').StaticCollider[];
+  /** Shared centralized PBR texture catalog owned by the scene ResourceScope. */
+  readonly pbrCatalog: DaNangPbrMaterialCatalog;
 }
 
 function triangleCount(geometry: THREE.BufferGeometry): number {
@@ -160,16 +163,51 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
 
   const group = new THREE.Group();
   group.name = 'danang-gis-pilot';
+  const pbrCatalog = createDaNangPbrMaterialCatalog(scope);
 
-  const roadMaterial = scope.own(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.9, metalness: 0.0 }));
+  const roadMaterial = scope.own(
+    new THREE.MeshStandardMaterial({
+      color: 0x3b4454,
+      bumpMap: pbrCatalog.asphalt.bumpMap,
+      bumpScale: 0.08,
+      roughnessMap: pbrCatalog.asphalt.roughnessMap,
+      roughness: 0.88,
+      metalness: 0.04,
+      envMapIntensity: 0.72,
+    })
+  );
   const junctionMaterial = scope.own(
-    new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.9, metalness: 0.0 })
+    new THREE.MeshStandardMaterial({
+      color: 0x3b4454,
+      bumpMap: pbrCatalog.asphalt.bumpMap,
+      bumpScale: 0.08,
+      roughnessMap: pbrCatalog.asphalt.roughnessMap,
+      roughness: 0.88,
+      metalness: 0.04,
+      envMapIntensity: 0.72,
+    })
   );
   const bridgeMaterial = scope.own(
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05 })
+    new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      bumpMap: pbrCatalog.concrete.bumpMap,
+      bumpScale: 0.06,
+      roughnessMap: pbrCatalog.concrete.roughnessMap,
+      roughness: 0.82,
+      metalness: 0.08,
+      envMapIntensity: 0.85,
+    })
   );
   const buildingMaterial = scope.own(
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05 })
+    new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      bumpMap: pbrCatalog.facade.bumpMap,
+      bumpScale: 0.05,
+      roughnessMap: pbrCatalog.facade.roughnessMap,
+      roughness: 0.76,
+      metalness: 0.16,
+      envMapIntensity: 1.05,
+    })
   );
   const footprintMaterial = scope.own(
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.0 })
@@ -387,8 +425,12 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
   const dragonMaterial = scope.own(
     new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.5,
-      metalness: 0.25,
+      bumpMap: pbrCatalog.brushedMetal.bumpMap,
+      bumpScale: 0.05,
+      roughnessMap: pbrCatalog.brushedMetal.roughnessMap,
+      roughness: 0.36,
+      metalness: 0.58,
+      envMapIntensity: 1.35,
       emissive: 0xf5b921,
       emissiveIntensity: 0,
     })
@@ -396,8 +438,12 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
   const hanMaterial = scope.own(
     new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.5,
-      metalness: 0.25,
+      bumpMap: pbrCatalog.brushedMetal.bumpMap,
+      bumpScale: 0.05,
+      roughnessMap: pbrCatalog.brushedMetal.roughnessMap,
+      roughness: 0.4,
+      metalness: 0.52,
+      envMapIntensity: 1.25,
       emissive: 0x38bdf8,
       emissiveIntensity: 0,
     })
@@ -420,12 +466,13 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
     group.add(mesh);
   }
   // Night reflection streaks on the river under each lit bridge:
-  // additive translucent planes just above the water surface, colour
-  // synced to the bridge LED cycle by the runtime (opacity 0 by day).
+  // soft-feathered Gaussian/rippled gradient texture so reflections
+  // shimmer naturally over water instead of showing hard rectangle edges.
   const reflectionMaterial = () =>
     scope.own(
       new THREE.MeshBasicMaterial({
         color: 0xf5b921,
+        map: pbrCatalog.softReflectionMap,
         transparent: true,
         opacity: 0,
         blending: THREE.AdditiveBlending,
@@ -647,5 +694,6 @@ export function buildGisLayer(scope: ResourceScope, terrain: TerrainProvider, da
     eastBank: eastBankScene,
     nga6Colliders,
     routeColliders: routeCompletion.colliders,
+    pbrCatalog,
   };
 }

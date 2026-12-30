@@ -11,6 +11,7 @@ import { AdaptiveQualitySampler } from '@/engine/core/telemetry';
 import type { ActiveInteractionTargetState, KeyboardInputState, PlayerRuntimeState } from '@/engine/core/type';
 import { InteractableRegistry } from '@/engine/interactions/registry';
 import { createIdleInteractionTarget, createInteractionTargetSelector } from '@/engine/interactions/targeting';
+import { createProceduralSkyEnvironment } from '@/engine/renderer/ibl';
 import { computeNightBloomIntensity } from '@/engine/renderer/postfx';
 import { createWebGlRenderer } from '@/engine/renderer/webgl';
 import { clampMiniMapZoom, projectWorldToMiniMap } from '@/engine/spatial/minimap';
@@ -217,6 +218,7 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
     });
     activeGisLayer = world.gisLayer;
     const { scene, characterRig, dustParticles } = world;
+    const skyEnv = createProceduralSkyEnvironment(renderer.getRawRenderer?.(), scene, scope);
     // Accelerate 20 Hz occlusion & interaction raycasting over the 115k-triangle DEM mesh.
     scope.own(accelerateObjectListRaycast([...world.blockerMeshes, ...registry.getCandidateMeshes()]));
     const assetMounts = mountDaNangUpgradedAssets({
@@ -265,6 +267,7 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
       spriteTexture: roundSprite,
       terrainMat: world.terrainMat,
       gisLayer: world.gisLayer,
+      pbrWater: world.pbrWater,
       rideables,
       player: state,
       showOverride: options.showOverride ?? null,
@@ -486,6 +489,7 @@ export function createWorldRuntime(bindings: WorldBindings, options: WorldRuntim
             citySystems.pipeline.update(dt, now);
             const nightFactorNow = nightFactorFromAltitude(solar.altitudeDeg);
             const duskFactorNow = Math.max(nightFactorNow, solar.twilightFactor * 0.9);
+            skyEnv.syncLighting(solar.daylightFactor, solar.twilightFactor, nightFactorNow);
             renderer.setPostFxBloomIntensity?.(
               computeNightBloomIntensity(duskFactorNow, citySystems.getShowPhase() === 'fire')
             );
