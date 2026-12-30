@@ -1,23 +1,18 @@
 import type { GisPilotAsset } from '@/engine/gis/decode';
 import type { GridDemInput } from '@/world-core/terrain/grid';
 import type { DanangIconicBridge } from './data/danang-bridges';
+import type { DemPilotStaticPayload } from './data/danang-dem-pilot';
 
 /**
- * Lazy loading for the real-data assets (2026-12-28).
- *
- * The DEM grid (~339 KB), GIS coverage asset (~865 KB) and bridge
- * overlay (~5 KB) used to be static imports, so every visitor paid for
- * ~1.2 MB of real-data payload even in the synthetic world. They are
- * fetched with dynamic `import()` only when the real-data entry is
- * active — which, since the Bach Dang default entry (2026-12-28), is
- * the no-parameter visit; the explicit `?terrain=synthetic` opt-out
- * still fetches nothing. The landmark catalogue (~13 KB) stays
- * static: the HUD search uses it in the synthetic world too.
- *
- * This module itself must never statically import the asset modules —
- * only `import type`, which is erased — or the bundler would pull the
- * payload back into the main chunk.
+ * Static HTTP URLs for the externalized DEM and GIS payloads under `public/`.
+ * Real browser visits fetch these directly (HTTP-cached, outside JS bundles);
+ * non-HTTP test environments (jsdom) fall back cleanly to the lazy TS adapter.
  */
+export const DANANG_STATIC_DATA_URLS = {
+  dem: '/data/danang/dem-pilot.json',
+  gis: '/data/danang/gis-pilot.json',
+} as const;
+
 export interface DanangGisData {
   readonly asset: GisPilotAsset;
   readonly bridgeLayers: Readonly<Record<number, number>>;
@@ -36,11 +31,6 @@ export interface RealDataRequest {
   readonly gis: boolean;
 }
 
-/**
- * Load lifecycle of the real-data assets, surfaced in the HUD and in
- * the F3 GIS diagnostics so "not requested", "still loading", "ready"
- * and "failed (synthetic fallback)" are never conflated.
- */
 export type RealDataLoadState = 'not-requested' | 'loading' | 'ready' | 'error';
 
 let loadState: RealDataLoadState = 'not-requested';
@@ -53,7 +43,7 @@ export function setRealDataLoadState(state: RealDataLoadState): void {
   loadState = state;
 }
 
-/** Injectable module importers so tests can drive success/failure. */
+/** Injectable module/static importers so tests can drive success/failure. */
 export interface RealDataImporters {
   loadDemModule(): Promise<{ danangDemPilotGridInput(): GridDemInput }>;
   loadGisModule(): Promise<{ danangGisPilotAsset: GisPilotAsset }>;
@@ -63,18 +53,42 @@ export interface RealDataImporters {
   }>;
 }
 
+function canUseBrowserStaticFetch(): boolean {
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return false;
+  // jsdom has no HTTP server serving `/data/*`; let unit tests use the module path.
+  if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) return false;
+  return true;
+}
+
+export async function fetchStaticJson<T>(url: string, fetchImpl: typeof fetch = fetch): Promise<T> {
+  const response = await fetchImpl(url, { cache: 'force-cache' });
+  if (!response.ok) {
+    throw new Error(`Failed to fetch static world data (${response.status}): ${url}`);
+  }
+  return (await response.json()) as T;
+}
+
 const defaultImporters: RealDataImporters = {
-  loadDemModule: () => import('./data/danang-dem-pilot'),
-  loadGisModule: () => import('./data/danang-gis-pilot'),
+  async loadDemModule() {
+    if (canUseBrowserStaticFetch()) {
+      const [payload, decoder] = await Promise.all([
+        fetchStaticJson<DemPilotStaticPayload>(DANANG_STATIC_DATA_URLS.dem),
+        import('./data/danang-dem-pilot'),
+      ]);
+      return { danangDemPilotGridInput: () => decoder.buildDanangDemGridInput(payload) };
+    }
+    return import('./data/danang-dem-pilot');
+  },
+  async loadGisModule() {
+    if (canUseBrowserStaticFetch()) {
+      const asset = await fetchStaticJson<GisPilotAsset>(DANANG_STATIC_DATA_URLS.gis);
+      return { danangGisPilotAsset: asset };
+    }
+    return import('./data/danang-gis-pilot');
+  },
   loadBridgesModule: () => import('./data/danang-bridges'),
 };
 
-/**
- * One in-flight/resolved promise per request shape: repeated mounts
- * (React strict-mode double effects, runtime retries) reuse the same
- * fetch instead of re-downloading the chunks. A rejected load is
- * evicted so an explicit retry really refetches.
- */
 const cache = new Map<string, Promise<DanangRealData>>();
 
 export function loadDanangRealData(

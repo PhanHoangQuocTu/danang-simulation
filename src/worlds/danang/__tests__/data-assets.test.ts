@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  DANANG_STATIC_DATA_URLS,
+  fetchStaticJson,
   getRealDataLoadState,
   loadDanangRealData,
   resetDanangRealDataCacheForTests,
@@ -78,5 +80,19 @@ describe('lazy real-data loader', () => {
     expect(getRealDataLoadState()).toBe('loading');
     setRealDataLoadState('error');
     expect(getRealDataLoadState()).toBe('error');
+  });
+
+  it('fetches static JSON payloads with cache-friendly headers and rejects non-OK responses', async () => {
+    const okFetch = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ width: 240 }),
+    })) as unknown as typeof fetch;
+    const payload = await fetchStaticJson<{ width: number }>(DANANG_STATIC_DATA_URLS.dem, okFetch);
+    expect(payload).toEqual({ width: 240 });
+    expect(okFetch).toHaveBeenCalledWith('/data/danang/dem-pilot.json', { cache: 'force-cache' });
+
+    const badFetch = vi.fn(async () => ({ ok: false, status: 404 })) as unknown as typeof fetch;
+    await expect(fetchStaticJson(DANANG_STATIC_DATA_URLS.gis, badFetch)).rejects.toThrow('404');
   });
 });
