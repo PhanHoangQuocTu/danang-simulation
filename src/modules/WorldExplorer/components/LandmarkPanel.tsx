@@ -1,5 +1,8 @@
 'use client';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Separator } from '@/components/ui/separator';
 import { useTranslations } from '@/hooks';
 import type { messages } from '@/messages';
 import type { DaNangLandmark, LandmarkCategory } from '@/worlds/danang';
@@ -14,7 +17,7 @@ import {
 import { tourNarration } from '../tour';
 import type { WorldExplorerModel } from '../hooks/useWorldExplorer';
 import { getActiveTerrainProvider } from '../runtime/world';
-import { HudButton } from './WorldHud';
+import { HudBadge, HudButton } from './WorldHud';
 import { Link2, MapPin, Search, X } from './Icons';
 
 type CopyKey = keyof typeof messages.en.worldExplorer;
@@ -53,6 +56,7 @@ export function LandmarkPanel({ model: m }: { model: WorldExplorerModel }) {
   // selection (tour stops change the card every few seconds).
   const [copyFeedback, setCopyFeedback] = useState<{ id: string; result: 'copied' | 'failed' } | null>(null);
   const listId = useId();
+  const markersId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   // Nearest-first from where the player stood when the panel opened /
   // the query changed — not re-sorted every frame, so the highlight
@@ -119,7 +123,7 @@ export function LandmarkPanel({ model: m }: { model: WorldExplorerModel }) {
             {t('landmarkSearchLabel')}
           </label>
           <p className='world-landmark-note'>{t('landmarkCorridorNote')}</p>
-          <input
+          <Input
             ref={inputRef}
             id={`${listId}-input`}
             className='ds-input world-landmark-input'
@@ -159,11 +163,11 @@ export function LandmarkPanel({ model: m }: { model: WorldExplorerModel }) {
                     </small>
                   </span>
                   {landmarkDistanceMeters(landmark, m.snapshot) !== null && (
-                    <span className='world-landmark-badge world-inside'>
+                    <HudBadge tone='success' className='world-landmark-badge world-inside'>
                       {t('landmarkDistance', {
                         distance: String(Math.round(landmarkDistanceMeters(landmark, m.snapshot)!)),
                       })}
-                    </span>
+                    </HudBadge>
                   )}
                 </div>
               ))}
@@ -173,11 +177,12 @@ export function LandmarkPanel({ model: m }: { model: WorldExplorerModel }) {
               {t('landmarkNoResults')}
             </p>
           )}
-          <label className='world-landmark-markers-toggle'>
-            <input
-              type='checkbox'
+          <Separator className='world-separator' />
+          <label className='world-landmark-markers-toggle' htmlFor={markersId}>
+            <Checkbox
+              id={markersId}
               checked={m.landmarkMarkersVisible}
-              onChange={(event) => m.setLandmarkMarkersVisible(event.target.checked)}
+              onCheckedChange={(checked) => m.setLandmarkMarkersVisible(checked === true)}
             />
             {t('landmarkMarkers')}
           </label>

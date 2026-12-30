@@ -3,7 +3,7 @@ import type { messages } from '@/messages';
 import { getActiveControlGuideInstructions } from '../../controls';
 import type { WorldExplorerModel } from '../../hooks/useWorldExplorer';
 import { ChevronDown, ChevronUp, Gamepad2, Keyboard } from '../Icons';
-import { HudButton } from './HudPrimitives';
+import { HudButton, HudKbd } from './HudPrimitives';
 
 type CopyKey = keyof typeof messages.en.worldExplorer;
 
@@ -41,7 +41,7 @@ export function MovementGuide({ model: m }: { model: WorldExplorerModel }) {
       {collapsed ? (
         <HudButton expanded={false} onClick={() => m.toggle('movementGuide')}>
           {m.profile.showTouchControls ? <Gamepad2 /> : <Keyboard />}
-          {t('controls')} <kbd>H</kbd>
+          {t('controls')} <HudKbd>H</HudKbd>
           <ChevronUp />
         </HudButton>
       ) : (
@@ -70,15 +70,15 @@ export function MovementGuide({ model: m }: { model: WorldExplorerModel }) {
                 {keys &&
                   (title === 'move' ? (
                     <div className='world-wasd' role='group' aria-label='W A S D'>
-                      <kbd>W</kbd>
+                      <HudKbd>W</HudKbd>
                       <div>
-                        <kbd>A</kbd>
-                        <kbd>S</kbd>
-                        <kbd>D</kbd>
+                        <HudKbd>A</HudKbd>
+                        <HudKbd>S</HudKbd>
+                        <HudKbd>D</HudKbd>
                       </div>
                     </div>
                   ) : (
-                    <kbd>{keys}</kbd>
+                    <HudKbd>{keys}</HudKbd>
                   ))}
               </li>
             ))}

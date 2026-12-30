@@ -1,7 +1,7 @@
 'use client';
 
 export { CharacterStatus } from './hud/CharacterStatusPanel';
-export { HudButton, WeatherIcon, WorldDialog } from './hud/HudPrimitives';
+export { HudBadge, HudButton, HudKbd, WeatherIcon, WorldDialog } from './hud/HudPrimitives';
 export { InformationPanels } from './hud/InformationPanels';
 export { Interactions } from './hud/InteractionsOverlay';
 export { MiniMap } from './hud/MiniMapPanel';

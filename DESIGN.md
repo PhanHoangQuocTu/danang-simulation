@@ -1,12 +1,30 @@
 # Design System — WorldExplorer HUD
 
-Ghi lại từ code thật ngày 2026-12-28, sau lượt sửa audit giao diện
-(impeccable `audit` + ui-ux-pro-max). Nguồn sự thật là
-`src/styles/world-tokens.css` (token) và `src/styles/world-explorer.css`
-(component HUD); file này chỉ mô tả, không thay thế code.
-Phần còn lại của app (Health, layout, shadcn/ui) dùng hệ token riêng ở
-`src/styles/tokens.css` — HUD luôn là kính tối phủ lên cảnh 3D, không đổi
-theo theme sáng/tối của trang.
+Ghi lại từ code thật, cập nhật 2026-12-30 sau đợt thống nhất hệ thống
+Design System & `shadcn/ui` + `lucide-react`. Nguồn sự thật là
+`src/styles/world-tokens.css` (token + cầu nối biến chuẩn `shadcn/ui` dưới
+scope `.world-explorer`) và `src/styles/world-explorer.css` (layout HUD).
+Phần còn lại của app (Health, layout, trang nội dung) giữ nguyên hệ token
+light/dark tại `src/styles/tokens.css`.
+
+## Kiến trúc thống nhất Component & Token (`shadcn/ui` + `lucide-react`)
+
+- **Cầu nối token `.world-explorer`:** Khai báo đầy đủ biến semantic chuẩn
+  `shadcn/ui` (`--background`, `--foreground`, `--card`, `--popover`,
+  `--primary`, `--secondary`, `--muted`, `--accent`, `--destructive`,
+  `--border`, `--input`, `--ring`, `--radius`) trong phạm vi `.world-explorer`
+  (kèm override trong `@media (prefers-reduced-transparency: reduce)`). Nhờ
+  đó mọi component trong `@/components/ui/*` đặt vào HUD tự động mang giao
+  diện dark-glass đạt chuẩn contrast mà không ảnh hưởng `/health`.
+- **Component chuẩn dùng chung:** `HudButton` bọc `@/components/ui/button`,
+  `HudBadge` bọc `@/components/ui/badge`, `HudKbd` bọc `@/components/ui/kbd`,
+  `WorldDialog` bọc `@/components/ui/dialog`, cùng `Input`, `Checkbox`,
+  `Progress`, `Separator`, `TooltipProvider` từ `@/components/ui/*`.
+- **Icon thống nhất:** `src/modules/WorldExplorer/components/Icons.tsx` chỉ
+  re-export từ `lucide-react` (không tự viết SVG thủ công).
+- **Guardrail tự động:** `src/modules/WorldExplorer/__tests__/design-system.test.ts`
+  kiểm tra tự động: 0 mã hex trong `world-explorer.css`, đủ biến cầu nối
+  `shadcn/ui` trong `world-tokens.css`, và không lặp SVG thủ công trong `Icons.tsx`.
 
 ## Nguyên tắc
 

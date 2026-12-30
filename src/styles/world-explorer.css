@@ -164,6 +164,7 @@
   color: var(--color-text-accent);
 }
 .world-explorer .world-button {
+  height: auto;
   min-height: 32px;
   padding: 6px 10px;
   background: var(--color-surface-button);
@@ -175,11 +176,52 @@
 .world-explorer .world-button:hover {
   background: var(--color-surface-button-hover);
   border-color: var(--color-border-accent-hover);
+  color: var(--color-text-primary);
 }
 .world-explorer .world-active {
   border-color: var(--color-border-accent-active);
   background: var(--color-surface-active);
   color: var(--color-text-accent-strong);
+}
+.world-explorer .world-badge {
+  font-size: var(--text-2xs);
+  font-weight: 650;
+  line-height: 1.2;
+  padding: 2px 8px;
+  gap: 4px;
+}
+.world-explorer .world-badge-neutral {
+  background: var(--color-surface-inset);
+  border-color: var(--color-border);
+  color: var(--color-text-secondary);
+}
+.world-explorer .world-badge-info {
+  background: var(--color-accent-tint);
+  border-color: var(--color-border-accent);
+  color: var(--color-text-accent-strong);
+}
+.world-explorer .world-badge-success {
+  background: var(--color-success-tint);
+  border-color: var(--color-success-border);
+  color: var(--color-text-success-soft);
+}
+.world-explorer .world-badge-warning {
+  background: var(--color-warning-tint);
+  border-color: var(--color-warning-border-strong);
+  color: var(--color-text-warning-soft);
+}
+.world-explorer .world-mono-badge {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.world-explorer .world-separator {
+  margin: var(--space-2) 0;
+  background: var(--color-border-subtle);
+}
+.world-explorer .world-dialog-title {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--color-text-primary);
 }
 .world-toolbar {
   display: flex;
@@ -188,6 +230,40 @@
 }
 .world-map-panel {
   padding: 10px;
+}
+.world-map-header {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.world-map-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.world-map-header-top > strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--text-2xs);
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.world-explorer .world-map-follow-btn {
+  width: 100%;
+  justify-content: center;
+}
+.world-weather-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
 }
 .world-panel-heading {
   display: flex;
@@ -564,11 +640,13 @@
   line-height: 1.25;
   margin-top: 3px;
 }
-.world-explorer kbd {
+.world-explorer kbd,
+.world-explorer .world-kbd {
+  height: auto;
   font: 700 var(--text-2xs) var(--font-mono);
-  padding: 3px 5px;
+  padding: 3px 6px;
   border: 1px solid var(--color-kbd-border);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: var(--color-kbd-bg);
   color: var(--color-text-accent);
   white-space: nowrap;
@@ -592,19 +670,57 @@
   font: 750 11px var(--font-mono);
   margin-top: 4px;
 }
-.world-speed-bar {
+.world-explorer .world-speed-progress {
   height: 6px;
   width: 110px;
-  border-radius: 999px;
   background: var(--color-track);
   margin-top: 6px;
-  overflow: hidden;
 }
-.world-speed-bar span {
-  display: block;
-  height: 100%;
+.world-explorer .world-speed-progress [data-slot="progress-indicator"] {
   background: linear-gradient(90deg, var(--color-info), var(--color-success-bright));
-  transition: width 100ms;
+}
+.world-explorer .world-tour-bar {
+  height: 5px;
+  margin-bottom: var(--space-2);
+  background: var(--color-track);
+}
+.world-explorer .world-tour-bar [data-slot="progress-indicator"] {
+  background: var(--color-primary);
+}
+.world-map-poi-label {
+  position: absolute;
+  transform: translate(-50%, -140%);
+  font-size: var(--text-map-label);
+  line-height: 1.15;
+  max-width: 76px;
+  padding: 1px 4px;
+  border-radius: var(--radius-xs);
+  background: var(--color-overlay-chip);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+  pointer-events: none;
+  text-shadow: 0 1px 2px var(--color-map-label-shadow);
+  color: var(--color-text-primary);
+  z-index: 1;
+}
+.world-show-notice {
+  position: absolute;
+  bottom: 10rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-floating-controls);
+  pointer-events: none;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-show-border);
+  background: var(--color-show-bg);
+  color: var(--color-show-text);
+  padding: var(--space-2) var(--space-4);
+  text-align: center;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  box-shadow: var(--shadow-lg);
 }
 .world-sky {
   color: var(--color-text-accent);
@@ -1395,11 +1511,6 @@
   color: var(--color-text-secondary);
   cursor: pointer;
 }
-.world-landmark-markers-toggle input {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--color-primary);
-}
 .world-landmark-attribution {
   margin: var(--space-1) 0 0;
   font-size: var(--text-2xs);
@@ -1549,14 +1660,16 @@
   position: absolute;
   right: 1rem;
   bottom: 6.5rem;
-  z-index: 20;
+  z-index: var(--z-floating-controls);
   display: flex;
   align-items: baseline;
   gap: 0.35rem;
   padding: 0.5rem 0.9rem;
-  border-radius: 1rem;
-  background: rgb(2 6 23 / 0.78);
-  color: #f8fafc;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-border);
+  background: var(--color-overlay);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-md);
   pointer-events: none;
 }
 .world-speedometer strong {
@@ -1577,10 +1690,19 @@
   }
 }
 
-/* Playtest fix 2026-12-30: smaller mount pill, horizontal follow label. */
+/* Playtest fix 2026-12-30: compact mount pill, preserving mobile touch layout. */
 .world-root .world-interaction-prompt {
   max-width: min(340px, 86vw);
   padding: 6px 10px;
+}
+@media (max-width: 767px) {
+  .world-root.world-touch .world-interaction-prompt {
+    left: auto;
+    right: 12px;
+    bottom: 272px;
+    transform: none;
+    max-width: 48vw;
+  }
 }
 .world-root .world-interaction-prompt strong {
   font-size: 0.82rem;

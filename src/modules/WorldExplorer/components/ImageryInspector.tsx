@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Button } from '@/components/ui/button';
 import { useTranslations } from '@/hooks';
 import type { GeoReference } from '@/engine/geospatial/type';
 import type { SourceRegistry } from '@/world-core/registries/imagery';
@@ -97,22 +98,30 @@ export function ImageryInspector({
           <p>{t('imageryNoControls')}</p>
         </>
       )}
-      <button
+      <Button
         type='button'
+        variant='outline'
+        size='sm'
         className='ds-btn world-button'
         aria-pressed={preview.enabled}
         onClick={() => setPreview((value) => ({ enabled: !value.enabled }))}
       >
         {t(preview.enabled ? 'imageryHide' : 'imageryPreview')}
-      </button>
+      </Button>
       {preview.enabled &&
         (hasAsset ? (
           <>
             <p role='status'>{t(statusKeys[state])}</p>
             {state === 'error' && (
-              <button type='button' className='ds-btn world-button' onClick={() => setPreview({ enabled: true })}>
+              <Button
+                type='button'
+                variant='outline'
+                size='sm'
+                className='ds-btn world-button'
+                onClick={() => setPreview({ enabled: true })}
+              >
                 {t('retry')}
-              </button>
+              </Button>
             )}
             <canvas
               ref={canvas}

@@ -1,7 +1,7 @@
 'use client';
 import type { messages } from '@/messages';
 import type { WorldExplorerModel } from '../../hooks/useWorldExplorer';
-import { WorldDialog } from './HudPrimitives';
+import { HudKbd, WorldDialog } from './HudPrimitives';
 
 type CopyKey = keyof typeof messages.en.worldExplorer;
 
@@ -15,11 +15,7 @@ export function Interactions({ model: m }: { model: WorldExplorerModel }) {
     <>
       <div className={`world-reticle ${target?.status === 'eligible' ? 'world-eligible' : ''}`} aria-hidden='true' />
       {m.snapshot && m.snapshot.showPhase !== 'none' && (
-        <div
-          className='pointer-events-none absolute bottom-40 left-1/2 z-20 -translate-x-1/2 rounded-2xl border border-orange-300/50 bg-slate-950/85 px-4 py-2 text-center text-sm font-semibold text-orange-200 shadow-xl'
-          data-testid='dragon-show-notice'
-          role='status'
-        >
+        <div className='world-show-notice' data-testid='dragon-show-notice' role='status'>
           {t(
             { fire: 'dragonShowFire', water: 'dragonShowWater', closed: 'dragonShowClosed', none: 'dragonShowClosed' }[
               m.snapshot.showPhase
@@ -47,7 +43,7 @@ export function Interactions({ model: m }: { model: WorldExplorerModel }) {
               event.currentTarget.blur();
             }}
           >
-            <kbd>{m.profile.showTouchControls ? t('interact') : 'E'}</kbd>
+            <HudKbd>{m.profile.showTouchControls ? t('interact') : 'E'}</HudKbd>
             <div>
               <strong>
                 {t(vehicle?.riding ? 'vehicleDismount' : 'vehicleMount', {
@@ -67,7 +63,7 @@ export function Interactions({ model: m }: { model: WorldExplorerModel }) {
         >
           {target.status === 'eligible' ? (
             <button type='button' onClick={() => m.onCommand('interact')}>
-              <kbd>{m.profile.showTouchControls ? t('interact') : 'E'}</kbd>
+              <HudKbd>{m.profile.showTouchControls ? t('interact') : 'E'}</HudKbd>
               <div>
                 <strong>{t(target.definition.type)}</strong>
                 <small>

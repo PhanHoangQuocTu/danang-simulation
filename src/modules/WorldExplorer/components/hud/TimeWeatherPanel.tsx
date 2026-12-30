@@ -1,10 +1,11 @@
 'use client';
+import { Separator } from '@/components/ui/separator';
 import { useTranslations } from '@/hooks';
 import { formatCompassDirection } from '@/integrations/weather/service';
 import type { messages } from '@/messages';
 import type { WorldExplorerModel } from '../../hooks/useWorldExplorer';
 import { ChevronDown, ChevronUp, Moon, Sun } from '../Icons';
-import { HudButton, WeatherIcon } from './HudPrimitives';
+import { HudBadge, HudButton, WeatherIcon, type HudBadgeTone } from './HudPrimitives';
 
 type CopyKey = keyof typeof messages.en.worldExplorer;
 
@@ -27,6 +28,8 @@ export function TimeWeather({ model: m }: { model: WorldExplorerModel }) {
   const label = weather
     ? t(weather.mapped.category)
     : t(m.weatherStatus === 'loading' ? 'weatherLoading' : 'weatherUnavailable');
+  let freshnessTone: HudBadgeTone = 'neutral';
+  if (weather) freshnessTone = weather.freshness === 'stale' ? 'warning' : 'success';
   return (
     <aside
       className={`ds-surface-card world-weather ${compact ? 'world-weather-compact' : ''}`}
@@ -49,11 +52,11 @@ export function TimeWeather({ model: m }: { model: WorldExplorerModel }) {
           )}
         </div>
         {!compact && (
-          <span className='world-phase'>
+          <HudBadge tone='info' className='world-phase'>
             {m.solar.phase === 'NIGHT' ? <Moon /> : <Sun />}
             {t(m.solar.phase)}
             <small>{m.solar.altitudeDeg.toFixed(1)}°</small>
-          </span>
+          </HudBadge>
         )}
         {compact && (
           <>
@@ -83,12 +86,14 @@ export function TimeWeather({ model: m }: { model: WorldExplorerModel }) {
               {weather && <small>{t('feelsLike', { value: Math.round(weather.apparentTemperature) })}</small>}
               <p>{label}</p>
             </div>
-            <span className={weather?.freshness === 'stale' ? 'world-amber' : 'world-green'}>
-              {weather && <small>WMO #{weather.weatherCode}</small>}
-              {weather
-                ? t(weather.freshness === 'stale' ? 'stale' : 'live')
-                : t(m.weatherStatus === 'loading' ? 'weatherLoading' : 'weatherUnavailable')}
-            </span>
+            <div className='world-weather-status'>
+              {weather && <small className='world-muted'>WMO #{weather.weatherCode}</small>}
+              <HudBadge tone={freshnessTone}>
+                {weather
+                  ? t(weather.freshness === 'stale' ? 'stale' : 'live')
+                  : t(m.weatherStatus === 'loading' ? 'weatherLoading' : 'weatherUnavailable')}
+              </HudBadge>
+            </div>
           </div>
           {m.weatherStatus === 'error' && (
             <div className='world-weather-error' role='status'>
@@ -129,6 +134,7 @@ export function TimeWeather({ model: m }: { model: WorldExplorerModel }) {
               </div>
             </>
           )}
+          <Separator className='world-separator' />
           <div className='world-env-controls'>
             <span>{t('envTimeOfDay')}</span>
             <div className='world-inline'>

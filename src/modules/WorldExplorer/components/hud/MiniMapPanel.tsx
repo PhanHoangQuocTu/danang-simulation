@@ -17,7 +17,7 @@ import {
   Route,
   Search,
 } from '../Icons';
-import { HudButton } from './HudPrimitives';
+import { HudBadge, HudButton } from './HudPrimitives';
 
 export function MiniMap({ model: m }: { model: WorldExplorerModel }) {
   const { t } = m;
@@ -27,7 +27,16 @@ export function MiniMap({ model: m }: { model: WorldExplorerModel }) {
   const halfSpanMeters = resolveMiniMapHalfExtentMeters(getActiveTerrainProvider()) / m.map.zoom;
   const mapLabels = corridorMinimapLabels(mapCenter, halfSpanMeters)
     .sort((a, b) => Math.hypot(a.u - 0.5, a.v - 0.5) - Math.hypot(b.u - 0.5, b.v - 0.5))
-    .slice(0, compact ? 5 : 9);
+    .reduce<ReturnType<typeof corridorMinimapLabels>>((accepted, candidate) => {
+      const minGap = compact ? 0.32 : 0.2;
+      const limit = compact ? 3 : 6;
+      if (accepted.length >= limit) return accepted;
+      if (accepted.some((existing) => Math.hypot(existing.u - candidate.u, existing.v - candidate.v) < minGap)) {
+        return accepted;
+      }
+      accepted.push(candidate);
+      return accepted;
+    }, []);
   const showRawCoords = m.panels.secondaryInfo !== 'hidden';
   return (
     <section
@@ -52,15 +61,24 @@ export function MiniMap({ model: m }: { model: WorldExplorerModel }) {
         </HudButton>
       </div>
       <div className='ds-surface-card world-map-panel' data-testid='minimap-container'>
-        <header className='world-panel-heading'>
-          <strong>
-            <MapIcon />
-            {t(m.map.follow ? 'follow' : 'overview')}
-          </strong>
-          <HudButton active={m.map.follow} label={t('follow')} onClick={() => m.onCommand('follow')}>
+        <header className='world-panel-heading world-map-header'>
+          <div className='world-map-header-top'>
+            <strong>
+              <MapIcon />
+              {t(m.map.follow ? 'follow' : 'overview')}
+            </strong>
+            <HudBadge tone='info' className='world-mono-badge'>
+              {m.map.zoom.toFixed(1)}×
+            </HudBadge>
+          </div>
+          <HudButton
+            active={m.map.follow}
+            label={t('follow')}
+            onClick={() => m.onCommand('follow')}
+            className='world-map-follow-btn'
+          >
             {t(m.map.follow ? 'follow' : 'static')}
           </HudButton>
-          <span>{m.map.zoom.toFixed(1)}×</span>
         </header>
         <div className='world-map-body'>
           <div className='world-map-viewport' data-testid='minimap-viewport'>
@@ -87,20 +105,8 @@ export function MiniMap({ model: m }: { model: WorldExplorerModel }) {
               <span
                 key={label.id}
                 data-testid={`minimap-label-${label.id}`}
-                style={{
-                  position: 'absolute',
-                  left: `${label.u * 100}%`,
-                  top: `${label.v * 100}%`,
-                  transform: 'translate(-50%, -140%)',
-                  fontSize: 8,
-                  lineHeight: 1.1,
-                  maxWidth: 64,
-                  textAlign: 'center',
-                  pointerEvents: 'none',
-                  textShadow: '0 1px 2px rgba(0,0,0,0.8)',
-                  color: '#fff',
-                  zIndex: 1,
-                }}
+                className='world-map-poi-label'
+                style={{ left: `${label.u * 100}%`, top: `${label.v * 100}%` }}
               >
                 {locale === 'vi' ? label.nameVi : label.nameEn}
               </span>

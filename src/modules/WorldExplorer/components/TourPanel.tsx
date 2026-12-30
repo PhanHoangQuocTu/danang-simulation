@@ -1,9 +1,11 @@
 'use client';
+import { Progress } from '@/components/ui/progress';
+import { Separator } from '@/components/ui/separator';
 import { useTranslations } from '@/hooks';
 import type { WorldExplorerModel } from '../hooks/useWorldExplorer';
 import { getActiveTerrainProvider } from '../runtime/world';
 import { tourNarration } from '../tour';
-import { HudButton } from './WorldHud';
+import { HudBadge, HudButton } from './WorldHud';
 import { ChevronLeft, ChevronRight, Pause, Play, Route, X } from './Icons';
 
 /**
@@ -45,6 +47,7 @@ export function TourPanel({ model: m }: { model: WorldExplorerModel }) {
   let phaseText = t('tourDwelling');
   if (tour.status === 'paused') phaseText = t('tourPaused');
   else if (tour.phase === 'flying') phaseText = t('tourFlying');
+  const progressPercent = m.tourRoute.length > 0 ? ((tour.index + 1) / m.tourRoute.length) * 100 : 0;
   return (
     <section className='ds-surface-card world-tour-panel' data-hud-interactive='true' aria-label={t('tour')}>
       <header className='world-panel-heading'>
@@ -52,6 +55,7 @@ export function TourPanel({ model: m }: { model: WorldExplorerModel }) {
           <Route />
           {t('tour')}
         </strong>
+        <HudBadge tone={tour.status === 'paused' ? 'warning' : 'info'}>{phaseText}</HudBadge>
         <HudButton label={t('tourStop')} onClick={m.stopTour}>
           <X />
         </HudButton>
@@ -59,9 +63,7 @@ export function TourPanel({ model: m }: { model: WorldExplorerModel }) {
       <p className='world-tour-progress' aria-live='polite'>
         {t('tourProgress', { current: String(tour.index + 1), total: String(m.tourRoute.length), name: stopName })}
       </p>
-      <p className='world-tour-note' role='status'>
-        {phaseText}
-      </p>
+      <Progress value={progressPercent} className='world-tour-bar' aria-label={t('tour')} />
       {narration && (
         <article className='world-tour-narration' aria-live='polite'>
           <strong>{stopName}</strong>
@@ -69,6 +71,7 @@ export function TourPanel({ model: m }: { model: WorldExplorerModel }) {
         </article>
       )}
       {!isGeographic && <p className='world-tour-note'>{t('tourSyntheticNote')}</p>}
+      <Separator className='world-separator' />
       <div className='world-tour-controls'>
         <HudButton label={t('tourPrev')} onClick={m.prevTourStop} disabled={tour.index <= 0}>
           <ChevronLeft />

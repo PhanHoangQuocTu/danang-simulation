@@ -1,5 +1,7 @@
 'use client';
-import { useMemo } from 'react';
+import { useId, useMemo } from 'react';
+import { Input } from '@/components/ui/input';
+import { Separator } from '@/components/ui/separator';
 import type { messages } from '@/messages';
 import { DANANG_GEO_REFERENCE, danangSourceRegistry, getRealDataLoadState } from '@/worlds/danang';
 import { runSystemDiagnosticsSuite } from '../../diagnostics';
@@ -11,7 +13,7 @@ import { getActiveGisLayer, getActiveGisMode, getActiveTerrainProvider } from '.
 import { runTerrainDiagnosticsSuite } from '../../terrain-diagnostics';
 import { ChevronUp, X } from '../Icons';
 import { ImageryInspector } from '../ImageryInspector';
-import { HudButton } from './HudPrimitives';
+import { HudBadge, HudButton } from './HudPrimitives';
 
 type CopyKey = keyof typeof messages.en.worldExplorer;
 const sourceReadiness = danangSourceRegistry.getReadinessSummary();
@@ -27,6 +29,7 @@ const sourceStatusKeys = {
 
 export function InformationPanels({ model: m }: { model: WorldExplorerModel }) {
   const { t } = m;
+  const focusTestId = useId();
   const s = m.snapshot;
   const diagnostics = useMemo(() => runSystemDiagnosticsSuite(), []);
   const geoDiagnostics = useMemo(() => runGeospatialDiagnosticsSuite(), []);
@@ -161,6 +164,7 @@ export function InformationPanels({ model: m }: { model: WorldExplorerModel }) {
                   </dd>
                 </div>
               </dl>
+              <Separator className='world-separator' />
               <div data-testid='geo-telemetry'>
                 <strong>{t('geoReference')}</strong>
                 <p>{t('geoConvention')}</p>
@@ -198,9 +202,9 @@ export function InformationPanels({ model: m }: { model: WorldExplorerModel }) {
                       <span>
                         {check.id}: {t(`geoDiag${index + 1}` as CopyKey)}
                       </span>
-                      <b className={check.passed ? 'world-green' : 'world-amber'}>
+                      <HudBadge tone={check.passed ? 'success' : 'warning'}>
                         {t(check.passed ? 'passed' : 'failed')}
-                      </b>
+                      </HudBadge>
                     </li>
                   ))}
                 </ul>
@@ -216,9 +220,9 @@ export function InformationPanels({ model: m }: { model: WorldExplorerModel }) {
                       <span>
                         {check.id}: {t(`terrainDiag${index + 1}` as CopyKey)}
                       </span>
-                      <b className={check.passed ? 'world-green' : 'world-amber'}>
+                      <HudBadge tone={check.passed ? 'success' : 'warning'}>
                         {t(check.passed ? 'passed' : 'failed')}
-                      </b>
+                      </HudBadge>
                     </li>
                   ))}
                 </ul>
@@ -233,9 +237,9 @@ export function InformationPanels({ model: m }: { model: WorldExplorerModel }) {
                       <span>
                         {check.id}: {t(`gisDiag${index + 1}` as CopyKey)}
                       </span>
-                      <b className={check.passed ? 'world-green' : 'world-amber'}>
+                      <HudBadge tone={check.passed ? 'success' : 'warning'}>
                         {t(check.passed ? 'passed' : 'failed')}
-                      </b>
+                      </HudBadge>
                     </li>
                   ))}
                 </ul>
@@ -269,15 +273,15 @@ export function InformationPanels({ model: m }: { model: WorldExplorerModel }) {
                     <span>
                       {check.id}: {t(`diag${index + 1}` as CopyKey)}
                     </span>
-                    <b className={check.passed ? 'world-green' : 'world-amber'}>
+                    <HudBadge tone={check.passed ? 'success' : 'warning'}>
                       {t(check.passed ? 'passed' : 'failed')}
-                    </b>
+                    </HudBadge>
                   </li>
                 ))}
               </ul>
-              <label className='world-focus-test'>
+              <label className='world-focus-test' htmlFor={focusTestId}>
                 {t('focusTest')}
-                <input placeholder={t('focusPlaceholder')} />
+                <Input id={focusTestId} className='ds-input' placeholder={t('focusPlaceholder')} />
               </label>
             </>
           )}

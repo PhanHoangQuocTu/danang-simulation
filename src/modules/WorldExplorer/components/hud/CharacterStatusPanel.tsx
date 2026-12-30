@@ -1,4 +1,5 @@
 'use client';
+import { Progress } from '@/components/ui/progress';
 import { GAME_CONFIG } from '@/engine/core/const';
 import type { WorldExplorerModel } from '../../hooks/useWorldExplorer';
 import { ChevronDown, Footprints } from '../Icons';
@@ -7,6 +8,7 @@ import { HudButton } from './HudPrimitives';
 export function CharacterStatus({ model: m }: { model: WorldExplorerModel }) {
   const { t } = m;
   const s = m.snapshot;
+  const speedPercent = Math.min(100, ((s?.speed ?? 0) / GAME_CONFIG.physics.runSpeed) * 100);
   if (m.panels.playerStatus === 'compact')
     return (
       <section
@@ -46,9 +48,7 @@ export function CharacterStatus({ model: m }: { model: WorldExplorerModel }) {
         <small>{t('speed')}</small>
         <strong>{s?.speed.toFixed(2) ?? '0.00'} m/s</strong>
         {m.panels.playerStatus === 'expanded' && (
-          <div className='world-speed-bar'>
-            <span style={{ width: `${Math.min(100, ((s?.speed ?? 0) / GAME_CONFIG.physics.runSpeed) * 100)}%` }} />
-          </div>
+          <Progress value={speedPercent} className='world-speed-progress' aria-label={t('speed')} />
         )}
       </div>
       <HudButton expanded label={t('collapse', { panel: t('character') })} onClick={() => m.toggle('playerStatus')}>
